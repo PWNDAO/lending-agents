@@ -1,0 +1,9 @@
+[submodule "contracts/lib/pwn_protocol"]
+	path = contracts/lib/pwn_protocol
+	url = https://github.com/PWNDAO/pwn_protocol.git
+[submodule "contracts/lib/forge-std"]
+	path = contracts/lib/forge-std
+	url = https://github.com/foundry-rs/forge-std.git
+[submodule "contracts/lib/hedera-forking"]
+	path = contracts/lib/hedera-forking
+	url = https://github.com/hashgraph/hedera-forking.git

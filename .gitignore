@@ -1,2 +1,14 @@
 # local agent state (plugin manifests hold absolute cache paths)
 .omp/
+
+# secrets
+.env
+.env.*
+!.env.example
+
+# build / tooling output
+node_modules/
+out/
+cache/
+broadcast/
+.DS_Store

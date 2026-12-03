@@ -1,0 +1,21 @@
+{
+  "chainId": 296,
+  "protocolVersion": "PWN v1.3 (pwn_protocol@4f6c851)",
+  "deployer": "0.0.11694801",
+  "categoryRegistry": "0x8434A0F18713Be1461DEdd5dCFab5008fE993506",
+  "config": "0x4AeF916538689a68Ca20f9136E33e02FC6696ac8",
+  "hub": "0x4f1bDf84a303D59a66321b482254Cc1FEb6fbBa9",
+  "revokedNonce": "0xC465f5B7C1C3Db771574887B5af2215d6c40FbdF",
+  "utilizedCredit": "0x3336be23151Bbf225cfd46033E63576a0920C4Dd",
+  "loanToken": "0x08fE78cF7fAcd2067d1e8A95842915f394A1AEdB",
+  "simpleLoan": "0x8cE5D228736cCcFF0b96C8F621d76cC0D43C5e93",
+  "simpleLoanContractId": "0.0.11717026",
+  "simpleProposal": "0xD7785F445E3dec2928D5b57D07d1316d843c1B20",
+  "listProposal": "0x538269C435324285a19DCA871D2001ff00c8F48B",
+  "elasticProposal": "0x97036b12b31aa09F4405D6DABfE273Bf07827455",
+  "dutchAuctionProposal": "0x39e85030d954E6E6b76c0c894165789F6273b116",
+  "testTokens": {
+    "tUSD": { "tokenId": "0.0.11717050", "address": "0x0000000000000000000000000000000000b2c9ba", "decimals": 6, "type": "HTS" },
+    "tCOL": { "tokenId": "0.0.11717051", "address": "0x0000000000000000000000000000000000b2c9bb", "decimals": 8, "type": "HTS" }
+  }
+}
