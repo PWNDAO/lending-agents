@@ -1,5 +1,12 @@
 # lending-agents
 
+## PWN on Hedera testnet
+
+- Plan, architecture and open tasks: [`docs/plan.html`](./docs/plan.html)
+- PWN v1.3 deployed addresses and test HTS tokens: [`deployments/hedera-testnet.json`](./deployments/hedera-testnet.json)
+- Compatibility notes (HTS, association, v1.3 vs v1.5): [`docs/hedera-compatibility.md`](./docs/hedera-compatibility.md)
+- Contracts, deploy script and tests: [`contracts/`](./contracts); loan scripts: [`scripts/`](./scripts)
+
 ## Agent setup
 
 Instructions for coding agents live in [`AGENTS.md`](./AGENTS.md). It covers two separate areas: the Hedera docs MCP server + `hedera-dev/hedera-skills` plugin set + Hedera conventions, and the **PWN Protocol** (this repo's actual subject) — see [`docs/pwn-protocol.md`](./docs/pwn-protocol.md).
