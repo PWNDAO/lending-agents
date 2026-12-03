@@ -1,14 +1,24 @@
 # PWN Protocol — capability summary
 
-Research date: 2026-12-03. Sources: [dev-docs.pwn.xyz](https://dev-docs.pwn.xyz/) (narrative docs, describes **v1.3/v1.4**) and [`PWNDAO/pwn_protocol`](https://github.com/PWNDAO/pwn_protocol) at branch **`v1.5`** (source of truth for the rewrite).
+Research date: 2026-12-03. Sources: [dev-docs.pwn.xyz](https://dev-docs.pwn.xyz/) (narrative docs, describes **v1.3/v1.4**) and [`PWNDAO/pwn_protocol`](https://github.com/PWNDAO/pwn_protocol) at branch **`v1.5`** (source of truth for the rewrite), plus live `eth_call`s to Ethereum mainnet.
 
-**Version caveat, read this first.** The published docs site still documents the *Simple Loan* architecture (`PWNSimpleLoan`, proposal contracts, `Terms`). The `v1.5` branch replaces the core with `PWNLoan` + **products/hooks/modules**. v1.5 is **only partially deployed** — on Ethereum mainnet only the `installments` product has an address; `stable`, `fixed`, and both Uniswap v3 products are empty strings in `deployments/protocol/v1.5.json`. No public audit covers v1.5 (the audits table stops at v1.3, Ackee 2024-12-20) and no `v1.5` git tag exists — only the branch.
+**Version caveat, read this first.** The published docs site still documents the *Simple Loan* architecture (`PWNSimpleLoan`, proposal contracts, `Terms`). The `v1.5` branch replaces the core with `PWNLoan` + **products/hooks/modules** — and that rewrite **is live on Ethereum mainnet**, not just a branch. Verified on-chain 2026-12-03:
+
+- `PWNHub.hasTag(0xc58791ec…4217, PWN_ACTIVE_LOAN)` → `true`, and `PWNLoan.VERSION()` → `"1.5"`.
+- v1.3 `SimpleLoan` (`0x719A69d0…2797`) **also** still holds `ACTIVE_LOAN` — the two run side by side.
+- The shared `PWNConfig` proxy already upgraded: its EIP-1967 implementation slot points at `0x1f5f…De72`, which is the v1.5 config singleton.
+- v1.5 reuses v1.3's `hub`, `config`, `LOAN` token, `revokedNonce` and `utilizedCredit` — **one Hub, one Config, one LOAN NFT collection for both loan contracts**. A LOAN token id does not tell you which contract issued it; look it up before reading state.
+
+What *is* limited: only the `installments` product has an address (`stable`, `fixed`, both Uniswap v3 products and all five hooks are empty strings in `deployments/protocol/v1.5.json`), there is no `v1.5` git tag, and no audit on the docs' audit page is labelled v1.5 (latest protocol audit is v1.3, Ackee 2024-12-20; a separate "Lender Hooks" audit exists, Extropy 2024-10-16, scope unstated).
 
 ---
 
 ## 1. What the protocol is
 
-Peer-to-peer, fixed-term, non-liquidating lending with **arbitrary collateral** (ERC-20, ERC-721, ERC-1155, CryptoKitties) via the `MultiToken` library. Loans are bilateral signed agreements; there is no money market, no oracle-driven price liquidation on the v1.3 core path (v1.5 adds LTV-based liquidation as an opt-in product behaviour).
+Peer-to-peer lending with **arbitrary collateral** (ERC-20, ERC-721, ERC-1155, CryptoKitties) via the `MultiToken` library. Loans are bilateral signed agreements; there is no money market and no AMM. The two generations differ in how a loan ends:
+
+- **v1.3 core**: fixed-term, no price-based liquidation — a loan defaults when time expires and the lender claims the collateral.
+- **v1.5 products**: every shipped product (including the only deployed one, `installments`) defaults on duration **or** an LTV breach read from Chainlink, and defaulted loans are liquidated by the product's liquidation module.
 
 - Licence GPL-3.0. Solidity 0.8.16.
 - Deployed chains (per README): Ethereum, Optimism, BSC, Gnosis, Unichain, Polygon, Sonic, World Chain, Base, Arbitrum, Celo, Ink, Linea, Sepolia.
@@ -27,7 +37,7 @@ Peer-to-peer, fixed-term, non-liquidating lending with **arbitrary collateral** 
 | `PWNUtilizedCredit` | Tracks credit consumed against `availableCreditLimit` per `utilizedCreditId` — this is what turns a one-shot proposal into a reusable credit line. |
 | `MultiToken` | Unitype asset struct wrapping ERC-20/721/1155 transfers, approvals, `permit` (EIP-2612 incl. EIP-2098 compact sigs), balance checks. |
 
-Security posture: PWNDAO owns two timelocks (protocol + admin, currently **0-day delay**). Worst-case governance capture can only pause *new* loan creation; running loans and escrowed assets are unaffected. `PWNConfig` is the only upgradeable contract.
+Security posture: PWNDAO owns two timelocks. On mainnet (checked 2026-12-03) the **protocol timelock has a 0-day delay** (`getMinDelay() = 0`) and the **admin timelock — which gates Config upgrades — has 4 days** (`345600` s). The docs site's "both 0 days" wording is stale. Worst-case governance capture can only pause *new* loan creation; running loans and escrowed assets are unaffected. `PWNConfig` is the only upgradeable contract.
 
 ---
 
@@ -49,11 +59,11 @@ Functions: `createLOAN(ProposalSpec, LenderSpec, CallerSpec, extra)`, `repayLOAN
 | List | Proposer lists many acceptable collateral IDs; acceptor picks one (Merkle-style list). |
 | Elastic | Not tied to amounts: `creditPerCollateralUnit` (38 decimals) derives collateral at acceptance; `minCreditAmount` bounds it. |
 | Elastic Chainlink | Elastic + on-chain Chainlink price check, multi-hop denomination routing (max 4 intermediary denominations), per-feed invert flags. |
-| Dutch auction | Interest/collateral terms decay over time until accepted. |
+| Dutch auction | Credit amount moves linearly between `minCreditAmount` and `maxCreditAmount` over `auctionDuration` (offers start at min, requests at max); interest and collateral are fixed. |
 
-**Accepted-proposal checks** (`_acceptProposal`): caller is the loan contract, loan contract holds `ACTIVE_LOAN`, proposer ≠ acceptor, signature valid *or* proposal marked on-chain, not expired, nonce usable, `acceptorController` returns the right interface id, state fingerprint matches when requested, then either the nonce is revoked (one-shot, `availableCreditLimit == 0`) or utilized credit is booked.
+**Accepted-proposal checks** (`_acceptProposal`): caller is the loan contract, loan contract holds `ACTIVE_LOAN`, proposer ≠ acceptor, signature valid *or* proposal marked on-chain, not expired, nonce usable, `acceptorController` returns the right interface id (docs version only), state fingerprint matches when requested, then either the nonce is revoked (one-shot, `availableCreditLimit == 0`) or utilized credit is booked.
 
-**Acceptor controllers** — pluggable counterparty eligibility: `checkAcceptor(acceptor, proposerData, acceptorData)` must return `0x75327ccb`. Used for World ID verification, OFAC/sanctions screening, allow-lists.
+**Acceptor controllers** (documented on the docs site, not present in the `v1.3` tag or `v1.5` tree — treat as a v1.4-era or docs-only mechanism) — pluggable counterparty eligibility: `checkAcceptor(acceptor, proposerData, acceptorData)` must return `0x75327ccb`. Docs cite World ID verification, OFAC/sanctions screening, allow-lists.
 
 **PWN Safe** — tokenises *Asset Transfer Rights*: a Gnosis Safe module + guard lets a Safe mint an ATR token representing the right to transfer an asset later. The ATR, not the asset, becomes the PWN collateral, so the asset stays productive (staked, in a vault, in a DAO treasury) while it secures a loan. Separate audit (Extropy, 2023).
 
@@ -76,7 +86,7 @@ Core is now **one `PWNLoan` contract** (version string `"1.5"`) with behaviour i
 | Default | `isDefaulted(loanContract, loanId) → bool` | — |
 | Liquidation | `liquidate(loanId, liquidator, borrower, debt, creditAddress, collateral, data) → uint256 liquidationAmount` | — |
 
-All four are **MUST NOT revert**: a revert is interpreted as zero interest / not defaulted. Liquidation may return more or less than debt, so a bad liquidation module directly socialises loss onto the lender — the interface docs call this out as the critical security surface.
+Only **Interest** and **Default** are `MUST NOT revert`: `PWNLoan._tryInterest` / `_tryIsDefaulted` catch reverts and read them as zero interest / not defaulted. `acceptProposal` *is expected to revert* to reject a bad proposal, and `liquidate` is **not** wrapped — a reverting liquidation module blocks liquidation entirely. `liquidate` returns a `liquidationAmount` that may be less than or greater than debt, so a bad liquidation module directly socialises loss or profit onto the lender; the interface docs call this out as the critical security surface.
 
 ### 4.2 Hooks = per-party lifecycle callbacks
 
@@ -105,13 +115,13 @@ Repayment is **partial-capable**: interest is paid first, then principal, and th
 
 | Product | Default | Interest | Liquidation | Status |
 |---|---|---|---|---|
-| `PWNStableProduct` | Debt limit from Chainlink LTV, optionally World-ID-gated variant | Accruing APR | LTV-triggered | code present, address `""` |
-| `PWNFixedProduct` | Duration, with `liquidationLoanToValue` | Fixed APR | LTV-triggered | code present, address `""` |
+| `PWNStableProduct` | Duration **or** LTV breach (`lltv` via Chainlink) | Accruing APR, linear | LTV-triggered | code present, address `""` |
+| `PWNFixedProduct` | Duration **or** LTV breach (`lltv`) — same `isDefaulted` as Stable | Full-term interest at `apr × (defaultTimestamp − loanStart) / 365d`, charged **once** at first accrual, then 0 | LTV-triggered | code present, address `""` |
 | `PWNInstallmentsProduct` | Linearly decreasing debt limit from `postponement` + `debtLimitTangent` (8 decimals); LTV + APR at 4 decimals | Accruing APR | LTV-triggered | deployed address in `v1.5.json`: mainnet `0xE24D470DfDA38Ace1E154f55997DF34859892970`, Sepolia `0x68669e7ec29070e3dfa684cb4893282Cd4C9E608` |
 | `PWNUniswapV3IndividualProduct` | LP position as collateral; `token0Denominator` chooses the price direction | Accruing APR | LTV-triggered | code present, address `""` |
 | `PWNUniswapV3SetProduct` | LP positions from a whole set/collection | Accruing APR | LTV-triggered | code present, address `""` |
 
-`allowedAcceptor` was added to every proposal struct (commit `7010eed4`) on top of `acceptorController` — a cheap single-address gate.
+Stable and Fixed share the same `PROPOSAL_TYPEHASH` and the same `isDefaulted`; they differ **only** in the interest module. Product proposals gate acceptance by `allowedAcceptor` (zero = anyone but the proposer) — v1.5 has **no** `acceptorController`; that mechanism is docs-only (v1.4-site) and appears in neither the `v1.3` tag nor the `v1.5` tree. `allowedAcceptor` itself already existed in v1.3's Simple/Dutch/ElasticChainlink proposals; commit `7010eed4` carried it into the v1.5 products.
 
 ### 4.5 v1.5 crowdsource lending
 
@@ -119,6 +129,7 @@ Repayment is **partial-capable**: interest is paid first, then principal, and th
 
 ```mermaid
 stateDiagram-v2
+    [*] --> POOLING
     POOLING --> RUNNING: loan funded
     RUNNING --> ENDING: loan repaid or defaulted
     ENDING --> [*]: redeem
@@ -128,7 +139,7 @@ stateDiagram-v2
 - `RUNNING`: deposits closed; repayments auto-claimed on withdrawal.
 - `ENDING`: redeem only; claims the remaining loan amount or the defaulted collateral.
 
-Collateral is withdrawable in kind (`withdrawCollateral`, `totalCollateralAssets`, preview functions). `v1.5-withdraw-restriction` (2026-01) caps withdrawal at the lender's proportional share and separates repayment claims from share ownership — i.e. later work is still hardening the crowdsource vault, which is another reason to treat v1.5 as pre-production.
+Collateral leaves the vault via share redemption (`previewCollateralRedeem`, `totalCollateralAssets`) — there is **no** `withdrawCollateral` function on `v1.5`, `v1.5-updates`, or `v1.5-withdraw-restriction`. The `v1.5-withdraw-restriction` branch caps withdrawal at the lender's proportional share and separates repayment claims from share ownership (commits 2026-01-28 → 2026-09-14), so the crowdsource vault's accounting was still being hardened months after the mainnet deploy.
 
 ---
 
@@ -146,7 +157,7 @@ Collateral is withdrawable in kind (`withdrawCollateral`, `totalCollateralAssets
 | Simple Loan | `0x719A69d0dc67bd3Aa7648D4694081B3c87952797` |
 | Simple / List / Elastic / Dutch proposals | `0xe624E7D3…84D9`, `0x7160Ec33…1eDd`, `0xeC6390D4…0626`, `0x1b1394F4…1369` |
 
-**v1.5 (partial):** `loan` = `0xc58791ec351349a82036aE712976109C10e34217` on both chain 1 and 11155111; `crowdsourceLenderVault` = `0x77A63952572Dd0EAa7Fd21a3fDeaa80b4071A5e8` (mainnet) / `0x2474d856d1463435932866de8118CC40Ed3c01d8` (Sepolia); `installments` as above. Also set on both chains: `config` `0xd52a2898d61636bB3eEF0d145f05352FF543bdCC`, `configSingleton` `0x1f5febF0efA3aD487508b6Cc7f39a0a54DE9De72`, `hub` `0x37807A2F031b3B44081F4b21500E5D70EbaDAdd5`, `loanToken` `0x4440C069272cC34b80C7B11bEE657D0349Ba9C23`, `revokedNonce` `0x972204fF33348ee6889B2d0A3967dB67d7b08e4c`, `utilizedCredit` `0x8E6F44DEa3c11d69C63655BDEcbA25Fa986BCE9D`, `categoryRegistry` `0xbB2168d5546A94AE2DA9254e63D88F7f137B2534`, `chainlinkFeedRegistry` `0x8D5e90706E52a52853dA9A14fA1c63889a412851`. Still empty in `v1.5.json`: products `stable`, `fixed`, `uniswapV3Individual`, `uniswapV3Set`, and every `hooks` entry (`compoundLender`, `directLenderRepayment`, `refinanceBorrowerCreate`, `vaultLender`, `aaveLender`) — so `installments` is the only live product and no hook is deployed.
+**v1.5 (live core, one product):** the loan contract `0xc58791ec351349a82036aE712976109C10e34217` is deployed and tagged `ACTIVE_LOAN` on mainnet (`VERSION()` → `"1.5"`), and is also in `v1.5.json` for chain 11155111; `crowdsourceLenderVault` = `0x77A63952572Dd0EAa7Fd21a3fDeaa80b4071A5e8` (mainnet) / `0x2474d856d1463435932866de8118CC40Ed3c01d8` (Sepolia); `installments` as above. Also set on both chains: `config` `0xd52a2898d61636bB3eEF0d145f05352FF543bdCC`, `configSingleton` `0x1f5febF0efA3aD487508b6Cc7f39a0a54DE9De72`, `hub` `0x37807A2F031b3B44081F4b21500E5D70EbaDAdd5`, `loanToken` `0x4440C069272cC34b80C7B11bEE657D0349Ba9C23`, `revokedNonce` `0x972204fF33348ee6889B2d0A3967dB67d7b08e4c`, `utilizedCredit` `0x8E6F44DEa3c11d69C63655BDEcbA25Fa986BCE9D`, `categoryRegistry` `0xbB2168d5546A94AE2DA9254e63D88F7f137B2534`, `chainlinkFeedRegistry` `0x8D5e90706E52a52853dA9A14fA1c63889a412851`. Still empty in `v1.5.json`: products `stable`, `fixed`, `uniswapV3Individual`, `uniswapV3Set`, and every `hooks` entry (`compoundLender`, `directLenderRepayment`, `refinanceBorrowerCreate`, `vaultLender`, `aaveLender`) — so `installments` is the only live product and no hook is deployed.
 
 ---
 
@@ -163,9 +174,10 @@ Collateral is withdrawable in kind (`withdrawCollateral`, `totalCollateralAssets
 
 ## 7. Open questions worth resolving before building
 
-1. Which version are you targeting? The docs describe v1.3; v1.5 is branch-only with one live product and no audit.
+1. Which version are you targeting? Both v1.3 `SimpleLoan` and v1.5 `PWNLoan` are live on mainnet against the same Hub; they differ in repayment, default and liquidation semantics.
 2. Is the target the core protocol, PWN Safe (ATR collateral), or the crowdsource vault? They have very different integration surfaces.
-3. v1.5 has no `v1.5` tag and `master`/`bordel` differ from it — pin a commit SHA if you depend on it.
+3. v1.5 has no `v1.5` tag and `master`/`bordel` differ from it — pin a commit SHA if you depend on it, but note the deployed bytecode may not match that SHA.
+4. Which loan contract issued a given LOAN token id? One LOAN NFT collection is shared by both loan contracts, so resolve the issuing contract before reading loan state.
 
 ---
 

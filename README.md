@@ -2,7 +2,7 @@
 
 ## Agent setup
 
-Instructions for coding agents live in [`AGENTS.md`](./AGENTS.md). It covers the Hedera docs MCP server, the `hedera-dev/hedera-skills` plugin set, and Hedera terminology/SDK conventions.
+Instructions for coding agents live in [`AGENTS.md`](./AGENTS.md). It covers two separate areas: the Hedera docs MCP server + `hedera-dev/hedera-skills` plugin set + Hedera conventions, and the **PWN Protocol** (this repo's actual subject) — see [`docs/pwn-protocol.md`](./docs/pwn-protocol.md).
 
 ### Where each agent finds the setup
 
@@ -10,13 +10,15 @@ Instructions for coding agents live in [`AGENTS.md`](./AGENTS.md). It covers the
 |---|---|---|---|
 | **omp** | `AGENTS.md` (auto-discovered) | `.mcp.json` (auto-discovered, project scope) | `omp plugin marketplace add hedera-dev/hedera-skills`, then install plugins (`--scope project`) — see `AGENTS.md` |
 | **Claude Code** | `CLAUDE.md` → imports `AGENTS.md` | `.mcp.json` (auto-discovered) or `claude mcp add --transport http --scope user hedera-docs https://docs.hedera.com/mcp` | `/plugin marketplace add hedera-dev/hedera-skills` then `/plugin install <name>` |
-| **Cursor** | `.cursor/rules/hedera.mdc` (always-apply, imports `AGENTS.md`) | `~/.cursor/mcp.json` or `.cursor/mcp.json` (JSON shown in the rule file) | `npx skills add hedera-dev/hedera-skills` |
+| **Cursor** | `.cursor/rules/hedera.mdc` (always-apply) | `~/.cursor/mcp.json` or `.cursor/mcp.json` (JSON shown in the rule file) | `npx skills add hedera-dev/hedera-skills` |
 | **Codex** | `AGENTS.md` (auto-discovered) | `codex mcp add hedera-docs --url https://docs.hedera.com/mcp` | `npx skills add hedera-dev/hedera-skills` |
-| **Gemini CLI** | `AGENTS.md` via `contextFileName`/`GEMINI.md` import | `gemini mcp add --scope user --transport http hedera-docs https://docs.hedera.com/mcp` | `npx skills add hedera-dev/hedera-skills` |
-| **GitHub Copilot (VS Code)** | `.github/copilot-instructions.md` → imports `AGENTS.md` | `~/.copilot/mcp-config.json` (`"type": "http"`, `"url": "https://docs.hedera.com/mcp"`) | `npx skills add hedera-dev/hedera-skills` |
-| **Windsurf / Devin Desktop** | `AGENTS.md` | `~/.config/devin/mcp_config.json` (`"transport": "http"`) | `npx skills add hedera-dev/hedera-skills` |
+| **Gemini CLI** | `GEMINI.md` → imports `AGENTS.md` | `gemini mcp add --scope user --transport http hedera-docs https://docs.hedera.com/mcp` | `npx skills add hedera-dev/hedera-skills` |
+| **GitHub Copilot (VS Code)** | `AGENTS.md` (VS Code reads it natively; `.github/copilot-instructions.md` is a Markdown-link stub) | `~/.copilot/mcp-config.json` (`"type": "http"`, `"url": "https://docs.hedera.com/mcp"`); a workspace-root `.mcp.json` also works behind VS Code's guided-setup setting | `npx skills add hedera-dev/hedera-skills` |
+| **Windsurf / Devin Desktop** | `AGENTS.md` | `~/.config/devin/mcp_config.json` with `"serverUrl": "https://docs.hedera.com/mcp"` | `npx skills add hedera-dev/hedera-skills` |
 
 Every agent reads the same source of truth: this repo's `AGENTS.md` plus the `hedera-docs` MCP server at `https://docs.hedera.com/mcp` (Streamable HTTP, no auth).
+
+> Copilot does not expand `@path` imports; VS Code's own docs note that a Markdown link does not guarantee the target reaches the model. Treat `.github/copilot-instructions.md` as a pointer only, and rely on `AGENTS.md` being read natively.
 
 ### Repo-local install state
 

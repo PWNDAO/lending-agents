@@ -40,16 +40,6 @@ Load the matching skill before writing Hedera code rather than improvising from 
 
 `dev-intelligence` contributes generic workflow skills (`session-management`, `quality-gates`, `project-scaffolding`), `/init` `/continue` `/debt` `/health` `/parallel` commands, and a Claude-format `hooks.json`. omp does not read that hook format (verified: the binary contains no `hooks.json` handling, and a planted marker script was never invoked by a real edit), so only its skills and user-invoked commands are live.
 
-### PWN Protocol
-
-This repository is PWN-related (`PWNDAO/lending-agents`). Before writing code that touches PWN, read [`docs/pwn-protocol.md`](./docs/pwn-protocol.md) — it summarises the protocol's capabilities and, critically, which parts are actually deployed.
-
-- Narrative docs: https://dev-docs.pwn.xyz/ — **documents v1.3/v1.4** (`PWNSimpleLoan`, separate proposal contracts, `Terms`).
-- Source of truth: https://github.com/PWNDAO/pwn_protocol — branch **`v1.5`** is a rewrite (`PWNLoan` + products/hooks/modules). The docs site does **not** describe it. There is no `v1.5` tag; pin a commit SHA if you depend on it.
-- In `deployments/protocol/v1.5.json` (chains 1 and 11155111) the core singletons (`config`, `configSingleton`, `hub`, `loan`, `loanToken`, `revokedNonce`, `utilizedCredit`, `categoryRegistry`, `chainlinkFeedRegistry`) and `crowdsourceLenderVault` all have addresses, but the only deployed *product* is `installments`; `stable`, `fixed`, both Uniswap v3 products and all five `hooks` entries are empty strings. No public audit covers v1.5 — the latest protocol audit is v1.3 (Ackee, 2024-12-20).
-- Do not infer behaviour from the docs site and apply it to v1.5, or vice versa: repayment is all-or-nothing in v1.3 but partial in v1.5; `extendLOAN` exists only in v1.3.
-- Verify contract addresses and ABIs against the repo, not against the docs' embedded ABI links, which point at older versions.
-
 ### Terminology and code conventions
 
 - Hedera is a public, proof-of-stake distributed ledger that uses hashgraph consensus. Do not call it a blockchain.
@@ -63,3 +53,14 @@ This repository is PWN-related (`PWNDAO/lending-agents`). Before writing code th
 - Write web2 and web3 in lowercase except at sentence start.
 - On first mention write "Hedera Token Service" and "Hedera Consensus Service" in full; use "HTS" and "HCS" afterwards.
 - For EVM-oriented accounts, create the account with an ECDSA key and set the EVM Address from Public Key at creation. This address is immutable and is not updated by key rotation. Do not use retired terms like "EVM alias" or "Account Number Alias".
+
+## PWN Protocol
+
+This repository is PWN-related (`PWNDAO/lending-agents`); the Hedera material above is separate tooling. Before writing code that touches PWN, read [`docs/pwn-protocol.md`](./docs/pwn-protocol.md) — it summarises capabilities and, critically, what is actually deployed.
+
+- Narrative docs: https://dev-docs.pwn.xyz/ — **documents v1.3/v1.4** (`PWNSimpleLoan`, separate proposal contracts, `Terms`). It does **not** describe v1.5.
+- Source of truth: https://github.com/PWNDAO/pwn_protocol, branch **`v1.5`** (`PWNLoan` + products/hooks/modules). No `v1.5` git tag exists; pin a commit SHA.
+- **Both generations are live on mainnet.** `PWNHub.hasTag(v1.5 loan, PWN_ACTIVE_LOAN) = true`, `VERSION()` returns `"1.5"`, and v1.3 `SimpleLoan` still holds `ACTIVE_LOAN` too. They share one Hub, one Config, one `revokedNonce`, one `utilizedCredit`, and one LOAN NFT collection — **resolve which loan contract issued a LOAN token id before reading its state.**
+- Only the `installments` product is deployed; `stable`, `fixed`, both Uniswap v3 products and all five hooks are empty strings in `deployments/protocol/v1.5.json`. No audit on the docs' audit page is labelled v1.5 (latest is v1.3, Ackee 2024-12-20).
+- Do not mix semantics: repayment is all-or-nothing in v1.3 but partial (interest first) in v1.5; `extendLOAN` exists only in v1.3; v1.3 has no price-based liquidation, v1.5 products default on duration **or** LTV.
+- Verify contract addresses and ABIs against the repo and the chain, not the docs' embedded ABI links.
