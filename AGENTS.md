@@ -11,6 +11,45 @@ For Hedera development, use the `hedera-docs` MCP server (https://docs.hedera.co
 
 Inside omp these surface as `mcp__hedera_docs_search_hedera`, `mcp__hedera_docs_query_docs_filesystem_hedera`, and `mcp__hedera_docs_submit_feedback`; the bare names above refer to the same tools.
 
+### Hedera skills (`hedera-dev/hedera-skills`)
+
+Installed per-machine, not committed: `.omp/` is gitignored because the plugin manifests record absolute cache paths. Bootstrap on a fresh clone:
+
+```bash
+omp plugin marketplace add hedera-dev/hedera-skills
+for p in agent-kit-plugin system-contracts oracles cross-chain native-services-js \
+         hiero-cli hedera-harness hackathon-helper dev-intelligence; do
+  omp plugin install --scope project "$p@hedera-skills"
+done
+omp plugin upgrade --scope project   # refresh later, after: omp plugin marketplace update hedera-skills
+```
+
+Load the matching skill before writing Hedera code rather than improvising from memory:
+
+| Task | Skill |
+|---|---|
+| Tokens / NFTs / custom fees in JS or TS | `hedera-token-service` |
+| Topics and messages in JS or TS | `hedera-consensus-service` |
+| x402 pay-per-use HBAR payments | `x402-payments` |
+| Solidity against HTS (`0x167`) | `hts-system-contract` |
+| Solidity against HSS (`0x16b`) | `hss-system-contract` |
+| `hcli` commands | `hiero-cli` |
+| Extending the Hedera Agent Kit | `agent-kit-plugin`, `agent-kit-hook`, `agent-kit-policy`, `agent-kit-v4-migration` |
+| Price feeds | `chainlink-data-feeds`, `pyth-price-feeds`, `supra-push-oracle` |
+| Bridges | `axelar-gmp`, `layerzero-messaging`, `ccip` |
+
+`dev-intelligence` contributes generic workflow skills (`session-management`, `quality-gates`, `project-scaffolding`), `/init` `/continue` `/debt` `/health` `/parallel` commands, and a Claude-format `hooks.json`. omp does not read that hook format (verified: the binary contains no `hooks.json` handling, and a planted marker script was never invoked by a real edit), so only its skills and user-invoked commands are live.
+
+### PWN Protocol
+
+This repository is PWN-related (`PWNDAO/lending-agents`). Before writing code that touches PWN, read [`docs/pwn-protocol.md`](./docs/pwn-protocol.md) — it summarises the protocol's capabilities and, critically, which parts are actually deployed.
+
+- Narrative docs: https://dev-docs.pwn.xyz/ — **documents v1.3/v1.4** (`PWNSimpleLoan`, separate proposal contracts, `Terms`).
+- Source of truth: https://github.com/PWNDAO/pwn_protocol — branch **`v1.5`** is a rewrite (`PWNLoan` + products/hooks/modules). The docs site does **not** describe it. There is no `v1.5` tag; pin a commit SHA if you depend on it.
+- In `deployments/protocol/v1.5.json` (chains 1 and 11155111) the core singletons (`config`, `configSingleton`, `hub`, `loan`, `loanToken`, `revokedNonce`, `utilizedCredit`, `categoryRegistry`, `chainlinkFeedRegistry`) and `crowdsourceLenderVault` all have addresses, but the only deployed *product* is `installments`; `stable`, `fixed`, both Uniswap v3 products and all five `hooks` entries are empty strings. No public audit covers v1.5 — the latest protocol audit is v1.3 (Ackee, 2024-12-20).
+- Do not infer behaviour from the docs site and apply it to v1.5, or vice versa: repayment is all-or-nothing in v1.3 but partial in v1.5; `extendLOAN` exists only in v1.3.
+- Verify contract addresses and ABIs against the repo, not against the docs' embedded ABI links, which point at older versions.
+
 ### Terminology and code conventions
 
 - Hedera is a public, proof-of-stake distributed ledger that uses hashgraph consensus. Do not call it a blockchain.

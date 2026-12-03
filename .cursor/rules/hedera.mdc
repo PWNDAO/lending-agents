@@ -1,0 +1,17 @@
+---
+description: Hedera docs MCP and Hedera skills for this repository
+alwaysApply: true
+---
+
+See @AGENTS.md for the full instructions.
+
+If the file is not already loaded, the essentials are:
+
+- Use the `hedera-docs` MCP server at `https://docs.hedera.com/mcp` (no auth). Cursor config: `~/.cursor/mcp.json` or `.cursor/mcp.json`:
+
+  ```json
+  { "mcpServers": { "hedera-docs": { "url": "https://docs.hedera.com/mcp" } } }
+  ```
+
+- Install the Hedera skills with `npx skills add hedera-dev/hedera-skills`, or vendor them under `.cursor/skills/` by copying the `plugins/*/skills/*/` directories.
+- Hedera is a distributed ledger using hashgraph consensus, not a blockchain. Use `@hiero-ledger/sdk` for JavaScript.
