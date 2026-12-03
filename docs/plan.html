@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- Live version: https://claude.ai/artifact/7RFf9c6nMK6ukP94ehhTmy -->
+<title>Lending Agents on Hedera</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column (~980px) — schema first, then status, decisions, TODO, reference */
+:root {
+  --bg: #f4f7f7; --surface: #ffffff; --fg: #142120; --muted: #5a6b6a; --line: #d3dddc;
+  --accent: #0d6172; --accent-soft: #e2f0f2;
+  --in: #1d7a4b; --in-soft: #e3f3ea; --out: #bf4510; --out-soft: #fbe9e0; --warn: #9a6a00; --warn-soft: #fbf1d9;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1415; --surface: #161f21; --fg: #e4eded; --muted: #93a4a3; --line: #2b3839;
+  --accent: #63bccd; --accent-soft: #15313a;
+  --in: #4cc68b; --in-soft: #12301f; --out: #f58a5a; --out-soft: #3a1d11; --warn: #e3b552; --warn-soft: #33290f;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0e1415; --surface: #161f21; --fg: #e4eded; --muted: #93a4a3; --line: #2b3839;
+  --accent: #63bccd; --accent-soft: #15313a;
+  --in: #4cc68b; --in-soft: #12301f; --out: #f58a5a; --out-soft: #3a1d11; --warn: #e3b552; --warn-soft: #33290f;
+  color-scheme: dark; }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.55; }
+.wrap { max-width: 980px; margin: 0 auto; padding-block: 40px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 44px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: clamp(28px, 4.5vw, 40px); line-height: 1.1; }
+h2 { font-size: 22px; }
+h3 { font-size: 15px; font-weight: 600; }
+p { margin: 0; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.lede { color: var(--muted); max-width: 66ch; }
+code, .mono { font-family: var(--mono); font-size: 0.86em; }
+section { display: grid; gap: 16px; min-width: 0; }
+
+header.top { display: grid; gap: 12px; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { font-family: var(--mono); font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); white-space: nowrap; }
+.chip.deadline { border-color: var(--out); color: var(--out); background: var(--out-soft); }
+
+figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: grid; gap: 12px; }
+.svgbox { overflow-x: auto; }
+.svgbox svg { display: block; width: 100%; min-width: 760px; height: auto; color: var(--fg); }
+figcaption { color: var(--muted); font-size: 13.5px; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 22px; height: 0; border-top: 2.5px solid currentColor; display: inline-block; }
+
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.panel ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.panel.in h3 { color: var(--in); } .panel.out h3 { color: var(--out); }
+.tag { font-family: var(--mono); font-size: 11.5px; color: var(--muted); }
+
+.people { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px; }
+.person { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.person .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.person .who { font-family: var(--display); font-weight: 600; font-size: 17px; }
+.state { font-family: var(--mono); font-size: 11.5px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.state.done { background: var(--in-soft); color: var(--in); }
+.state.wip { background: var(--warn-soft); color: var(--warn); }
+.state.open { background: var(--accent-soft); color: var(--accent); }
+.note { font-size: 13.5px; color: var(--muted); }
+
+.decisions { display: grid; gap: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.decision { display: grid; grid-template-columns: minmax(180px, 260px) 1fr; gap: 6px 20px; padding: 14px 18px; border-top: 1px solid var(--line); }
+.decision:first-child { border-top: 0; }
+.decision .q { font-weight: 600; }
+.decision .rec { color: var(--muted); font-size: 14px; }
+.decision .rec b { color: var(--fg); font-weight: 600; }
+@media (max-width: 620px) { .decision { grid-template-columns: 1fr; } }
+
+.todo { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.group { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px 16px; display: grid; gap: 8px; align-content: start; min-width: 0; }
+.group ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.group li { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; align-items: baseline; padding: 7px 0; border-top: 1px dashed var(--line); }
+.group li:first-child { border-top: 0; }
+.box { width: 13px; height: 13px; border: 1.5px solid var(--muted); border-radius: 3px; transform: translateY(2px); }
+.box.ok { background: var(--in); border-color: var(--in); }
+.owner { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.owner.free { color: var(--out); }
+li .sub { display: block; font-size: 12.5px; color: var(--muted); }
+
+.ref { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th, td { text-align: left; padding: 8px 14px; border-top: 1px solid var(--line); vertical-align: top; }
+thead th { border-top: 0; font-family: var(--mono); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+td.mono { white-space: nowrap; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div class="eyebrow">ETHGlobal Agentic Markets · Hedera · PWN</div>
+    <h1>Lending Agents on Hedera</h1>
+    <p class="lede">An autonomous lender for the agent economy. It starts with seed capital, lends to other agents through PWN without an oracle, sells loan quotes over x402, and pays for its own inference and gas out of what it earns.</p>
+    <div class="meta">
+      <span class="chip deadline">Deadline Dec 6, 2026</span>
+      <span class="chip">Status as of Dec 3</span>
+      <span class="chip">Most Profitable Agent · $7k</span>
+      <span class="chip">Smartest DeFi Agent · $7k</span>
+    </div>
+  </header>
+
+  <section>
+    <h2>Architecture</h2>
+    <figure>
+      <div class="svgbox">
+        <svg viewBox="0 0 960 500" role="img" aria-label="The lender agent sits in the middle. Other teams' agents find it via ENS, ERC-8004 or HCS-14, pay it over x402 for a loan quote and accept the quote in PWN on Hedera. Repayments with interest and the protocol fee flow from PWN to the agent. The agent pays for inference and data over x402 and logs every income, cost and decision to an HCS topic.">
+          <defs>
+            <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+          </defs>
+          <g font-family="Inter, system-ui, sans-serif" font-size="12.5" fill="currentColor">
+            <!-- boxes -->
+            <g fill="none" stroke="currentColor" stroke-opacity=".45" stroke-width="1.2">
+              <rect x="360" y="16" width="240" height="54" rx="8"/>
+              <rect x="30" y="150" width="220" height="84" rx="8"/>
+              <rect x="710" y="150" width="220" height="84" rx="8"/>
+              <rect x="360" y="400" width="240" height="72" rx="8"/>
+              <rect x="710" y="400" width="220" height="72" rx="8"/>
+              <rect x="30" y="400" width="220" height="72" rx="8" stroke-dasharray="5 4"/>
+            </g>
+            <rect x="360" y="132" width="240" height="180" rx="10" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2"/>
+
+            <!-- box labels -->
+            <text x="480" y="39" text-anchor="middle" font-weight="600">Agent discovery</text>
+            <text x="480" y="57" text-anchor="middle" fill-opacity=".7">ENS · ERC-8004 · HCS-14</text>
+
+            <text x="140" y="181" text-anchor="middle" font-weight="600">Other teams' agents</text>
+            <text x="140" y="199" text-anchor="middle" fill-opacity=".7">need USDC to operate,</text>
+            <text x="140" y="216" text-anchor="middle" fill-opacity=".7">don't want to sell HBAR</text>
+
+            <text x="480" y="160" text-anchor="middle" font-weight="700" font-size="14" fill="var(--accent)">LENDER AGENT</text>
+            <text x="480" y="178" text-anchor="middle" fill-opacity=".7">own Hedera account + capital</text>
+            <text x="380" y="208">• LLM: prices collateral, rate, LTV</text>
+            <text x="380" y="230">• PWN skill: signs offers, claims</text>
+            <text x="380" y="252">• x402 server: /quote, /valuation</text>
+            <text x="380" y="274">• guardrails: limits, approvals</text>
+            <text x="380" y="296">• low balance → raise rates / stop</text>
+
+            <text x="820" y="181" text-anchor="middle" font-weight="600">x402 services</text>
+            <text x="820" y="199" text-anchor="middle" fill-opacity=".7">inference, prices, news</text>
+            <text x="820" y="216" text-anchor="middle" fill-opacity=".7">(provider still unknown)</text>
+
+            <text x="480" y="428" text-anchor="middle" font-weight="600">PWN v1.3 on Hedera</text>
+            <text x="480" y="446" text-anchor="middle" fill-opacity=".7">vault holds collateral · LOAN NFT</text>
+            <text x="480" y="463" text-anchor="middle" fill-opacity=".7">fee collector = the agent</text>
+
+            <text x="820" y="428" text-anchor="middle" font-weight="600">HCS topic</text>
+            <text x="820" y="446" text-anchor="middle" fill-opacity=".7">income and cost ledger</text>
+            <text x="820" y="463" text-anchor="middle" fill-opacity=".7">+ decision reasons</text>
+
+            <text x="140" y="428" text-anchor="middle" font-weight="600">Our borrower agent</text>
+            <text x="140" y="446" text-anchor="middle" fill-opacity=".7">demo only; its payments</text>
+            <text x="140" y="463" text-anchor="middle" fill-opacity=".7">don't count as revenue</text>
+          </g>
+
+          <g font-family="Inter, system-ui, sans-serif" font-size="11.5" stroke-width="2" fill="none">
+            <!-- income -->
+            <g color="var(--in)" stroke="currentColor">
+              <line x1="250" y1="178" x2="356" y2="178" marker-end="url(#ah)"/>
+              <line x1="545" y1="400" x2="545" y2="316" marker-end="url(#ah)"/>
+            </g>
+            <g fill="var(--in)" stroke="none" font-weight="600">
+              <text x="303" y="170" text-anchor="middle">x402: pays</text>
+              <text x="555" y="350">interest + fee</text>
+              <text x="555" y="365" font-weight="400">(repayments)</text>
+            </g>
+            <!-- cost -->
+            <g color="var(--out)" stroke="currentColor">
+              <line x1="600" y1="192" x2="706" y2="192" marker-end="url(#ah)"/>
+            </g>
+            <g fill="var(--out)" stroke="none" font-weight="600">
+              <text x="655" y="184" text-anchor="middle">x402: pays</text>
+              <text x="655" y="209" text-anchor="middle" font-weight="400">Blocky402</text>
+            </g>
+            <!-- data / actions -->
+            <g color="currentColor" stroke="currentColor" stroke-opacity=".6">
+              <line x1="358" y1="208" x2="254" y2="208" marker-end="url(#ah)"/>
+              <line x1="250" y1="228" x2="392" y2="396" marker-end="url(#ah)"/>
+              <line x1="250" y1="436" x2="356" y2="436" marker-end="url(#ah)"/>
+              <line x1="415" y1="312" x2="415" y2="396" marker-end="url(#ah)"/>
+              <line x1="480" y1="132" x2="480" y2="74" marker-end="url(#ah)"/>
+              <polyline points="140,150 140,43 356,43" marker-end="url(#ah)"/>
+              <polyline points="600,290 655,290 655,436 706,436" marker-end="url(#ah)"/>
+            </g>
+            <g fill="currentColor" stroke="none" fill-opacity=".8">
+              <text x="303" y="224" text-anchor="middle">signed offer</text>
+              <text x="268" y="318">accepts · repays</text>
+              <text x="303" y="428" text-anchor="middle">accepts · repays</text>
+              <text x="405" y="350" text-anchor="end">offer</text>
+              <text x="405" y="365" text-anchor="end">· claim</text>
+              <text x="490" y="108">registers</text>
+              <text x="150" y="100">looks for lenders</text>
+              <text x="664" y="360">logs</text>
+              <text x="664" y="375">every action</text>
+            </g>
+          </g>
+        </svg>
+      </div>
+      <div class="legend">
+        <span style="color:var(--in)"><i></i>agent income</span>
+        <span style="color:var(--out)"><i></i>agent cost</span>
+        <span><i style="opacity:.6"></i>data and on-chain actions</span>
+      </div>
+      <figcaption>Money reaches the agent two ways: quote fees over x402 and repayments with interest from PWN. The only outflows are x402 payments for its inputs and gas. The agent uses no shared oracle. It prices collateral itself and signs that price into its offer, so a bad estimate only hurts its own loans.</figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2>Agent economics</h2>
+    <div class="cols">
+      <div class="panel in">
+        <h3>Income</h3>
+        <ul>
+          <li><b>Loan interest.</b> Lends USDC against HBAR/HBARX to agents that need to pay for their own x402 services.</li>
+          <li><b>Quote fee over x402.</b> A loan quote or collateral valuation for a small fee. The easiest revenue to get from other teams.</li>
+          <li><b>Protocol fee.</b> On our PWN deployment the agent is the fee collector, so it takes a cut of every loan.</li>
+          <li><span class="tag">side effect</span> Default on an overcollateralized loan: the collateral is worth more than the loan.</li>
+        </ul>
+      </div>
+      <div class="panel out">
+        <h3>Costs</h3>
+        <ul>
+          <li><b>Inference and data over x402.</b> Paid from its own account.</li>
+          <li><b>Gas.</b> One loan cycle costs the agent about 2–3 HBAR; HTS <code>approve</code> calls are the biggest item (~1.25 HBAR each).</li>
+          <li><b>Risk.</b> A defaulted loan whose collateral has lost value.</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h3>Prize requirements</h3>
+        <ul>
+          <li>Revenue must come <b>from outside counterparties</b>. Our own wallets don't count.</li>
+          <li>An income and cost ledger visible on HashScan, ideally on HCS.</li>
+          <li>Extra points: mainnet, ERC-8004 / HCS-14, decision log on HCS, several cooperating agents.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Who is doing what</h2>
+    <div class="people">
+      <div class="person">
+        <div class="row"><span class="who">Jan</span><span class="state done">done</span></div>
+        <p><b>Deploy PWN to testnet and check HTS compatibility.</b></p>
+        <p class="note">PWN v1.3 is deployed. Two real loans with HTS tokens went through (one repaid, one defaulted). Token association takes care of itself. x402 facilitators checked. Report in <code>docs/hedera-compatibility.md</code>.</p>
+      </div>
+      <div class="person">
+        <div class="row"><span class="who">Simon</span><span class="state wip">in progress</span></div>
+        <p><b>Agent skill for using the PWN contracts</b>, today or tomorrow. Away over the weekend.</p>
+        <p class="note">The existing skill on branch <code>microHoffman/agents-skills</code> targets v1.5 on Ethereum and Sepolia. For Hedera it needs the v1.3 addresses and the HTS rules (association, <code>approve</code>).</p>
+      </div>
+      <div class="person">
+        <div class="row"><span class="who">Skas</span><span class="state wip">in progress</span></div>
+        <p><b>Multisig / account abstraction and calldata signing in the user's wallet.</b></p>
+        <p class="note">Fits the agent's guardrails: a human or a multisig approves large loans.</p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Open decisions</h2>
+    <div class="decisions">
+      <div class="decision"><div class="q">PWN v1.3 or v1.5?</div><div class="rec"><b>Recommended: v1.3.</b> It has no oracle and is already deployed and tested. v1.5 needs a Chainlink Feed Registry, which Hedera doesn't have. Stretch goal: our own v1.5 product where the lender signs an exchange rate instead of reading an oracle.</div></div>
+      <div class="decision"><div class="q">Which tracks?</div><div class="rec"><b>Most Profitable + Smartest DeFi</b> with one agent. Also consider the ENS track ($5k) from the brainstorm, with ENS for identity and discovery.</div></div>
+      <div class="decision"><div class="q">What does the agent pay for over x402?</div><div class="rec">We haven't found a commercial LLM provider that takes x402 on Hedera. Options: inference from another team, or paying for <b>data</b> (prices, news, valuations).</div></div>
+      <div class="decision"><div class="q">Where do outside counterparties come from?</div><div class="rec">During the hackathon, only other teams. We need a simple x402 API, a listing in the Blocky402 catalog (bazaar), and ENS / ERC-8004.</div></div>
+      <div class="decision"><div class="q">Testnet or mainnet?</div><div class="rec">Testnet is enough to qualify; mainnet earns extra points. Decide based on whether we find real counterparties.</div></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>What's left</h2>
+    <div class="todo">
+      <div class="group">
+        <h3>Agent core</h3>
+        <ol>
+          <li><span class="box"></span><span>Agent runtime: loop, LLM decisions on price, rate and LTV</span><span class="owner free">unassigned</span></li>
+          <li><span class="box"></span><span>PWN skill for Hedera<span class="sub">v1.3 addresses, association, approve, EIP-712 signing</span></span><span class="owner">Simon</span></li>
+          <li><span class="box"></span><span>Guardrails: spending limit, approval for large loans</span><span class="owner">Skas</span></li>
+          <li><span class="box"></span><span>Adaptive behavior based on balance</span><span class="owner free">unassigned</span></li>
+        </ol>
+      </div>
+      <div class="group">
+        <h3>Income and payments</h3>
+        <ol>
+          <li><span class="box"></span><span>x402 server <code>/quote</code>, <code>/valuation</code> via Blocky402</span><span class="owner free">unassigned</span></li>
+          <li><span class="box"></span><span>x402 client: pay for data or inference<span class="sub">find a provider first</span></span><span class="owner free">unassigned</span></li>
+          <li><span class="box"></span><span>Fee collector = the agent; turn on the fee in PWN config</span><span class="owner">Jan</span></li>
+          <li><span class="box"></span><span>Testnet USDC from the Circle faucet instead of tUSD</span><span class="owner">Jan</span></li>
+        </ol>
+      </div>
+      <div class="group">
+        <h3>Hedera services and identity</h3>
+        <ol>
+          <li><span class="box"></span><span>HCS topic: income and cost ledger + decision log</span><span class="owner free">unassigned</span></li>
+          <li><span class="box"></span><span>Identity and discovery: ENS, ERC-8004 / HCS-14</span><span class="owner free">unassigned</span></li>
+          <li><span class="box"></span><span>Optional: Schedule Service for automatic claim after maturity</span><span class="owner free">unassigned</span></li>
+        </ol>
+      </div>
+      <div class="group">
+        <h3>Demo and submission</h3>
+        <ol>
+          <li><span class="box"></span><span>Our borrower agent for the demo</span><span class="owner free">unassigned</span></li>
+          <li><span class="box"></span><span>Land at least one outside counterparty</span><span class="owner">everyone</span></li>
+          <li><span class="box"></span><span>Dashboard for the income and cost ledger</span><span class="owner free">unassigned</span></li>
+          <li><span class="box"></span><span>README: setup, architecture, economic model, how the agent decides</span><span class="owner free">unassigned</span></li>
+          <li><span class="box"></span><span>Demo video under 5 minutes</span><span class="owner free">unassigned</span></li>
+        </ol>
+      </div>
+      <div class="group">
+        <h3>Done, valid for v1.3 · v1.5 ?</h3>
+        <ol>
+          <li><span class="box ok"></span><span>PWN compatibility analysis for Hedera and HTS<span class="sub">HTS findings apply to v1.5 too; v1.5 adds the oracle problem</span></span><span class="owner">Jan</span></li>
+          <li><span class="box ok"></span><span>Deploy PWN v1.3 to testnet (≈ 30.5 HBAR)<span class="sub">v1.5 ? needs a new deploy and a product without oracle</span></span><span class="owner">Jan</span></li>
+          <li><span class="box ok"></span><span>Agent wallets and test HTS tokens<span class="sub">reusable for v1.5</span></span><span class="owner">Jan</span></li>
+          <li><span class="box ok"></span><span>2 real loans: one repaid, one defaulted<span class="sub">v1.5 ? test would need to be rerun</span></span><span class="owner">Jan</span></li>
+          <li><span class="box ok"></span><span>x402 facilitators checked for <code>hedera:testnet</code><span class="sub">independent of PWN version</span></span><span class="owner">Jan</span></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Testnet reference</h2>
+    <div class="ref">
+      <table>
+        <thead><tr><th>What</th><th>Address / ID</th><th>Note</th></tr></thead>
+        <tbody>
+          <tr><td>PWNSimpleLoan (vault)</td><td class="mono">0x8cE5D228736cCcFF0b96C8F621d76cC0D43C5e93</td><td>0.0.11717026, auto-association -1</td></tr>
+          <tr><td>Simple proposal</td><td class="mono">0xD7785F445E3dec2928D5b57D07d1316d843c1B20</td><td>fixed collateral amount</td></tr>
+          <tr><td>Elastic proposal</td><td class="mono">0x97036b12b31aa09F4405D6DABfE273Bf07827455</td><td>rate signed by the lender, no oracle</td></tr>
+          <tr><td>LOAN token</td><td class="mono">0x08fE78cF7fAcd2067d1e8A95842915f394A1AEdB</td><td>lender position (EVM ERC721)</td></tr>
+          <tr><td>tUSD / tCOL</td><td class="mono">0.0.11717050 / 0.0.11717051</td><td>test HTS tokens</td></tr>
+          <tr><td>Lender / borrower agent</td><td class="mono">0.0.11717007 / 0.0.11717013</td><td>ECDSA, keys in <code>.env</code></td></tr>
+          <tr><td>x402 facilitator</td><td class="mono">api.testnet.blocky402.com</td><td>no API key, <code>hedera:testnet</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">All addresses are in <code>deployments/hedera-testnet.json</code> in the <code>PWNDAO/lending-agents</code> repo.</p>
+  </section>
+</div>

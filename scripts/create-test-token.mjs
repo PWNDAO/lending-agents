@@ -1,6 +1,6 @@
 // Creates a plain HTS fungible token (no custom fees, no KYC/freeze/pause/admin keys) with the deployer as treasury.
 // Usage: node create-test-token.mjs [SYMBOL] [NAME] [DECIMALS] [SUPPLY_WHOLE_UNITS]
-import { Client, PrivateKey, AccountId, TokenCreateTransaction, TokenType, TokenSupplyType } from "@hashgraph/sdk";
+import { Client, PrivateKey, AccountId, TokenCreateTransaction, TokenType, TokenSupplyType } from "@hiero-ledger/sdk";
 import dotenv from "dotenv";
 dotenv.config({ path: new URL("../.env", import.meta.url) });
 
