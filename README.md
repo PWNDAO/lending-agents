@@ -5,7 +5,8 @@
 - Plan, architecture and open tasks: [`docs/plan.html`](./docs/plan.html)
 - PWN v1.3 deployed addresses and test HTS tokens: [`deployments/hedera-testnet.json`](./deployments/hedera-testnet.json)
 - Compatibility notes (HTS, association, v1.3 vs v1.5): [`docs/hedera-compatibility.md`](./docs/hedera-compatibility.md)
-- Contracts, deploy script and tests: [`contracts/`](./contracts); loan scripts: [`scripts/`](./scripts)
+- Loan offers on HCS (topic, message format, verification): [`docs/offer-format.md`](./docs/offer-format.md)
+- Contracts, deploy script and tests: [`contracts/`](./contracts); loan and offer scripts: [`scripts/`](./scripts)
 
 ## Agent setup
 

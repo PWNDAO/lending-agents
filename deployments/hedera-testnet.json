@@ -14,6 +14,7 @@
   "listProposal": "0x538269C435324285a19DCA871D2001ff00c8F48B",
   "elasticProposal": "0x97036b12b31aa09F4405D6DABfE273Bf07827455",
   "dutchAuctionProposal": "0x39e85030d954E6E6b76c0c894165789F6273b116",
+  "offersTopic": "0.0.11718580",
   "testTokens": {
     "tUSD": { "tokenId": "0.0.11717050", "address": "0x0000000000000000000000000000000000b2c9ba", "decimals": 6, "type": "HTS" },
     "tCOL": { "tokenId": "0.0.11717051", "address": "0x0000000000000000000000000000000000b2c9bb", "decimals": 8, "type": "HTS" }
