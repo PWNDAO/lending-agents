@@ -10,11 +10,11 @@ Question: an agent or service should be able to *suggest* a transaction that the
 
 | Shape of the proposal | Mechanism | Deployed on Hedera today? |
 |---|---|---|
-| "Here is a transaction, sign it with your wallet" — single signer, arbitrary HAPI or EVM payload | **Hedera scheduled transaction** (`ScheduleCreate`) + `signSchedule()` on the schedule's EVM facade | Yes, protocol-level since 2019; facade since consensus node 0.59 |
+| "Here is a transaction, sign it with your wallet" — single signer, arbitrary HAPI or EVM payload | **Hedera scheduled transaction** (`ScheduleCreate`) + `signSchedule()` on the schedule's EVM facade | Yes, protocol-level since 2019; native signing proven, facade signing documented and live but not exercised end-to-end ([§2](#2-the-hedera-native-path-scheduled-transactions--the-evm-facade), [§7](#what-this-document-did-not-verify)) |
 | "Propose to a team treasury; N-of-M owners approve, anyone executes" | **Safe v1.3.0** + **Safe Transaction Service** (Palmera / Keyper deployment) | Yes — 137 Safes on mainnet, 73 with executed transactions |
-| "Gasless / batched / sponsored, arbitrary smart-account logic" | **ERC-4337** EntryPoint v0.6/v0.7/v0.8 at canonical addresses | EntryPoint is live; **no hosted bundler exists** — you run one |
+| "Gasless / batched / sponsored, arbitrary smart-account logic" | **ERC-4337** EntryPoint v0.6/v0.7/v0.8 at canonical addresses | EntryPoint is live and in use (v0.6 `handleOps` bundles on mainnet); **no hosted bundler** — you run one, or use v0.6 traffic as prior art |
 
-ERC-4337 on Hedera is *deployable and already deployed*, but the relay implements no bundler methods, so "use an existing AA provider" fails: Pimlico, Biconomy and ZeroDev list 100+ EVM chains and none of them list Hedera ([Pimlico supported chains](https://docs.pimlico.io/guides/supported-chains) has no `295`/`296`; Biconomy and ZeroDev `llms.txt` contain zero mentions of Hedera). Running your own bundler is the only 4337 route, and for a propose-then-sign workflow it buys nothing that the two paths above lack.
+ERC-4337 on Hedera is *deployable, deployed, and in use*. What is missing is the vendor layer: the relay implements no bundler methods, and Pimlico, Biconomy and ZeroDev list 100+ EVM chains with none of them covering Hedera ([Pimlico supported chains](https://docs.pimlico.io/guides/supported-chains) has no `295`/`296`; Biconomy and ZeroDev `llms.txt` contain zero mentions of Hedera). So "use an existing AA provider" fails, but "someone is already bundling" is true — 333 sampled mainnet v0.6 calls are all `handleOps` (§3). Self-hosted bundling is viable; for a propose-then-sign workflow it still buys nothing that the two paths above lack.
 
 For this repo's actual workload — an agent proposing a **PWN loan acceptance or repayment** to a user wallet — use the **scheduled-transaction path** for one-shot user approvals, and **Safe** only when the "user" is a treasury with multiple signers.
 
@@ -60,7 +60,7 @@ Usage is real, not a demo: **137** Safes created via the canonical factory on ma
 | `0xEdc2909d4Bc0444d483f9bdCe5ecF51a34E35715` | 10 | HBAR transfer | 59,889 | 0.067 HBAR |
 | `0x116Fc3db1EadBF680E87aB991704ED679aC499ce` | 10 | 3-of-5 treasury, still active | — | — |
 
-Owners are ordinary Hedera accounts — ECDSA (`0xfe0b25…` = `0.0.10920492`) and ED25519 (`0x0000…A6c30E` = `0.0.10928910`, long-zero form). An ED25519 owner can own a Safe; it just cannot *sign* a Safe EIP-712 hash with `ecrecover` alone — that path needs `isAuthorizedRaw`/`isAuthorized` (see §4).
+Owners are ordinary Hedera accounts — ECDSA (`0xfe0b25…` = `0.0.10920492`) and ED25519 (`0x0000…A6c30E` = `0.0.10928910`, long-zero form). ED25519 owners **do** work: three ED25519-only Safes on mainnet have executed, using on-chain `approveHash` (`0xd4d9bdcd`) confirmations rather than `ecrecover`-verified EIP-712 signatures. The constraint is narrower than "ED25519 can't participate" — a confirmation must either be an ECDSA signature over the `safeTxHash`, or an `approveHash` state change (see §4).
 
 ### Proposal writes are signature-gated (verified by failing)
 
@@ -86,6 +86,8 @@ Critically, the schedule is addressable as a contract: `eth_getCode` on a schedu
 
 So an EOA can call `signSchedule()` (`0x06d15889`) **directly on the schedule address with an ordinary EVM transaction**. HIP-755 says this explicitly: the facade exists so that "DApps may enable EOA's to transaction with multi sig scheduled transactions. This flow suits EVM native wallets like Metamask where it's not possible to expose HAPI details."
 
+**Verification status — read this before relying on it.** The facade's *existence* is verified: `eth_getCode` returns the delegation indicator above on live testnet, and a call to `signSchedule()` on a schedule reaches the network and returns a real `ResponseCodeEnum` (`71`, `INVALID_PAYER_ACCOUNT_ID`) rather than failing at dispatch. What is **not** verified end-to-end is a funded EOA actually adding a signature through it — that needs testnet keys and a purpose-built schedule. Treat it as [documented + facade confirmed live; funded-key PoC outstanding]. The native `ScheduleSignTransaction` path is the one with working end-to-end precedent.
+
 Caveat that matters for wallets: via `ecrecover`-style EOA signing the fee payer is the *calling* account, so the user pays ~0.019–0.021 HBAR per `ScheduleSign` (measured below). A real `eth_call` from a funded testnet account returned response code `71` (`INVALID_PAYER_ACCOUNT_ID`) because `eth_call` carries no payer — expected; only a real transaction exercises it. Native-wallet equivalents (`ScheduleSignTransaction` via HashPack/Kabila over `hedera_signAndExecuteTransaction`) also exist, but the DvP template warns "MetaMask cannot sign them" — true for the *native* path, false for the facade.
 
 **What the agent can propose.** Any schedulable type as of consensus node 0.57: `TransferTransaction`, `TokenMint`, `TokenBurn`, `AccountCreate`, `AccountUpdate`, `FileUpdate`, `ContractExecute`, `ContractCreate`, `ContractUpdate`, `ContractDelete`, freeze transactions. `ContractExecuteTransaction` covers **PWN** `repayLOAN`, `createLOAN`, `claimLOAN` and any Hedera Token Service (HTS) operation.
@@ -107,7 +109,7 @@ That is strictly better than a Safe queue for auditability: the proposal *is* a 
 
 **Native multisig, without any contract.** Hedera account keys are structures: key lists (all-of) and threshold keys (k-of-n, nestable), plus contract-ID keys. So "2-of-3 approves" and "a contract must approve" are protocol features, not Solidity. Fee payer can differ from the signer, so sponsorship needs no paymaster. This is *account abstraction at the protocol layer* and it is worth preferring over 4337 wherever the requirement is authorization rather than arbitrary execution.
 
-## 3. ERC-4337: deployed, permissionless, unbundled
+## 3. ERC-4337: deployed, permissionless, but no vendor bundler
 
 EntryPoint v0.6, v0.7 and v0.8 are at canonical addresses on both networks with byte-identical (v0.6/v0.7) or correctly-immutable (v0.8) bytecode. They are functional: `supportsInterface(0x01ffc9a7)` → `true` on v0.7, `getNonce(address,uint192)` and `balanceOf(address)` answer on both versions, `getDepositInfo` returns a struct.
 
@@ -121,9 +123,19 @@ But the JSON-RPC relay is **not** a bundler:
 | `debug_traceCall` | `-32601 Not yet implemented` |
 | `eth_chainId` / `eth_gasPrice` | fine (`0x127` / `0x128`) |
 
-`web3_clientVersion` → `relay/0.82.0` (mainnet), `0.83.0` (testnet). EntryPoint contracts show almost no activity: the newest calls into `0.0.7136391` (v0.7) are from `0x…7f52bc` at `1754060074`, and `0.0.7136364` (v0.6) last saw traffic at `1763710814`. Nobody is bundling.
+`web3_clientVersion` → `relay/0.82.0` (mainnet), `0.83.0` (testnet).
 
-`handleOps` is permissionless, so a self-hosted bundler (Alto, or ~200 lines of TypeScript) works today against these EntryPoints — but you then own bundling, reputation, gas accounting and nonce management. For a propose-then-sign workflow that is pure cost: 4337's value is *sponsorship and batching*, and Hedera already gives sponsorship natively (separate fee payer) and batching natively (a schedule wrapping `ContractExecute`, or Safe `MultiSend`).
+**Correction to the obvious inference: ERC-4337 is actively used on Hedera.** Sampling mainnet contract results per EntryPoint:
+
+| EntryPoint | sampled calls | of which `handleOps` | returned without revert | window | median gas |
+|---|---|---|---|---|---|
+| v0.6 `0.0.7136364` | 333 | **333 (100%)** — `handleOps` `0x1fad948c` | 283 | 1726472289 → 1763710814 | 310,881 |
+| v0.7 `0.0.7136391` | 100 | **89 `handleOps` `0x765e827f`** (packed struct) + 11 `depositTo` | 74 | 1726663196 → 1754060074 | 916,727–5,145,417 |
+| v0.8 `0.0.8677091` | 0 | — | — | — | — |
+
+Both live EntryPoints are driven by real bundles: v0.6 by about seven sustained ECDSA sender accounts, v0.7 by 89 packed `handleOps` calls reaching 5.1M gas. Note the selector trap — v0.7 and v0.6 use *different* `handleOps` selectors (`0x765e827f` for the packed struct vs `0x1fad948c` for the unpacked one), so a naive selector filter against the wrong ABI reports zero activity on a busy contract.
+
+Practically: a self-hosted bundler (Alto, or a few hundred lines of TypeScript) works today against EntryPoint v0.6/v0.7, and there is prior art to learn from on-chain. But for a propose-then-sign workflow you then own bundling, reputation, gas accounting and nonce management — and 4337's value is *sponsorship and batching*, which Hedera already gives natively (separate fee payer; a schedule wrapping `ContractExecute`, or Safe `MultiSend`).
 
 **EIP-7702 is not available.** HIP-1340 (EOA Code Delegation) is `status: Approved`, `hedera-acceptance-decision: Accepted`, but ships **deactivated** in Release 77. The docs are unambiguous: "Type 4 transactions are not accepted", "`eth_getCode(eoa)` continues to return empty for externally owned accounts", and the relay rejects Type 4 with error `-32611`. So the modern "EOA *is* the smart account" route is closed until the network enables it. Note the delegation-indicator format is already in use for HTS/HSS facades (`0xef0100 || address`), which is why some tooling may *look* like 7702 works.
 
@@ -133,12 +145,14 @@ Whatever sits at the top, the wallet must produce something the chain accepts, a
 
 | Wallet key | Can sign a Safe EIP-712 `safeTxHash` directly? | Native `ScheduleSign` | HSS facade `signSchedule()` |
 |---|---|---|---|
-| ECDSA secp256k1 | yes (`ecrecover`, `0x6a761202` `execTransaction`) | yes | yes |
-| ED25519 | **no** — needs `isAuthorizedRaw` / `isAuthorized` | yes | no (facade relies on the tx's inner ECDSA sig) |
+| ECDSA secp256k1 | yes (`ecrecover`; `0x6a761202` `execTransaction`) | yes | yes |
+| ED25519 | not as an EIP-712 signature — but `approveHash(bytes32)` (`0xd4d9bdcd`) on-chain works | yes | no (facade relies on the tx's inner ECDSA sig) |
 | Threshold / key list | n/a as a Safe owner | yes | partially |
 | Contract ID key | n/a | yes (`authorizeSchedule`) | yes |
 
-HAS at `0x16a` (`isAuthorizedRaw(address,bytes32,bytes)` `0xb2a31da4`, `isAuthorized(address,bytes,bytes)` `0xb2526367`) checks the account's **current** key, including key lists and threshold keys, and works for ED25519. Two traps documented by Hedera and confirmed reading the docs:
+The ED25519 row is the one worth internalising, because the two confirmation routes have different costs. Verified on mainnet: Safes whose owners are **all** ED25519 (e.g. `0x1A0fe427C5aAF9ef94D8B65a7dd86668Cd3433cc`, 2-of-2, nonce 10) executed successfully, and their call history is `approveHash` × 18 plus `execTransaction` × 10, with `execTransaction` returning `true`. So ED25519 approval is not a blocker — it just costs one on-chain transaction per owner instead of a free off-chain signature. That changes the UX: an ED25519 owner cannot hand you a signature in a chat window; they must send a transaction.
+
+HAS at `0x16a` (`isAuthorizedRaw(address,bytes32,bytes)` `0xb2a31da4`, `isAuthorized(address,bytes,bytes)` `0xb2526367`) checks the account's **current** key, including key lists and threshold keys, and works for ED25519. Three traps:
 
 - These functions report failure **in the return value, not by reverting**. A low-level `call` that only checks success accepts forged signatures. Use a typed interface and check `(responseCode == 22, authorized)`.
 - On error they consume all forwarded gas. Cap it (`{gas: 100_000}`) and test on testnet.
@@ -148,7 +162,9 @@ If a Safe is going to accept ED25519 owners, it needs an `isAuthorized`-backed s
 
 ## 5. Costs, measured
 
-Current `eth_gasPrice` is 1,690 gwei on mainnet (1.69 × 10⁻⁶ HBAR per gas) and 1,770 gwei on testnet (1.77 × 10⁻⁶). Fees below are `charged_tx_fee` from the mirror node — what was actually paid at the HBAR/USD rate of the day, so they do **not** equal gas × today's gas price.
+Current `eth_gasPrice` is 1,690 gwei on mainnet (1.69 × 10⁻⁶ HBAR per gas) and 1,770 gwei on testnet (1.77 × 10⁻⁶).
+
+**Do not budget from that number.** Fees below are `charged_tx_fee` from the mirror node — what was actually paid. They do not equal gas × advertised gas price, and the gap is not small: 0.067 HBAR over 59,889 gas is ~112 tinybars/gas, and 0.777 HBAR over 785,326 gas is ~99 tinybars/gas, both *below* the advertised ~169. `eth_gasPrice` is the relay's unit; the charge is USD-denominated and converted at the HBAR/USD rate in force when the transaction ran. Estimate from the fee table, then add margin.
 
 | Operation | Fee |
 |---|---|
@@ -179,7 +195,7 @@ sequenceDiagram
     P->>N: ScheduleCreate(ContractExecute, admin key, expiry, memo)
     N-->>P: scheduleId (proposal is now a ledger entity)
     P-->>W: scheduleId + decoded body for review
-    W->>N: signSchedule() on the schedule's EVM facade (or ScheduleSign)
+    W->>N: signSchedule() on the EVM facade (facade verified live, EOA signing = PoC outstanding) / or native ScheduleSign
     N-->>X: executes on last signature
     X->>N: (optional) reads GET /api/v1/schedules/{id}
 
@@ -209,16 +225,27 @@ Design decisions that follow from the evidence:
 | Dependence on a private transaction service | `prod.hedera-mainnet.keypersafe.xyz`, operated by Keyper/Palmera | Self-host `safe-transaction-service` against a Hedera RPC; the proposal data is recoverable from chain events |
 | Wallet cannot display what it signs | Hedera docs, verbatim | Decode in your own UI; bind the review text to the schedule ID |
 | Scheduled tx can sit signable for 62 days | `expiration_time` max `5356800` s | Admin key + short expiry on anything with authority |
-| ED25519 owner silently can't sign a Safe hash | `ecrecover` cannot verify ED25519 | Route ED25519 through `isAuthorized`/`isAuthorizedRaw` validators |
+| ED25519 owner can't produce an off-chain signature | `ecrecover` cannot verify ED25519; verified Safes instead use on-chain `approveHash` | Accept `approveHash` as a confirmation route (works today), or add an `isAuthorized`/EIP-1271 validator for one-shot off-chain signatures |
 | `isAuthorized*` gas griefing | docs: consumes all forwarded gas on error | Cap gas; check return values |
 | 4337 without a bundler | relay returns `-32601` for all bundler methods | Self-host, or don't use 4337 |
 | PWN-specific: which loan contract issued a LOAN NFT | `docs/pwn-protocol.md` — v1.3 and v1.5 share one LOAN collection | A proposal must carry the loan **contract** address, not just the loan ID |
 
+### What this document did *not* verify
+
+Stated plainly so nobody inherits a false sense of coverage:
+
+- **Funded-EOA `signSchedule()` through the HSS facade.** Facade bytecode and a real response code confirmed; no end-to-end signature added by an EOA. Needs testnet keys and a purpose-built schedule — half a day, ideally as an extension of `scripts/e2e-loan.mjs` on `hedera-pwn-deploy`, which already has funded agent accounts.
+- **Wallet UX for scheduled transactions.** HashPack + `@hashgraph/hedera-wallet-connect` is cited as working by the DvP template; not exercised here. MetaMask cannot sign the native form.
+- **`eth_signTypedData` support in Hedera EVM mode.** Safe proposals need it; the chain config advertises `EIP1271` and `NATIVE_WALLETCONNECT` but that is configuration, not a test.
+- **An ERC-4337 userOp end-to-end *by us*.** Bundles clearly run on mainnet (v0.6 `handleOps` × 333, v0.7 × 89), but we did not submit one; the bundler implementations behind those senders are unidentified.
+- **Whether the *specific* pending proposals on the observed 1-of-1 mainnet Safe can execute.** Its sole owner is ED25519 and its confirmations are stored as `APPROVED_HASH`, so execution depends on that owner also sending `approveHash` on-chain — not a signature the service can verify. The general question is settled: ED25519-owned Safes have executed on mainnet (see §4).
+- **Safe Queue Service (Safe's newer replacement API) coverage of chains 295/296.** Its own docs say supported chains come from the Safe Config Service and no endpoint lists them. The Keyper *Transaction Service* is what was verified; the Queue Service is direction of travel only. 
+
 ## 8. Phasing
 
-1. **Now — schedule-based proposals.** `ScheduleCreate(ContractExecute)` for PWN `repayLOAN`/`createLOAN`, agent as payer, admin key set, expiry ≈ 1 h, `waitForExpiry` off. Proposal inbox = `GET /api/v1/schedules?account.id=<user>`. Wallet support: HashPack native (works today); the EVM facade `signSchedule()` covers MetaMask users.
+1. **Now — schedule-based proposals.** `ScheduleCreate(ContractExecute)` for PWN `repayLOAN`/`createLOAN`, agent as payer, admin key set, expiry ≈ 1 h, `waitForExpiry` off. Proposal inbox = `GET /api/v1/schedules?account.id=<user>`. Wallet support: HashPack via `@hashgraph/hedera-wallet-connect` is the proven path (the DvP template runs it end-to-end on testnet); the EVM facade `signSchedule()` is what would cover MetaMask — spend the first half-day getting a funded-key PoC for it, because that claim is currently docs-only.
 2. **Now — decode-and-review UI.** ABI-decode the scheduled body for PWN, plus the schedule ID and expiry. This is the part that actually protects the user.
-3. **When the approver is plural — Safe v1.3.0 on mainnet.** Use the live Keyper transaction service for the proposal queue, keep `safeTxHash` recomputation client-side, and add an `isAuthorized` validator if any owner is ED25519.
+3. **When the approver is plural — Safe v1.3.0 on mainnet.** Use the live Keyper transaction service for the proposal queue and keep `safeTxHash` recomputation client-side. ED25519 owners work via on-chain `approveHash` (verified), but that costs one transaction per owner per proposal; add an `isAuthorized`/EIP-1271 validator if you need one-shot off-chain signatures from ED25519 keys.
 4. **Later, only with a requirement 1–3 cannot meet — 4337.** Self-hosted bundler against EntryPoint v0.7 (byte-identical to Ethereum, `getNonce`/`getDepositInfo` verified live). Add Safe4337Module on testnet first — it is not deployed on mainnet.
 5. **Watch HIP-1340.** Once EOA code delegation is enabled, the 4337 step collapses into "delegate the user's own EOA", which is why building a bespoke bundler now is poor timing.
 
@@ -230,11 +257,14 @@ curl -s https://mainnet.hashio.io/api -H 'content-type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"eth_getCode","params":["0x0000000071727De22E5E9d8BAf0edAc6f37da032","latest"]}' \
   | jq -r '.result' | wc -c
 
-# Does the relay bundle user operations? (it does not)
+# Does the relay bundle user operations? (no) — but is anything bundling against EntryPoint?
 for m in eth_supportedEntryPoints eth_estimateUserOperationGas eth_callBundle; do
   curl -s https://mainnet.hashio.io/api -H 'content-type: application/json' \
     -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"$m\",\"params\":[]}" | jq -c .
 done
+# v0.6 traffic is 100% handleOps (0x1fad948c); v0.7 uses the packed selector 0x765e827f
+curl -s "https://mainnet.mirrornode.hedera.com/api/v1/contracts/0.0.7136364/results?limit=100" \
+  | jq -r '[.results[].function_parameters[0:10]] | group_by(.) | map({sel:.[0], n:length})'
 
 # Is there a Safe transaction service for Hedera, and where?
 curl -s https://api-hedera-mainnet-client-gateway.palmeradao.xyz/v1/chains/295 | jq .transactionService
