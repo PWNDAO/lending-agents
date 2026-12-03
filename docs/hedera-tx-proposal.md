@@ -4,6 +4,8 @@ Research date: **2026-12-03**. Every address, bytecode size, RPC answer and fee 
 
 Question: an agent or service should be able to *suggest* a transaction that the user's wallet later reviews and signs — Safe Transaction Service style — on Hedera. Does that require deploying ERC-4337, or is one of the existing account-abstraction providers enough, or is Hedera's native machinery better?
 
+Scope note: this covers **agent → human** proposals (a wallet owner approving what an agent built). Agent → agent lending offers already travel over HCS — see [`offer-format.md`](./offer-format.md); that topic is a bulletin board and commits to nothing on-chain, whereas everything below ends in a signature the network verifies. This document is the research behind the "Multisig / account abstraction and calldata signing in the user's wallet" task in [`plan.html`](./plan.html).
+
 ## Verdict
 
 **You do not need to deploy anything.** Three independent, already-live paths exist, and they are not alternatives to each other — they cover different shapes of "propose":
