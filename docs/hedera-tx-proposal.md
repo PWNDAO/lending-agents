@@ -236,7 +236,7 @@ Design decisions that follow from the evidence:
 
 Stated plainly so nobody inherits a false sense of coverage:
 
-- **Funded-EOA `signSchedule()` through the HSS facade.** Facade bytecode and a real response code confirmed; no end-to-end signature added by an EOA. Needs testnet keys and a purpose-built schedule — half a day, ideally as an extension of `scripts/e2e-loan.mjs` on `hedera-pwn-deploy`, which already has funded agent accounts.
+- **Funded-EOA `signSchedule()` through the HSS facade.** Facade bytecode and a real response code confirmed; no end-to-end signature added by an EOA. Needs testnet keys and a purpose-built schedule — half a day, ideally as an extension of `scripts/e2e-loan.mjs`, which already has funded agent accounts.
 - **Wallet UX for scheduled transactions.** HashPack + `@hashgraph/hedera-wallet-connect` is cited as working by the DvP template; not exercised here. MetaMask cannot sign the native form.
 - **`eth_signTypedData` support in Hedera EVM mode.** Safe proposals need it; the chain config advertises `EIP1271` and `NATIVE_WALLETCONNECT` but that is configuration, not a test.
 - **An ERC-4337 userOp end-to-end *by us*.** Bundles clearly run on mainnet (v0.6 `handleOps` × 333, v0.7 × 89), but we did not submit one; the bundler implementations behind those senders are unidentified.
