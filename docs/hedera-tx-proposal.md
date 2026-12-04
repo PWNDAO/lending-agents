@@ -123,7 +123,19 @@ GET /api/v1/schedules/{scheduleId}
     transaction_body }
 ```
 
-That is strictly better than a Safe queue for auditability: the proposal *is* a ledger entity with a schedule ID, visible in HashScan, and the signature set is public. `GET /api/v1/schedules?account.id=…` and `?transactiontype=SCHEDULECREATE` give you a per-user inbox with no server-side state at all.
+That is strictly better than a Safe queue for auditability: the proposal *is* a ledger entity with a schedule ID, visible in HashScan, and the signature set is public.
+
+**But do not assume the user can find it.** There is no "proposals needing my signature" query. The mirror node rejects `?signatory=` (`Unknown query parameter`), and `?account.id=` matches creator/payer only — verified: `account.id=0.0.1245` returns schedule `0.0.1856` (creator = payer = `0.0.1245`) and nothing else, while an account that merely signed it gets an empty list. Hedera's own FAQ concedes the gap: *"How can I find a scheduled transaction that requires my signature? The creator of the schedule transaction can provide you a schedule ID."*
+
+So the discovery channel is **yours to build**. Three real options, in increasing cost:
+
+| Approach | What it costs |
+|---|---|
+| **Push the schedule ID** — return it from the tool call (as `RETURN_BYTES` returns a `requestId`) and show it in the agent's reply or your app's "pending" list | Nothing; but the proposal is lost if the user closes the chat |
+| **Your own index** — subscribe to mirror node `ScheduledTransactionInfo` stream, or poll `SCHEDULECREATE` transactions, and index schedules whose *required key set includes* the user's account | A small indexer; the only way to get a true inbox |
+| **Per-user topic** — publish the schedule ID to an HCS topic the user's client watches | Uses the HCS offers pattern already in this repo (`docs/offer-format.md`), but now for a *pointer*, not the terms |
+
+The middle row is the honest answer for a "come back tomorrow" inbox: the chain stores the proposal, but only an indexer can tell the user it exists. Hedera's DvP reference template sidesteps this by refreshing its own market view every few seconds and rendering a **"your turn"** line with the sign button — that is app-side UI, not a wallet feature. No Hedera wallet surfaces pending schedules for you today.
 
 **Contracts can also sign.** HSS `authorizeSchedule(address)` (`0xf0637961`) makes the calling contract sign with its `ContractKey` (`0.0.<contractId>`); `signSchedule(address, bytes)` (`0x358eeb03`) submits a protobuf `SignatureMap`, where the signed message is the concatenation of `shard || realm || scheduleNum`. This is how a *protocol* co-signs — e.g. a PWN-side contract authorizing the terms the user is approving.
 
@@ -266,7 +278,7 @@ Stated plainly so nobody inherits a false sense of coverage:
 
 ## 8. Phasing
 
-1. **Now — schedule-based proposals.** `ScheduleCreate(ContractExecute)` for PWN `repayLOAN`/`createLOAN`, agent as payer, admin key set, expiry ≈ 1 h, `waitForExpiry` off. Proposal inbox = `GET /api/v1/schedules?account.id=<user>`. Wallet support: HashPack via `@hashgraph/hedera-wallet-connect` is the proven path (the DvP template runs it end-to-end on testnet); the EVM facade `signSchedule()` is what would cover MetaMask — spend the first half-day getting a funded-key PoC for it, because that claim is currently docs-only.
+1. **Now — schedule-based proposals.** `ScheduleCreate(ContractExecute)` for PWN `repayLOAN`/`createLOAN`, agent as payer, admin key set, expiry ≈ 1 h, `waitForExpiry` off. **Return the schedule ID in the tool result and keep a "pending" list** — there is no on-chain inbox (§2). Wallet support: HashPack via `@hashgraph/hedera-wallet-connect` is the proven path (the DvP template runs it end-to-end on testnet); the EVM facade `signSchedule()` is what would cover MetaMask — spend the first half-day getting a funded-key PoC for it, because that claim is currently docs-only.
 2. **Now — decode-and-review UI.** ABI-decode the scheduled body for PWN, plus the schedule ID and expiry. This is the part that actually protects the user.
 3. **When the approver is plural — Safe v1.3.0 on mainnet.** Use the live Keyper transaction service for the proposal queue and keep `safeTxHash` recomputation client-side. ED25519 owners work via on-chain `approveHash` (verified), but that costs one transaction per owner per proposal; add an `isAuthorized`/EIP-1271 validator if you need one-shot off-chain signatures from ED25519 keys.
 4. **Later, only with a requirement 1–3 cannot meet — 4337.** Self-hosted bundler against EntryPoint v0.7 (byte-identical to Ethereum, `getNonce`/`getDepositInfo` verified live). Add Safe4337Module on testnet first — it is not deployed on mainnet.
@@ -342,7 +354,7 @@ These are two different non-custodial designs, and picking wrong costs you the a
 |---|---|---|
 | Who holds the tx while pending | Your app / the user's client | The Hedera network |
 | Approval window | ~150–180 s (tx validity) | up to 62 days |
-| Discovery | You must push bytes to the user | Anyone can query `GET /api/v1/schedules?account.id=` |
+| Discovery | You must push bytes to the user | You must push the schedule ID too — **no on-chain inbox** (§2); the chain is the store, not the notification |
 | Signature shape | Full transaction signature | Schedule signature (native wallet, or HSS facade) |
 | Best for | Immediate "approve this now" in an app you control | Proposals that outlive the chat session |
 
