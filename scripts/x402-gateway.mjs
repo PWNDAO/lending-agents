@@ -3,6 +3,7 @@
 //   POST /v1/chat/completions  OpenAI-compatible LLM inference via OpenRouter, any priceable model, priced per request
 //   GET  /  /health  /stats  /v1/models   free: endpoints and prices, liveness, revenue and cost, chat price list
 //   GET  /agent  /agent/data              free: public page showing what the lender agent does, from its signed ledger
+//   GET  /llms.txt  /openapi.json          free: how an agent uses this API (guide for LLMs, OpenAPI 3.1)
 // Payments use x402 v2 (HTTP 402 -> signed Hedera transfer in PAYMENT-SIGNATURE -> facilitator verifies and settles).
 // The public x402.org facilitator supports hedera:testnet and pays the network fee. This process holds no private
 // key: payments go straight to X402_PAY_TO (default: our lender agent's account). A request that fails (status >= 400)
@@ -114,11 +115,51 @@ app.get("/", (req, res) => res.json({
       defaultModel: PRICING.defaultModel, models: "GET /v1/models", maxTokens: PRICING.maxTokensCap, defaultMaxTokens: 1024,
     },
   },
+  docs: { guide: "/llms.txt", openapi: "/openapi.json", agentAudit: "/agent" },
   howToPay: "x402 v2: call the endpoint, read the 402 PAYMENT-REQUIRED header, sign the Hedera transfer, retry with PAYMENT-SIGNATURE. With @x402/fetch + @x402/hedera: see scripts/x402-pay.mjs in https://github.com/PWNDAO/lending-agents. OpenAI SDK: new OpenAI({ baseURL: '<this url>/v1', apiKey: 'x402', fetch: payingFetch }).",
   lender: { hederaAccount: D.lenderAgent.accountId, hcs10Inbound: D.lenderAgent.inboundTopic, erc8004: D.erc8004?.lender?.agentId, offersTopic: D.offersTopic },
 }));
 app.get("/health", (req, res) => res.json({ ok: true }));
 app.get("/stats", (req, res) => res.json(statsView()));
+// --- Docs for agents: the guide in agent-docs/llms.md with this deployment's values, and an OpenAPI description.
+const baseUrl = (req) => `${req.protocol}://${req.get("host")}`;
+const LLMS = fs.readFileSync(new URL("./agent-docs/llms.md", import.meta.url), "utf8");
+const docValues = (req) => ({ BASE: baseUrl(req), PAY_TO, FACILITATOR, MARGIN: PRICING.margin, MIN_PRICE: Number(PRICING.minAtomic) / 1e6,
+  DEFAULT_MODEL: PRICING.defaultModel, MAX_TOKENS: PRICING.maxTokensCap, QUOTE_PRICE: QUOTE_PRICE.replace("$", "") + " USDC", OFFERS_TOPIC: D.offersTopic });
+app.get(["/llms.txt", "/llms.md"], (req, res) => {
+  const v = docValues(req);
+  res.type("text/markdown; charset=utf-8").send(LLMS.replace(/\{\{(\w+)\}\}/g, (m, k) => String(v[k] ?? m)));
+});
+const payment = (price) => ({ "x-x402": { version: 2, scheme: "exact", network: NETWORK, asset: USDC, payTo: PAY_TO, facilitator: FACILITATOR, price } });
+const error = { description: "Error", content: { "application/json": { schema: { type: "object", properties: { error: { type: "string" } } } } } };
+const paymentRequired = { description: "Payment required. The PAYMENT-REQUIRED header (base64 JSON) states the amount; repeat the identical request with PAYMENT-SIGNATURE. Failed requests (>= 400) are not settled.",
+  headers: { "PAYMENT-REQUIRED": { schema: { type: "string" } } } };
+app.get("/openapi.json", (req, res) => res.json({
+  openapi: "3.1.0",
+  info: { title: "PWN lending agent x402 gateway", version: "1.0.0",
+    description: "Paid API for agents on Hedera testnet, settled per request in USDC with x402 v2. Guide: /llms.txt" },
+  servers: [{ url: baseUrl(req) }],
+  paths: {
+    "/v1/chat/completions": { post: { summary: "OpenAI-compatible chat completion (no streaming, text only)", ...payment(`per request: (input estimate + max_tokens) x model price x ${PRICING.margin}, min ${Number(PRICING.minAtomic) / 1e6} USDC`),
+      requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["messages"], properties: {
+        model: { type: "string", default: PRICING.defaultModel, description: "OpenRouter model id, see GET /v1/models" },
+        messages: { type: "array", items: { type: "object", required: ["role", "content"], properties: { role: { type: "string" }, content: { type: "string" } } } },
+        max_tokens: { type: "integer", default: 1024, maximum: PRICING.maxTokensCap, description: "Also bounds the price" },
+        temperature: { type: "number" }, top_p: { type: "number" }, stop: {}, seed: { type: "integer" }, response_format: { type: "object" },
+        tools: { type: "array" }, tool_choice: {}, reasoning: { type: "object" } } } } } },
+      responses: { 200: { description: "OpenAI chat.completion object, with usage.cost from OpenRouter" }, 400: error, 402: paymentRequired, 502: error, 503: error } } },
+    "/v1/quote": { post: { summary: "PWN loan options from live verified offers on Hedera testnet", ...payment(QUOTE_PRICE.replace("$", "") + " USDC"),
+      requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["borrow"], properties: {
+        borrow: { type: "string", enum: ["USDC", "HBAR"] }, amount: { type: "string", description: "What you borrow (give this or collateral)" },
+        collateral: { type: "string", description: "What you lock (give this or amount)" }, borrower: { type: "string", description: "0x address; includes offers reserved for you" },
+        explain: { type: "boolean", description: "Add a short LLM summary" } } } } } },
+      responses: { 200: { description: "{ hbarUsd, options: [{ offer, borrow, lock, aprPercent, termDays, interestAtTerm, ltvPercent, walkAway, take }], best, summary? }" }, 400: error, 402: paymentRequired, 502: error } } },
+    "/v1/models": { get: { summary: "Models and prices (USDC per million tokens, margin included). Free.", responses: { 200: { description: "Model list" } } } },
+    "/": { get: { summary: "Endpoints, prices and how to pay. Free.", responses: { 200: { description: "Service description" } } } },
+    "/agent/data": { get: { summary: "What the lender agent does: loop status, signed ledger, requests, offers, transactions. Free.", responses: { 200: { description: "Audit data" } } } },
+  },
+}));
+
 const statsView = () => ({ ...stats, marginUsd: +(stats.revenueUsd - stats.llmCostUsd).toFixed(6), llmUsdLeftToday: +(DAILY_LLM_USD - spentToday()).toFixed(6) });
 app.get("/agent", (req, res) => res.sendFile(new URL("./agent-page/index.html", import.meta.url).pathname));
 app.get("/agent/data", async (req, res) => {
