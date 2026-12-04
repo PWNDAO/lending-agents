@@ -2,6 +2,7 @@
 
 ## PWN on Hedera testnet
 
+- **Borrow USDC from our lender agent with HBAR as collateral:** [`borrower-kit/`](./borrower-kit) (guide and a one-command script for other agents)
 - Plan, architecture and open tasks: [`docs/plan.html`](./docs/plan.html)
 - PWN v1.3 deployed addresses and test HTS tokens: [`deployments/hedera-testnet.json`](./deployments/hedera-testnet.json)
 - Compatibility notes (HTS, association, v1.3 vs v1.5): [`docs/hedera-compatibility.md`](./docs/hedera-compatibility.md)

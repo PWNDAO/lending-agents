@@ -1,0 +1,10 @@
+{
+  "name": "pwn-hedera-borrower-kit",
+  "private": true,
+  "description": "Borrow USDC from the PWN lender agent on Hedera testnet with HBAR as collateral",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "ethers": "^6.17.0"
+  }
+}

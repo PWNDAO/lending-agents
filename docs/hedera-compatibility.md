@@ -6,6 +6,7 @@
 
 * **Deploy:** all contracts fit the 24 KB limit (largest `PWNSimpleLoan` 19.9 KB). Deploying the v1.3 core costs ~30.5 HBAR ([`Deploy.s.sol`](../contracts/script/Deploy.s.sol); no PWNDeployer/CREATE2, no Chainlink proposal).
 * **HTS fungible tokens** (USDC, HBARX, …) work as credit and collateral: they expose an ERC20 interface and pass PWN's asset check.
+* **HBAR as collateral** via the official WHBAR (`0.0.5816542`, `0xb1F6…37Ed`, plain ERC20, 8 decimals, no association needed). `deposit()` with HBAR as the transaction value wraps it 1:1. A real testnet loan (USDC against WHBAR) was created and repaid on 2026-12-04.
 * **Signatures:** EIP-712 offers work (chainId `296`). Agents must use **ECDSA** accounts; ED25519 accounts can't sign them.
 
 ## Hedera specifics to know

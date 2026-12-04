@@ -41,6 +41,22 @@ UTF-8 JSON. Integers are decimal strings (they exceed JavaScript number precisio
 | `rationale` | The lender agent's explanation of its pricing. Shown in the demo. |
 | `inReplyTo` | Optional. Sequence number of the `pwn.request` this offer answers. Such an offer sets `allowedAcceptor` to the requesting borrower. |
 
+### Elastic offers
+
+An offer whose `proposalContract` is `elasticProposal` carries a `PWNSimpleLoanElasticProposal.Proposal` instead. The borrower picks the credit amount, at least `minCreditAmount`, and locks collateral in proportion: `collateral = credit × 1e38 / creditPerCollateralUnit`. With `availableCreditLimit > 0` the offer can be taken many times until the borrowed total reaches the limit, tracked in `utilizedCredit` under `utilizedCreditId`. Repaying does not free the limit again. Our elastic offers charge `accruingInterestAPR` (2 decimals, `1000` = 10%) and no fixed interest, because the fixed amount would not scale with the loan.
+
+```json
+"terms": {
+  "credit": { "symbol": "USDC", "min": "1.0", "limit": "19.0" },
+  "collateral": { "symbol": "tCOL", "perCredit": "10.0" },
+  "aprPercent": "10",
+  "durationSec": 259200,
+  "expiresAt": 1765439762
+}
+```
+
+To accept, call `createLOAN` with `proposalData = encodeProposalData(proposal, { creditAmount })` on the elastic proposal contract, after approving the collateral from `getCollateralAmount(creditAmount, creditPerCollateralUnit)`. `scripts/offers.mjs post-elastic` publishes one and `take <seq> <amount>` accepts it.
+
 ## Request (`pwn.request`, `v: 1`)
 
 A borrower states what it wants. A request commits to nothing on-chain; it only invites offers.
@@ -75,7 +91,7 @@ An offer is usable only if all of these hold:
 2. `getProposalHash(proposal)` called on-chain equals `proposalHash`.
 3. `ecrecover(proposalHash, signature)` equals `proposal.proposer`.
 4. `proposal.expiration` is in the future.
-5. `revokedNonce.isNonceUsable(proposer, nonceSpace, nonce)` is true. A Simple proposal revokes its nonce when accepted, so a taken offer fails here.
-6. The lender still has the credit and an allowance for `loanContract`. The lender approves the credit when posting, because the borrower can't do it for them.
+5. `revokedNonce.isNonceUsable(proposer, nonceSpace, nonce)` is true. A Simple proposal revokes its nonce when accepted, so a taken offer fails here. An elastic offer with a limit instead needs at least `minCreditAmount` left: `availableCreditLimit − utilizedCredit(proposer, utilizedCreditId)`.
+6. The lender still has the credit and an allowance for `loanContract` (for an elastic offer, at least `minCreditAmount`). The lender approves the credit when posting, because the borrower can't do it for them. The allowance is raised by each new offer, not reset, so several open offers can share it.
 
 `scripts/offers.mjs list` runs these checks and prints `ok` or the first failed check.

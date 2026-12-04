@@ -16,7 +16,31 @@
   "dutchAuctionProposal": "0x39e85030d954E6E6b76c0c894165789F6273b116",
   "offersTopic": "0.0.11718580",
   "testTokens": {
-    "tUSD": { "tokenId": "0.0.11717050", "address": "0x0000000000000000000000000000000000b2c9ba", "decimals": 6, "type": "HTS" },
-    "tCOL": { "tokenId": "0.0.11717051", "address": "0x0000000000000000000000000000000000b2c9bb", "decimals": 8, "type": "HTS" }
+    "tUSD": {
+      "tokenId": "0.0.11717050",
+      "address": "0x0000000000000000000000000000000000b2c9ba",
+      "decimals": 6,
+      "type": "HTS"
+    },
+    "tCOL": {
+      "tokenId": "0.0.11717051",
+      "address": "0x0000000000000000000000000000000000b2c9bb",
+      "decimals": 8,
+      "type": "HTS"
+    },
+    "USDC": {
+      "tokenId": "0.0.429274",
+      "address": "0x0000000000000000000000000000000000068cda",
+      "decimals": 6,
+      "type": "HTS",
+      "issuer": "Circle testnet USDC (faucet.circle.com, see docs/hedera-compatibility.md)"
+    },
+    "WHBAR": {
+      "contractId": "0.0.5816542",
+      "address": "0xb1F616b8134F602c3Bb465fB5b5e6565cCAd37Ed",
+      "decimals": 8,
+      "type": "ERC20",
+      "issuer": "Official Wrapped HBAR (docs.hedera.com/evm/tokens/whbar); deposit() wraps HBAR 1:1, no association needed"
+    }
   }
 }

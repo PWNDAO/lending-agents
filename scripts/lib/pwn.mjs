@@ -22,8 +22,13 @@ export const tokens = Object.fromEntries(Object.entries(D.testTokens).map(([sym,
 export const tokenByAddress = (a) => Object.values(tokens).find(t => t.address.toLowerCase() === a.toLowerCase());
 export const loan = new ethers.Contract(D.simpleLoan, abi("PWNSimpleLoan"), provider);
 export const proposals = new ethers.Contract(D.simpleProposal, abi("PWNSimpleLoanSimpleProposal"), provider);
+export const elasticProposals = new ethers.Contract(D.elasticProposal, abi("PWNSimpleLoanElasticProposal"), provider);
 export const revokedNonce = new ethers.Contract(D.revokedNonce,
   ["function isNonceUsable(address,uint256,uint256) view returns (bool)"], provider);
+export const utilizedCredit = new ethers.Contract(D.utilizedCredit,
+  ["function utilizedCredit(address,bytes32) view returns (uint256)"], provider);
+const isElastic = (m) => m.proposalContract?.toLowerCase() === D.elasticProposal.toLowerCase();
+const proposalContractOf = (m) => (isElastic(m) ? elasticProposals : proposals);
 export const GAS = { gasLimit: 3_000_000 };
 
 export async function send(label, p) {
@@ -52,21 +57,51 @@ export async function buildOffer(lender, { credit, creditAmount, collateral, col
   };
 }
 
+// Build an Elastic proposal: the borrower picks any credit amount between minCredit and what is left of the
+// shared limit, and locks `collateralPerCredit` whole collateral tokens per whole credit token.
+// Interest is an APR (percent), so it scales with the amount borrowed; the fixed part is zero.
+export async function buildElasticOffer(lender, { credit, collateral, collateralPerCredit, minCredit, limit, aprPercent, durationSec, validSec = 3600, acceptor = ethers.ZeroAddress }) {
+  const c = tokens[credit], k = tokens[collateral];
+  const now = (await provider.getBlock("latest")).timestamp;
+  const nonce = BigInt(ethers.hexlify(ethers.randomBytes(16)));
+  return {
+    collateralCategory: 0, collateralAddress: k.address, collateralId: 0,
+    checkCollateralStateFingerprint: false, collateralStateFingerprint: ethers.ZeroHash,
+    creditAddress: c.address,
+    creditPerCollateralUnit: 10n ** BigInt(c.decimals) * 10n ** 38n / ethers.parseUnits(String(collateralPerCredit), k.decimals),
+    minCreditAmount: ethers.parseUnits(String(minCredit), c.decimals),
+    availableCreditLimit: ethers.parseUnits(String(limit), c.decimals),
+    utilizedCreditId: ethers.keccak256(ethers.toBeHex(nonce, 32)),
+    fixedInterestAmount: 0, accruingInterestAPR: Math.round(Number(aprPercent) * 100),
+    durationOrDate: durationSec, expiration: now + validSec,
+    allowedAcceptor: acceptor, proposer: lender.address,
+    proposerSpecHash: await loan.getLenderSpecHash({ sourceOfFunds: lender.address }),
+    isOffer: true, refinancingLoanId: 0, nonceSpace: 0, nonce, loanContract: D.simpleLoan,
+  };
+}
+
 const toJson = (p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, typeof v === "bigint" ? v.toString() : v]));
 
 // Sign an offer and wrap it in the v1 HCS message (docs/offer-format.md).
 export async function signOfferMessage(lender, p, rationale, inReplyTo) {
-  const proposalHash = await proposals.getProposalHash(p);
+  const elastic = "creditPerCollateralUnit" in p;
+  const proposalContract = elastic ? D.elasticProposal : D.simpleProposal;
+  const proposalHash = await (elastic ? elasticProposals : proposals).getProposalHash(p);
   const c = tokenByAddress(p.creditAddress), k = tokenByAddress(p.collateralAddress);
+  const cd = c?.decimals ?? 18, kd = k?.decimals ?? 18;
+  const terms = elastic ? {
+    credit: { symbol: c?.symbol, min: ethers.formatUnits(p.minCreditAmount, cd), limit: ethers.formatUnits(p.availableCreditLimit, cd) },
+    collateral: { symbol: k?.symbol, perCredit: ethers.formatUnits(10n ** BigInt(cd) * 10n ** 38n / p.creditPerCollateralUnit, kd) },
+    aprPercent: String(Number(p.accruingInterestAPR) / 100),
+  } : {
+    credit: { symbol: c?.symbol, amount: ethers.formatUnits(p.creditAmount, cd) },
+    collateral: { symbol: k?.symbol, amount: ethers.formatUnits(p.collateralAmount, kd) },
+    fixedInterest: ethers.formatUnits(p.fixedInterestAmount, cd),
+  };
   return {
-    v: 1, type: "pwn.offer", chainId: 296, loanContract: D.simpleLoan, proposalContract: D.simpleProposal,
+    v: 1, type: "pwn.offer", chainId: 296, loanContract: D.simpleLoan, proposalContract,
     proposal: toJson(p), proposalHash, signature: lender.signingKey.sign(proposalHash).serialized,
-    terms: {
-      credit: { symbol: c?.symbol, amount: ethers.formatUnits(p.creditAmount, c?.decimals ?? 18) },
-      collateral: { symbol: k?.symbol, amount: ethers.formatUnits(p.collateralAmount, k?.decimals ?? 18) },
-      fixedInterest: ethers.formatUnits(p.fixedInterestAmount, c?.decimals ?? 18),
-      durationSec: Number(p.durationOrDate), expiresAt: Number(p.expiration),
-    },
+    terms: { ...terms, durationSec: Number(p.durationOrDate), expiresAt: Number(p.expiration) },
     rationale,
     ...(inReplyTo ? { inReplyTo } : {}),
   };
@@ -77,26 +112,39 @@ export async function verifyOffer(m) {
   try {
     if (m?.v !== 1 || m.type !== "pwn.offer" || m.chainId !== 296) return "unknown format";
     if (m.loanContract?.toLowerCase() !== D.simpleLoan.toLowerCase()
-      || m.proposalContract?.toLowerCase() !== D.simpleProposal.toLowerCase()) return "unknown contracts";
+      || ![D.simpleProposal, D.elasticProposal].some(a => a.toLowerCase() === m.proposalContract?.toLowerCase())) return "unknown contracts";
     const p = m.proposal;
-    if ((await proposals.getProposalHash(p)) !== m.proposalHash) return "hash mismatch";
+    if ((await proposalContractOf(m).getProposalHash(p)) !== m.proposalHash) return "hash mismatch";
     if (ethers.recoverAddress(m.proposalHash, m.signature).toLowerCase() !== p.proposer.toLowerCase()) return "bad signature";
     if (BigInt(p.expiration) <= BigInt((await provider.getBlock("latest")).timestamp)) return "expired";
     if (!(await revokedNonce.isNonceUsable(p.proposer, p.nonceSpace, p.nonce))) return "taken or revoked";
+    // Simple: the fixed amount. Elastic: the smallest loan, and only if that much of the shared limit is left.
+    let need = BigInt(isElastic(m) ? p.minCreditAmount : p.creditAmount);
+    if (isElastic(m) && BigInt(p.availableCreditLimit) > 0n) {
+      const left = BigInt(p.availableCreditLimit) - await utilizedCredit.utilizedCredit(p.proposer, p.utilizedCreditId);
+      if (left < need) return "credit limit used up";
+    }
     const credit = new ethers.Contract(p.creditAddress, ERC20, provider);
-    if ((await credit.balanceOf(p.proposer)) < BigInt(p.creditAmount)) return "lender lacks credit";
-    if ((await credit.allowance(p.proposer, D.simpleLoan)) < BigInt(p.creditAmount)) return "lender allowance too low";
+    if ((await credit.balanceOf(p.proposer)) < need) return "lender lacks credit";
+    if ((await credit.allowance(p.proposer, D.simpleLoan)) < need) return "lender allowance too low";
     return null;
   } catch (e) { return "invalid: " + (e.shortMessage ?? e.message); }
 }
 
-// Borrower accepts a verified offer. Returns the new loanId.
-export async function acceptOffer(borrower, m) {
-  const p = m.proposal;
+// Borrower accepts a verified offer. Elastic offers need `creditAmount` (whole credit tokens). Returns the new loanId.
+export async function acceptOffer(borrower, m, creditAmount) {
+  const p = m.proposal, pc = proposalContractOf(m);
+  let collateralAmount = p.collateralAmount, proposalData;
+  if (isElastic(m)) {
+    if (!creditAmount) throw new Error("elastic offer: say how much to borrow");
+    const amount = ethers.parseUnits(String(creditAmount), tokenByAddress(p.creditAddress)?.decimals ?? 18);
+    collateralAmount = await pc.getCollateralAmount(amount, p.creditPerCollateralUnit);
+    proposalData = await pc.encodeProposalData(p, { creditAmount: amount });
+  } else proposalData = await pc.encodeProposalData(p);
   const collateral = new ethers.Contract(p.collateralAddress, ERC20, borrower);
-  await send("borrower approve collateral", collateral.approve(D.simpleLoan, p.collateralAmount, GAS));
+  await send("borrower approve collateral", collateral.approve(D.simpleLoan, collateralAmount, GAS));
   const r = await send("borrower createLOAN", loan.connect(borrower).createLOAN(
-    { proposalContract: D.simpleProposal, proposalData: await proposals.encodeProposalData(p), proposalInclusionProof: [], signature: m.signature },
+    { proposalContract: m.proposalContract, proposalData, proposalInclusionProof: [], signature: m.signature },
     { sourceOfFunds: p.proposer }, { refinancingLoanId: 0, revokeNonce: false, nonce: 0 }, "0x", GAS));
   const ev = r.logs.map(l => { try { return loan.interface.parseLog(l); } catch { return null; } }).find(e => e?.name === "LOANCreated");
   return ev.args.loanId;
