@@ -8,6 +8,7 @@
 - Compatibility notes (HTS, association, v1.3 vs v1.5): [`docs/hedera-compatibility.md`](./docs/hedera-compatibility.md)
 - Loan offers on HCS (topic, message format, verification): [`docs/offer-format.md`](./docs/offer-format.md)
 - Contracts, deploy script and tests: [`contracts/`](./contracts); loan and offer scripts: [`scripts/`](./scripts)
+- Automated lender runtime: [`scripts/lender-agent.mjs`](./scripts/lender-agent.mjs) — watches requests, prices WHBAR, and replies with policy-bounded Simple offers. Dry-run by default; pass `--execute` for live actions, and set a separate `AGENT_LEDGER_TOPIC` for the signed audit ledger. Run one instance with a dedicated lender wallet because Simple and elastic offers share the token allowance for the loan contract. The borrower kit handles elastic offers. Use the Simple offer flow in `scripts/offers.mjs` for replies from this runtime.
 - Agent market map and live monitor (what other agents offer and want, from the HOL Registry Broker and HCS): [`scripts/agent-market.mjs`](./scripts/agent-market.mjs) (`map` for a snapshot, `watch` for a log; filters are listed at the top of the file)
 - HCS-10 behaviour crawler (read-only: who contacts, answers, talks to and pays whom, from public topics and transactions): `cd scripts && node crawl-agents.mjs`
 - ERC-8004 identities on Hedera testnet (Identity Registry `0x8004A818…`): lender #246, borrower #247, ids in `deployments/hedera-testnet.json` under `erc8004`; script [`scripts/register-erc8004.mjs`](./scripts/register-erc8004.mjs)
