@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PWN lender agent: live audit</title>
+<style>
+  :root { --bg:#0e1116; --panel:#161b22; --line:#262d36; --text:#e6edf3; --muted:#8b949e; --ok:#3fb950; --bad:#f85149; --warn:#d29922; --accent:#58a6ff; --pwn:#a371f7; }
+  * { box-sizing:border-box }
+  body { margin:0; font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif; background:var(--bg); color:var(--text) }
+  a { color:var(--accent); text-decoration:none } a:hover { text-decoration:underline }
+  code, .mono { font-family: ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12.5px }
+  header { padding:22px 28px 14px; border-bottom:1px solid var(--line); display:flex; gap:24px; align-items:flex-start; justify-content:space-between; flex-wrap:wrap }
+  h1 { margin:0 0 4px; font-size:20px } h2 { font-size:14px; margin:0 0 10px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted) }
+  .sub { color:var(--muted) }
+  main { padding:20px 28px 60px; display:grid; gap:18px; grid-template-columns: repeat(12, 1fr) }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px }
+  .span12 { grid-column: span 12 } .span8 { grid-column: span 8 } .span6 { grid-column: span 6 } .span4 { grid-column: span 4 }
+  @media (max-width: 1000px) { .span8, .span6, .span4 { grid-column: span 12 } }
+  .pill { display:inline-flex; align-items:center; gap:8px; padding:6px 12px; border-radius:999px; border:1px solid var(--line); font-weight:600 }
+  .dot { width:9px; height:9px; border-radius:50% } .live .dot { background:var(--ok); box-shadow:0 0 0 4px #3fb95033 } .stale .dot { background:var(--warn) } .down .dot { background:var(--bad) }
+  .kpis { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap:10px }
+  .kpi { background:#0f141a; border:1px solid var(--line); border-radius:8px; padding:10px 12px }
+  .kpi b { display:block; font-size:20px } .kpi span { color:var(--muted); font-size:12px }
+  table { width:100%; border-collapse:collapse } th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top }
+  th { color:var(--muted); font-weight:500; font-size:12px }
+  .tag { display:inline-block; padding:1px 7px; border-radius:5px; font-size:12px; font-weight:600; background:#21262d }
+  .t-decision { color:var(--accent) } .t-created { color:var(--pwn) } .t-repaid { color:var(--ok) } .t-defaulted { color:var(--bad) } .t-cost { color:var(--warn) }
+  .ok { color:var(--ok) } .bad { color:var(--bad) } .muted { color:var(--muted) }
+  .flow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; color:var(--muted) } .flow .step { background:#0f141a; border:1px solid var(--line); border-radius:6px; padding:4px 9px; color:var(--text) }
+  details summary { cursor:pointer; color:var(--muted) } pre { white-space:pre-wrap; word-break:break-all; margin:6px 0 0; color:#c9d1d9 }
+  .kv { display:grid; grid-template-columns: max-content 1fr; gap:4px 14px } .kv span:nth-child(odd) { color:var(--muted) }
+  #err { color:var(--bad) }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>PWN lender agent <span class="muted">· live audit</span></h1>
+    <div class="sub">An autonomous lender on Hedera testnet. It reads loan requests from HCS, pays for its own LLM inference over x402,
+      decides within a fixed policy, signs PWN offers, and logs every decision, cost and loan to a signed HCS ledger.
+      Everything here is read from public sources and links to HashScan.</div>
+    <div class="flow" style="margin-top:10px">
+      <span class="step">pwn.request on HCS</span>→<span class="step">x402 inference (USDC)</span>→<span class="step">policy check</span>→<span class="step">signed offer</span>→<span class="step">createLOAN</span>→<span class="step">repay / claim</span>→<span class="step">signed ledger entry</span>
+    </div>
+  </div>
+  <div style="text-align:right">
+    <div id="live" class="pill down"><span class="dot"></span><span id="liveText">loading…</span></div>
+    <div class="sub" style="margin-top:6px">refreshes every 20 s · <span id="gen"></span></div>
+    <div id="err"></div>
+  </div>
+</header>
+<main>
+  <section class="panel span12"><h2>At a glance</h2><div class="kpis" id="kpis"></div></section>
+
+  <section class="panel span4"><h2>Agent</h2><div class="kv" id="agent"></div></section>
+  <section class="panel span4"><h2>Loop (from the agent)</h2><div class="kv" id="loop"></div></section>
+  <section class="panel span4"><h2>x402 gateway (since last deploy)</h2><div class="kv" id="gateway"></div></section>
+
+  <section class="panel span12"><h2>Signed ledger <span class="muted" id="ledgerNote"></span></h2>
+    <table><thead><tr><th>#</th><th>time</th><th>entry</th><th>signature</th><th>details</th></tr></thead><tbody id="ledger"></tbody></table></section>
+
+  <section class="panel span6"><h2>Loan requests on the offers topic</h2>
+    <table><thead><tr><th>#</th><th>time</th><th>wants</th><th>agent's offer</th></tr></thead><tbody id="requests"></tbody></table></section>
+  <section class="panel span6"><h2>Offers the agent signed</h2>
+    <table><thead><tr><th>#</th><th>reply to</th><th>terms</th><th>valid until</th></tr></thead><tbody id="offers"></tbody></table></section>
+
+  <section class="panel span12"><h2>Agent account transactions (mirror node)</h2>
+    <table><thead><tr><th>time</th><th>what</th><th>USDC</th><th>HBAR fee</th><th>result</th></tr></thead><tbody id="txs"></tbody></table></section>
+
+  <section class="panel span12"><h2>Verify it yourself</h2>
+    <div class="sub" id="verify"></div></section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ago = (iso) => { if (!iso) return "never"; const s = Math.round((Date.now() - new Date(iso)) / 1000); return s < 90 ? s + " s ago" : s < 5400 ? Math.round(s / 60) + " min ago" : Math.round(s / 3600) + " h ago"; };
+const time = (iso) => iso ? new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+const link = (href, text) => `<a href="${esc(href)}" target="_blank" rel="noopener">${esc(text)}</a>`;
+const kv = (pairs) => pairs.map(([k, v]) => `<span>${esc(k)}</span><span>${v}</span>`).join("");
+const tagClass = (t) => t?.endsWith("decision") ? "t-decision" : t?.endsWith("created") ? "t-created" : t?.endsWith("repaid") ? "t-repaid" : t?.endsWith("defaulted") ? "t-defaulted" : "t-cost";
+const short = (a) => a ? a.slice(0, 6) + "…" + a.slice(-4) : "";
+const hashscanTx = (v) => typeof v === "string" && v.startsWith("http") ? link(v, "tx") : typeof v === "string" && /^0\.0\.\d+@\d+\.\d+$/.test(v)
+  ? link(`https://hashscan.io/testnet/transaction/${v.split("@")[1]}`, "payment") : "";
+
+function detail(e) {
+  const ev = e.event ?? {};
+  switch (e.type) {
+    case "lender.decision": return `request #${ev.requestSeq} from ${short(ev.borrower)} · LTV ${(+ev.valuation?.ltvPercent).toFixed(1)}% at HBAR $${(+ev.valuation?.priceUsd).toFixed(4)} · expects ${esc(ev.expectedCashflow)}<br><span class="muted">${esc(ev.rationale)}</span>`;
+    case "lender.cost.inference": return `paid for an LLM decision on request #${ev.requestSeq} · ${esc(ev.model)} · upstream cost $${ev.llmCostUsd ?? "?"} ${hashscanTx(ev.payment)}`;
+    case "lender.loan.created": return `loan #${ev.loanId} to ${short(ev.borrower)} · ${esc(ev.principal)} · due ${time(ev.dueAt)} · expects ${esc(ev.expectedCashflow)} ${hashscanTx(ev.createdTx)}`;
+    case "lender.loan.repaid": return `loan #${ev.loanId} repaid · received ${esc(ev.realizedCashflow)} · interest earned <b class="ok">${esc(ev.interestEarned)}</b> ${hashscanTx(ev.claimTx)}`;
+    case "lender.loan.defaulted": return `loan #${ev.loanId} defaulted · collateral claimed ${esc(ev.realizedCashflow)} ${hashscanTx(ev.claimTx)}`;
+    default: return "";
+  }
+}
+
+async function load() {
+  let d;
+  try { const r = await fetch("/agent/data"); d = await r.json(); if (!r.ok) throw new Error(d.error); $("err").textContent = ""; }
+  catch (e) { $("err").textContent = "could not load: " + e.message; return; }
+  const s = d.status, A = d.agent, S = d.summary, G = d.gateway;
+  const fresh = s && !s.unreachable && s.lastTickAt && (Date.now() - new Date(s.lastTickAt)) < (s.pollSec * 3 + 30) * 1000;
+  $("live").className = "pill " + (fresh ? (s.lastTickOk ? "live" : "stale") : "down");
+  $("liveText").textContent = !s ? "loop status not configured" : s.unreachable ? "loop status unreachable" : fresh ? (s.lastTickOk ? `running · last tick ${ago(s.lastTickAt)}` : "running, last tick failed") : `no tick for ${ago(s.lastTickAt)}`;
+  $("gen").textContent = "data " + ago(d.generatedAt);
+
+  $("kpis").innerHTML = [
+    [S.requestsAnswered + " / " + S.requestsSeen, "requests answered"], [S.decisions, "signed decisions"], [S.loansCreated, "loans created"],
+    [S.loansRepaid, "loans repaid"], [S.loansDefaulted, "defaults claimed"], [S.interestEarnedUsdc + " USDC", "interest earned"],
+    [S.inferenceCalls, "paid LLM decisions"], [S.inferencePaidUsdc + " USDC", "paid for inference"],
+    [S.badSignatures === 0 ? "all valid" : S.badSignatures + " bad", "ledger signatures"],
+  ].map(([b, s2]) => `<div class="kpi"><b>${esc(b)}</b><span>${esc(s2)}</span></div>`).join("");
+
+  $("agent").innerHTML = kv([
+    ["account", link(A.links.account, A.accountId)], ["EVM address", `<code>${esc(A.evmAddress)}</code>`],
+    ["balance", `${A.usdc.toFixed(6)} USDC · ${A.hbar.toFixed(2)} HBAR`], ["ledger topic", link(A.links.ledger, A.ledgerTopic)],
+    ["offers topic", link(A.links.offers, A.offersTopic)], ["code", link(A.links.repo, "lender-agent.mjs")],
+  ]);
+  $("loop").innerHTML = s && !s.unreachable ? kv([
+    ["mode", `<b>${esc(s.mode)}</b>`], ["started", `${time(s.startedAt)} (${ago(s.startedAt)})`], ["ticks", `${s.ticks} every ${s.pollSec} s, ${s.failures} failed`],
+    ["last error", s.lastError ? `<span class="bad">${esc(s.lastError)}</span> ${ago(s.lastErrorAt)}` : `<span class="ok">none</span>`],
+    ["inference", esc(s.inference)], ["open offers / loans", `${s.openOffers} / ${s.activeLoans}`],
+    ["policy", `${s.policy.minCredit}–${s.policy.maxCredit} USDC · APR ${s.policy.minAprPercent}–${s.policy.maxAprPercent}% (default ${s.policy.defaultAprPercent}) · max LTV ${s.policy.maxLtvPercent}%`],
+  ]) : `<span class="muted">${esc(s?.unreachable ?? "not configured")}</span>`;
+  $("gateway").innerHTML = kv([
+    ["paid calls", G.paid], ["revenue", `${G.revenueUsd} USDC`], ["LLM cost", `$${G.llmCostUsd}`], ["margin", `$${G.marginUsd}`],
+    ["since", `${time(G.since)}`], ["endpoints", `${link("/", "/")} · ${link("/v1/models", "/v1/models")} · ${link("/stats", "/stats")}`],
+  ]);
+
+  $("ledgerNote").textContent = `· ${d.ledger.length} entries on HCS, each checked against the agent's key`;
+  $("ledger").innerHTML = d.ledger.map(e => `<tr><td>${link(A.links.ledger, e.seq)}</td><td class="mono">${time(e.at)}</td>
+    <td><span class="tag ${tagClass(e.type)}">${esc(e.type?.replace("lender.", ""))}</span></td>
+    <td>${e.valid ? '<span class="ok">✓ agent</span>' : '<span class="bad">✗ invalid</span>'}</td>
+    <td>${detail(e)}<details><summary>raw</summary><pre>${esc(JSON.stringify(e.event, null, 2))}</pre></details></td></tr>`).join("") || `<tr><td colspan=5 class=muted>no entries yet</td></tr>`;
+
+  $("requests").innerHTML = d.requests.slice(0, 15).map(r => `<tr><td>${r.seq}</td><td class="mono">${time(r.at)}</td>
+    <td>${esc(r.want?.credit?.amount)} ${esc(r.want?.credit?.symbol)} for ${esc(r.want?.collateral?.amount)} ${esc(r.want?.collateral?.symbol)}, ${Math.round((r.want?.durationSec ?? 0) / 3600)} h, max +${esc(r.want?.maxInterest)}<br><span class="muted">${short(r.borrower)} ${esc(r.note)}</span></td>
+    <td>${r.answeredBy ? `<span class="ok">#${r.answeredBy}</span>` : '<span class="muted">—</span>'}</td></tr>`).join("");
+  $("offers").innerHTML = d.offers.slice(0, 15).map(o => `<tr><td>${o.seq}</td><td>#${o.inReplyTo ?? "—"}</td>
+    <td>${esc(o.terms?.credit?.amount)} ${esc(o.terms?.credit?.symbol)} against ${esc(o.terms?.collateral?.amount)} ${esc(o.terms?.collateral?.symbol)}, +${esc(o.terms?.fixedInterest)} interest, ${Math.round(o.terms?.durationSec / 3600)} h</td>
+    <td class="mono">${time(o.expiresAt)}</td></tr>`).join("") || `<tr><td colspan=4 class=muted>none yet</td></tr>`;
+  $("txs").innerHTML = d.transactions.slice(0, 25).map(t => `<tr><td class="mono">${link(t.link, time(t.at))}</td><td>${esc(t.kind)}</td>
+    <td class="${t.usdc > 0 ? "ok" : t.usdc < 0 ? "bad" : "muted"}">${t.usdc ? (t.usdc > 0 ? "+" : "") + t.usdc : ""}</td>
+    <td class="muted">${t.hbarFee ? t.hbarFee.toFixed(4) : ""}</td><td class="${t.result === "SUCCESS" ? "ok" : "bad"}">${esc(t.result)}</td></tr>`).join("");
+
+  $("verify").innerHTML = `Ledger messages: ${link(A.links.ledger, "HashScan topic " + A.ledgerTopic)} (only the agent's key can post; each entry is an EIP-191 signature over
+    <code>{v,type,at,event}</code> by <code>${esc(A.evmAddress)}</code>). Check every signature locally:
+    <code>git clone https://github.com/PWNDAO/lending-agents && cd lending-agents/scripts && npm i && node agent-ledger.mjs</code>.
+    Money movements: ${link(A.links.account, "the agent's account")}. Raw data behind this page: ${link("/agent/data", "/agent/data")}.`;
+}
+load(); setInterval(load, 20000);
+</script>
+</body>
+</html>

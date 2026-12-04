@@ -8,6 +8,7 @@
 // in dry-run, and each payment is a "lender.cost.inference" ledger entry. AGENT_LLM_URL + AGENT_LLM_KEY is the plain
 // OpenAI-compatible alternative. Without either, the policy defaults decide.
 import { ethers } from "ethers";
+import http from "http";
 import { D, GAS, buildOffer, tokens, loan, provider, send, signOfferMessage, verifyRequest, wallets } from "./lib/pwn.mjs";
 import { clientFor, publish, readTopic } from "./lib/hcs.mjs";
 import { evaluateRequest, parseModelDecision, policyFromEnv, priceCollateralUsd } from "./lib/agent-policy.mjs";
@@ -236,13 +237,34 @@ if (execute && shared.some(a => a?.toLowerCase() === me.address.toLowerCase()))
 if (execute && [offersTopic, D.lenderAgent.inboundTopic, D.lenderAgent.outboundTopic, D.lenderAgent.profileTopic].includes(ledgerTopic))
   throw new Error("use a dedicated audit ledger topic");
 if (execute && !ledgerTopic) throw new Error("--execute requires AGENT_LEDGER_TOPIC for the signed audit ledger");
+// Loop status for the /agent page: AGENT_STATUS_PORT serves GET /status (read-only, no secrets). On Railway the
+// gateway reaches it over the private network.
+const loop = { startedAt: new Date().toISOString(), mode: execute ? "execute" : "dry-run", pollSec: policy.pollSec,
+  wallet: { account: process.env.AUTO_LENDER_ACCOUNT_ID ?? null, evm: me?.address ?? null }, ledgerTopic: ledgerTopic ?? null,
+  inference: x402Fetch ? "x402" : process.env.AGENT_LLM_URL ? "direct" : "off", ticks: 0, failures: 0,
+  lastTickAt: null, lastTickOk: null, lastError: null, lastErrorAt: null,
+  policy: { minCredit: policy.minCredit, maxCredit: policy.maxCredit, minAprPercent: policy.minAprPercent, maxAprPercent: policy.maxAprPercent,
+    defaultAprPercent: policy.defaultAprPercent, maxLtvPercent: policy.maxLtvPercent, minDurationSec: policy.minDurationSec, maxDurationSec: policy.maxDurationSec } };
+if (process.env.AGENT_STATUS_PORT) {
+  http.createServer((req, res) => {
+    const loans = Object.values(state.loans);
+    const body = req.url === "/status" ? { ...loop, now: new Date().toISOString(), repliedRequests: state.repliedRequests.size,
+      openOffers: loans.filter(r => r.loanId === undefined).length, activeLoans: loans.filter(r => r.loanId !== undefined && !r.finalized).length } : { error: "GET /status" };
+    res.writeHead(req.url === "/status" ? 200 : 404, { "content-type": "application/json" }).end(JSON.stringify(body));
+  }).listen(Number(process.env.AGENT_STATUS_PORT), "::");
+}
+
 // One failed tick (RPC hiccup, mirror node, a single bad request) must not stop the agent: log it and try again.
 while (true) {
-  try { await tick(state); }
+  loop.ticks++;
+  try { await tick(state); loop.lastTickOk = true; }
   catch (error) {
-    console.error(new Date().toISOString() + " tick failed: " + (error.shortMessage ?? error.message));
+    const message = error.shortMessage ?? error.message;
+    console.error(new Date().toISOString() + " tick failed: " + message);
+    Object.assign(loop, { failures: loop.failures + 1, lastTickOk: false, lastError: message, lastErrorAt: new Date().toISOString() });
     if (once) process.exitCode = 1;
   }
+  loop.lastTickAt = new Date().toISOString();
   if (once) break;
   await new Promise(resolve => setTimeout(resolve, policy.pollSec * 1000));
 }

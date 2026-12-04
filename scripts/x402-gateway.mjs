@@ -2,6 +2,7 @@
 //   POST /v1/quote             loan options from the live PWN offers on HCS (fixed price, default 0.01 USDC)
 //   POST /v1/chat/completions  OpenAI-compatible LLM inference via OpenRouter, any priceable model, priced per request
 //   GET  /  /health  /stats  /v1/models   free: endpoints and prices, liveness, revenue and cost, chat price list
+//   GET  /agent  /agent/data              free: public page showing what the lender agent does, from its signed ledger
 // Payments use x402 v2 (HTTP 402 -> signed Hedera transfer in PAYMENT-SIGNATURE -> facilitator verifies and settles).
 // The public x402.org facilitator supports hedera:testnet and pays the network fee. This process holds no private
 // key: payments go straight to X402_PAY_TO (default: our lender agent's account). A request that fails (status >= 400)
@@ -12,6 +13,7 @@
 // Env: OPEN_ROUTER_API_KEY (chat), PORT, X402_PAY_TO, X402_FACILITATOR_URL, X402_QUOTE_PRICE, X402_CHAT_DEFAULT_MODEL,
 //      X402_CHAT_MARGIN (1.3), X402_CHAT_MIN_PRICE (0.00001 USDC), X402_CHAT_MAX_TOKENS (16384),
 //      X402_DAILY_LLM_USD (2): our daily OpenRouter spend cap, since testnet USDC has no value.
+//      AGENT_STATUS_URL: the lender agent's GET /status (e.g. http://lender-agent.railway.internal:8080/status).
 import express from "express";
 import fs from "fs";
 import dotenv from "dotenv";
@@ -20,6 +22,7 @@ import { HTTPFacilitatorClient, x402ResourceServer } from "@x402/core/server";
 import { ExactHederaScheme } from "@x402/hedera/exact/server";
 import { parseQuoteRequest, quote } from "./lib/quote.mjs";
 import { loadCatalog, priceChat, priceList } from "./lib/llm-pricing.mjs";
+import { agentView } from "./lib/agent-view.mjs";
 
 dotenv.config({ path: new URL("../.env", import.meta.url), quiet: true });
 const D = JSON.parse(fs.readFileSync(new URL("../deployments/hedera-testnet.json", import.meta.url)));
@@ -115,7 +118,13 @@ app.get("/", (req, res) => res.json({
   lender: { hederaAccount: D.lenderAgent.accountId, hcs10Inbound: D.lenderAgent.inboundTopic, erc8004: D.erc8004?.lender?.agentId, offersTopic: D.offersTopic },
 }));
 app.get("/health", (req, res) => res.json({ ok: true }));
-app.get("/stats", (req, res) => res.json({ ...stats, marginUsd: +(stats.revenueUsd - stats.llmCostUsd).toFixed(6), llmUsdLeftToday: +(DAILY_LLM_USD - spentToday()).toFixed(6) }));
+app.get("/stats", (req, res) => res.json(statsView()));
+const statsView = () => ({ ...stats, marginUsd: +(stats.revenueUsd - stats.llmCostUsd).toFixed(6), llmUsdLeftToday: +(DAILY_LLM_USD - spentToday()).toFixed(6) });
+app.get("/agent", (req, res) => res.sendFile(new URL("./agent-page/index.html", import.meta.url).pathname));
+app.get("/agent/data", async (req, res) => {
+  try { res.json(await agentView({ gatewayStats: statsView, gatewayPayTo: PAY_TO, statusUrl: env.AGENT_STATUS_URL })); }
+  catch (e) { res.status(502).json({ error: e.message }); }
+});
 app.get("/v1/models", async (req, res) => {
   try {
     const list = priceList(await loadCatalog(), PRICING.margin).sort((a, b) => a.outputPerM - b.outputPerM);
