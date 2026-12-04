@@ -5,8 +5,8 @@
 //   node offers.mjs reply <requestSeq> [interest] [rationale...]   # lender: answer a request with an offer for that borrower
 //   node offers.mjs post [credit] [collateral] [interest] [durationSec] [rationale...] [--credit USDC] [--collateral tCOL] [--valid 604800]
 //                                                                  # lender: open offer for anyone; token symbols from testTokens, validity in seconds (default 3600)
-//   node offers.mjs post-elastic <collateralPerCredit> <minCredit> <limit> <aprPercent> <durationSec> [rationale...] [--credit USDC] [--collateral tCOL] [--valid 604800]
-//                                                                  # lender: elastic offer; borrowers pick any amount from minCredit until the shared limit is used
+//   node offers.mjs post-elastic <collateralPerCredit> <minCredit> <limit> <aprPercent> <durationSec> [rationale...] [--credit USDC] [--collateral tCOL] [--valid 604800] [--acceptor 0x…]
+//                                                                  # lender: elastic offer (--acceptor: only that address may take it); borrowers pick any amount from minCredit until the shared limit is used
 //   node offers.mjs list                                           # read + verify every request and offer
 //   node offers.mjs take <offerSeq> [creditAmount]                 # borrower: accept an offer (elastic offers need the amount)
 //   node offers.mjs repay <loanId>                                 # borrower: repay a loan (principal + accrued interest)
@@ -87,6 +87,7 @@ if (cmd === "create-topic") {
   await publishOffer({
     collateralPerCredit, minCredit, limit, aprPercent, durationSec: Number(durationSec),
     ...(f.credit && { credit: f.credit }), ...(f.collateral && { collateral: f.collateral }), ...(f.valid && { validSec: Number(f.valid) }),
+    ...(f.acceptor && { acceptor: ethers.getAddress(f.acceptor) }),
   }, why.join(" ") || "Manual elastic offer.", undefined, true);
 } else if (cmd === "list") {
   needTopic();

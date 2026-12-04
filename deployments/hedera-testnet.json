@@ -42,5 +42,40 @@
       "type": "ERC20",
       "issuer": "Official Wrapped HBAR (docs.hedera.com/evm/tokens/whbar); deposit() wraps HBAR 1:1, no association needed"
     }
+  },
+  "lenderAgentV1": {
+    "accountId": "0.0.11717007",
+    "outboundTopic": "0.0.11718893",
+    "inboundTopic": "0.0.11718894",
+    "profileTopic": "0.0.11727855",
+    "uaid": "uaid:aid:6T9eooVFzHuYhY6WuJTP2WpAsixwT57P81DEfHcdR41gYDxzF4qpqYo1fjCqqNc3Td",
+    "profileHash": "83907b4a586257f85c5fc50ff97659ea49916d4aef36244f7852b97877a54fb1",
+    "note": "Superseded 2026-12-04: HOL broker stored it as hedera:mainnet and refuses updates"
+  },
+  "lenderAgent": {
+    "accountId": "0.0.11727948",
+    "outboundTopic": "0.0.11727951",
+    "inboundTopic": "0.0.11727952",
+    "profileTopic": "0.0.11727953",
+    "profileHash": "79171e031b75dcffa3f77093d5b0c3ed7457fbdee7fd4c7793fef2792f6d8e13",
+    "uaid": "uaid:aid:6gshMfM15XfjbN189fJm3UdiJH88k9ViAJzQ7Ji2PvA3PxD5jdn5zayd16nQy7bjkK;uid=0.0.11727952@0.0.11727948;registry=hashgraph-online;proto=hcs-10;nativeId=hedera:mainnet:0.0.11727948",
+    "brokerProfileHash": "79171e031b75dcffa3f77093d5b0c3ed7457fbdee7fd4c7793fef2792f6d8e13"
+  },
+  "erc8004": {
+    "identityRegistry": "0x8004A818BFB912233c491871b3d84c89A494BD9e",
+    "reputationRegistry": "0x8004B663056A597Dffe9eCcC1965A193B7388713",
+    "network": "eip155:296",
+    "lender": {
+      "agentId": "246",
+      "owner": "0xD187ce4E054E20575F938320eE807D7C4a98173A",
+      "registerTx": "0x6ba9353140bfd641acae08a8bc9f91e7f478e8561354bf6dec3ff3fd792cfdd1",
+      "uriTx": "0xa72f3995f4c7db652714025d528237f7e2fc1f1a0ffeb69c58b12fca17e60f46"
+    },
+    "borrower": {
+      "agentId": "247",
+      "owner": "0x0cd3E9575CF579b36bD2452c367e140D22dA12B0",
+      "registerTx": "0x0e4c34469ddcdca2aabdfc0f5fcaa66af8a47222ec8b65cf844765fe15fe0792",
+      "uriTx": "0x6dd3ed99f4a2254683b816faa22794b55a4b23b67cff9c7a9933d0e17125fa6e"
+    }
   }
 }

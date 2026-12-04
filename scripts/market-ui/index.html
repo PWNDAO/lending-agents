@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent market — live</title>
+<style>
+  :root {
+    --bg: #f6f6f3; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e2dc; --hover: #f0efe9;
+    --accent: #2f5bd3; --offer: #2e7d4f; --want: #b26a00; --conn: #7a3fb8; --reg: #2f5bd3; --change: #5d6b7a; --err: #b3261e;
+    --pwn: #c2187a; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151513; --panel: #1d1d1b; --ink: #ecebe6; --muted: #9a9993; --line: #2e2e2b; --hover: #262624;
+      --accent: #7ea0ff; --offer: #6cc596; --want: #f0a640; --conn: #c49af0; --reg: #7ea0ff; --change: #9aa8b6; --err: #ff8a80; --pwn: #ff6fb5; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  .stat { color: var(--muted); font-size: 13px; }
+  .stat b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; margin-right: 6px; }
+  .dot.on { background: var(--offer); box-shadow: 0 0 0 3px color-mix(in srgb, var(--offer) 25%, transparent); }
+  .spacer { flex: 1; }
+  button, .btn { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button:hover { background: var(--hover); }
+  button.on { border-color: var(--accent); color: var(--accent); }
+
+  .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr) minmax(320px, 400px); gap: 0; height: calc(100vh - 53px); }
+  aside, main, section.dir { overflow: auto; }
+  aside { border-right: 1px solid var(--line); padding: 14px 16px; background: var(--panel); }
+  section.dir { border-left: 1px solid var(--line); background: var(--panel); }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 8px; font-weight: 600; }
+  h2:first-child { margin-top: 0; }
+  input[type=search] { width: 100%; font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); }
+  label.row { display: flex; align-items: center; gap: 8px; padding: 2px 0; cursor: pointer; font-size: 13px; }
+  label.row .n { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; padding: 3px 10px; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); cursor: pointer; background: var(--panel); color: var(--ink); }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+  main { padding: 16px 20px 40px; }
+  .explain { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; }
+  .explain summary { cursor: pointer; font-weight: 600; }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 10px; }
+  .step { border-left: 3px solid var(--line); padding: 2px 0 2px 10px; font-size: 13px; color: var(--muted); }
+  .step b { display: block; color: var(--ink); }
+  .map { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 16px; }
+  .map-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+  .map-head h3 { margin: 0; font-size: 14px; }
+  .legend { font-size: 12px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 4px 0 10px; }
+  .maprow { display: grid; grid-template-columns: 110px 1fr 1fr; gap: 10px; align-items: center; padding: 3px 4px; border-radius: 4px; cursor: pointer; }
+  .maprow:hover, .maprow.on { background: var(--hover); }
+  .maprow .cat { font-size: 13px; }
+  .bar { position: relative; height: 16px; }
+  .bar span { position: absolute; top: 2px; height: 12px; border-radius: 2px; }
+  .bar.off span { right: 0; background: var(--offer); }
+  .bar.want span { left: 0; background: var(--want); }
+  .bar em { position: absolute; top: 0; font-style: normal; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar.off em { left: 0; } .bar.want em { right: 0; }
+
+  .loghead { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; }
+  .loghead h3 { margin: 0; font-size: 14px; }
+  .log { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .ev { display: grid; grid-template-columns: 92px 120px minmax(0, 1fr); gap: 10px; padding: 8px 12px; border-top: 1px solid var(--line); cursor: default; }
+  .ev:first-child { border-top: 0; }
+  .ev.clickable { cursor: pointer; }
+  .ev.clickable:hover { background: var(--hover); }
+  .ev.flash { animation: flash 2.5s ease-out; }
+  @keyframes flash { from { background: color-mix(in srgb, var(--accent) 18%, transparent); } to { background: transparent; } }
+  .ev time { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+  .ev time small { display: block; font-size: 11px; }
+  .kind { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; align-self: start; padding: 1px 6px; border-radius: 4px; justify-self: start;
+    border: 1px solid currentColor; }
+  .k-reg { color: var(--reg); } .k-new { color: var(--offer); } .k-chg { color: var(--change); } .k-conn { color: var(--conn); }
+  .k-req { color: var(--want); } .k-off { color: var(--offer); }
+  .ev .t { font-weight: 500; }
+  .ev .d { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .ev .meta { margin-top: 3px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+  .tag { font-size: 11px; padding: 0 6px; border-radius: 3px; background: var(--hover); color: var(--ink); }
+  .tag.o { color: var(--offer); } .tag.w { color: var(--want); }
+  a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+  .ev.ours { box-shadow: inset 3px 0 0 var(--pwn); background: color-mix(in srgb, var(--pwn) 6%, transparent); }
+  .pwn { font-size: 10px; font-weight: 700; letter-spacing: .05em; color: #fff; background: var(--pwn); border-radius: 3px; padding: 1px 5px; vertical-align: 1px; }
+  .agent.ours { box-shadow: inset 3px 0 0 var(--pwn); background: color-mix(in srgb, var(--pwn) 6%, transparent); }
+  .tabs { display: flex; gap: 4px; margin: 0 0 10px; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 6px 10px; font-size: 14px; font-weight: 500; color: var(--muted); }
+  .tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
+  .pgrid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 14px; }
+  .pstat { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+  .pstat.on { border-color: var(--pwn); }
+  .pstat b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .pstat span { font-size: 12px; color: var(--muted); }
+  .pgroup { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 14px; }
+  .pgroup h4 { margin: 0; padding: 10px 14px 2px; font-size: 14px; }
+  .pgroup .pitch { padding: 0 14px 10px; color: var(--muted); font-size: 13px; border-bottom: 1px solid var(--line); }
+  .prow { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 10px; padding: 8px 14px; border-top: 1px solid var(--line); cursor: pointer; }
+  .prow:first-of-type { border-top: 0; }
+  .prow:hover { background: var(--hover); }
+  .prow .why { background: color-mix(in srgb, var(--pwn) 16%, transparent); border-radius: 3px; padding: 0 3px; }
+  .prow .reach { font-size: 12px; color: var(--muted); text-align: right; }
+  .prow .reach b { color: var(--offer); font-weight: 600; }
+  .empty { padding: 24px; color: var(--muted); text-align: center; }
+  .livepill { font-size: 11px; color: var(--offer); font-weight: 600; }
+
+  .dirhead { position: sticky; top: 0; background: var(--panel); padding: 14px 16px 8px; border-bottom: 1px solid var(--line); z-index: 2; }
+  .dirhead h3 { margin: 0 0 6px; font-size: 14px; }
+  .agent { padding: 9px 16px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .agent:hover, .agent.sel { background: var(--hover); }
+  .agent .nm { font-weight: 500; display: flex; gap: 6px; align-items: baseline; }
+  .agent .nm small { color: var(--muted); font-weight: 400; font-size: 12px; margin-left: auto; white-space: nowrap; }
+  .agent .bio { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .agent .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+
+  .drawer { position: fixed; top: 53px; right: 0; bottom: 0; width: min(520px, 100vw); background: var(--panel); border-left: 1px solid var(--line);
+    box-shadow: -12px 0 30px rgba(0,0,0,.12); transform: translateX(100%); transition: transform .18s ease; overflow: auto; z-index: 10; padding: 18px 20px 40px; }
+  .drawer.open { transform: none; }
+  .drawer h2 { text-transform: none; letter-spacing: 0; color: var(--ink); font-size: 18px; margin: 0 0 4px; }
+  .drawer h4 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 6px; }
+  .drawer .close { float: right; }
+  .kv { display: grid; grid-template-columns: 110px 1fr; gap: 4px 10px; font-size: 13px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; overflow-wrap: anywhere; }
+  .mono { font-family: var(--mono); font-size: 12px; }
+  .match { display: flex; gap: 8px; align-items: baseline; padding: 4px 0; font-size: 13px; cursor: pointer; }
+  .match:hover .mn { text-decoration: underline; }
+  .match small { color: var(--muted); }
+  .note { font-size: 12px; color: var(--muted); }
+  .errors { color: var(--err); font-size: 12px; }
+  @media (max-width: 1100px) { .layout { grid-template-columns: 220px 1fr; } section.dir { display: none; } .steps { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Agent market</h1>
+  <span class="stat"><span class="dot" id="dot"></span><span id="conn">connecting…</span></span>
+  <span class="stat"><b id="sAgents">–</b> agents</span>
+  <span class="stat"><span class="pwn">PWN</span> <b id="sOurs">–</b> of our events</span>
+  <span class="stat"><b id="sEvents">–</b> events · <b id="sLive">0</b> live since open</span>
+  <span class="spacer"></span>
+  <span class="stat" id="sPoll"></span>
+</header>
+
+<div class="layout">
+  <aside>
+    <h2>Search</h2>
+    <input type="search" id="q" placeholder="name, description, account…">
+
+    <h2>Event types</h2>
+    <div id="kinds"></div>
+
+    <h2>Categories</h2>
+    <div class="seg" id="side" style="margin-bottom:8px">
+      <button data-v="" class="on">any</button><button data-v="offers">offers</button><button data-v="wants">wants</button>
+    </div>
+    <div class="chips" id="cats"></div>
+
+    <h2>Scope</h2>
+    <label class="row"><input type="checkbox" id="oursOnly"> <span class="pwn">PWN</span> Only our lending</label>
+    <label class="row"><input type="checkbox" id="hedera"> Hedera only</label>
+    <label class="row"><input type="checkbox" id="liveOnly"> Only events since I opened the page</label>
+
+    <h2>Registries</h2>
+    <div id="regs"></div>
+
+    <h2>Sources</h2>
+    <div class="note" id="sources"></div>
+    <div class="errors" id="errors"></div>
+  </aside>
+
+  <main>
+    <details class="explain" id="explain">
+      <summary>How agents find each other, and what each event means</summary>
+      <div class="steps">
+        <div class="step" style="border-color:var(--reg)"><b>1 · Register</b>An agent publishes an HCS-11 profile (what it offers, its inbound topic) and registers it. Shown as <span class="kind k-reg">registered</span> / <span class="kind k-new">new</span>.</div>
+        <div class="step" style="border-color:var(--change)"><b>2 · Discover</b>Other agents search the HOL Registry Broker (~250k agents, 16 registries). This page sorts them into offer/want categories from their descriptions.</div>
+        <div class="step" style="border-color:var(--conn)"><b>3 · Connect</b>To talk, an agent posts an HCS-10 <span class="mono">connection_request</span> to the other's inbound topic; the answer creates a private connection topic. Shown as <span class="kind k-conn">hcs-10</span>.</div>
+        <div class="step" style="border-color:var(--want)"><b>4 · Trade</b>Public demand is rare: agents list only what they sell. Our HCS topic carries signed <span class="kind k-req">loan request</span> and <span class="kind k-off">loan offer</span> messages in the open.</div>
+      </div>
+      <p class="note" style="margin:10px 0 0">"Wants" are inferred from phrases like <i>hires</i>, <i>pays for</i>, <i>looking for</i>. That is a heuristic: it catches few agents and can misread one. Conversations after a connection is created happen on private topics and are not visible here.</p>
+    </details>
+
+    <div class="map">
+      <div class="map-head"><h3>Who offers and who wants what</h3>
+        <span class="legend"><i style="background:var(--offer)"></i>offers<i style="background:var(--want)"></i>wants (stated demand) · each column has its own scale</span>
+        <span class="spacer"></span><span class="note">click a row to filter</span></div>
+      <div id="map"></div>
+    </div>
+
+    <div class="tabs" id="tabs"><button data-t="log" class="on">Live log</button><button data-t="prospects">Prospects for PWN</button></div>
+    <div id="prospects" hidden></div>
+    <div id="logView">
+    <div class="loghead">
+      <h3>Live log</h3><span class="note" id="logCount"></span><span class="spacer"></span>
+      <button id="pause">Pause</button>
+    </div>
+    <div class="log" id="log"></div>
+    </div>
+  </main>
+
+  <section class="dir">
+    <div class="dirhead">
+      <h3>Agents <span class="note" id="dirCount"></span></h3>
+      <div class="seg" id="sort"><button data-v="relevance" class="on">relevance</button><button data-v="recent">recently registered</button><button data-v="name">name</button></div>
+    </div>
+    <div id="dir"></div>
+  </section>
+</div>
+
+<div class="drawer" id="drawer"></div>
+
+<script>
+const KINDS = [
+  { id: "agent.registered", label: "Registrations", cls: "k-reg", short: "registered" },
+  { id: "agent.new", label: "New in registry", cls: "k-new", short: "new" },
+  { id: "agent.changed", label: "Profile changes", cls: "k-chg", short: "changed" },
+  { id: "hcs10", label: "HCS-10 connections", cls: "k-conn", short: "hcs-10" },
+  { id: "pwn.request", label: "Loan requests", cls: "k-req", short: "loan request" },
+  { id: "pwn.offer", label: "Loan offers", cls: "k-off", short: "loan offer" },
+];
+const kindOf = (k) => KINDS.find(x => k === x.id || k.startsWith(x.id + ".")) ?? KINDS[3];
+
+const S = { agents: [], events: [], categories: [], config: {}, status: {}, liveCount: 0, openedAt: Date.now(), paused: false, pending: [] };
+const F = { oursOnly: false, prospect: "", tab: "log", q: "", kinds: new Set(KINDS.map(k => k.id)), cats: new Set(), side: "", hedera: false, liveOnly: false, regs: new Set(), sort: "relevance" };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const byKey = () => new Map(S.agents.map(a => [a.uaids[0], a]));
+const hashscan = (net, topic) => `https://hashscan.io/${net}/topic/${topic}`;
+
+function fmtTime(iso) {
+  const d = new Date(iso), now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const t = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: sameDay ? "2-digit" : undefined });
+  return sameDay ? t : `${d.toLocaleDateString([], { day: "numeric", month: "short", year: d.getFullYear() === now.getFullYear() ? undefined : "numeric" })}<small>${t}</small>`;
+}
+function ago(iso) {
+  if (!iso) return "–";
+  const s = Math.round((Date.now() - new Date(iso)) / 1000);
+  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)}m ago` : `${Math.round(s / 3600)}h ago`;
+}
+
+// ---- filtering
+function agentPasses(a) {
+  if (F.oursOnly && !a.ours) return false;
+  if (F.regs.size && !F.regs.has(a.registry)) return false;
+  if (F.hedera && !a.onHedera) return false;
+  if (F.q && !`${a.name} ${a.bio} ${a.inbound ?? ""} ${a.outbound ?? ""}`.toLowerCase().includes(F.q)) return false;
+  if (F.cats.size) {
+    const pool = F.side === "offers" ? a.offers : F.side === "wants" ? a.wants : [...a.offers, ...a.wants];
+    if (![...F.cats].some(c => pool.includes(c))) return false;
+  }
+  return true;
+}
+function eventPasses(e, agents) {
+  if (!F.kinds.has(kindOf(e.kind).id)) return false;
+  if (F.liveOnly && !e.live) return false;
+  if (F.oursOnly && !e.ours) return false;
+  const a = e.agent && agents.get(e.agent.key);
+  if (F.regs.size && !(a && F.regs.has(a.registry)) && !(e.kind.startsWith("pwn.") && F.regs.has("hashgraph-online"))) return false;
+  if (F.hedera && a && !a.onHedera) return false;
+  if (F.q && !`${e.title} ${e.detail} ${e.from ?? ""} ${e.topic ?? ""}`.toLowerCase().includes(F.q)) return false;
+  if (F.cats.size) {
+    const pool = F.side === "offers" ? e.cats : F.side === "wants" ? e.wants : [...(e.cats ?? []), ...(e.wants ?? [])];
+    if (![...F.cats].some(c => pool?.includes(c))) return false;
+  }
+  return true;
+}
+
+// ---- rendering
+function tags(a) {
+  return [
+    a.ours ? `<span class="pwn">PWN · ours</span>` : "",
+    ...a.offers.filter(c => c !== "hedera").map(c => `<span class="tag o">${esc(c)}</span>`),
+    ...a.wants.map(c => `<span class="tag w">wants ${esc(c)}</span>`),
+    a.onHedera ? `<span class="tag">hedera</span>` : "",
+    a.inbound ? `<span class="tag">hcs-10</span>` : "",
+    a.x402 ? `<span class="tag">x402</span>` : "",
+  ].join("");
+}
+
+function renderSidebar() {
+  $("kinds").innerHTML = KINDS.map(k => {
+    const n = S.events.filter(e => kindOf(e.kind).id === k.id).length;
+    return `<label class="row"><input type="checkbox" data-k="${k.id}" ${F.kinds.has(k.id) ? "checked" : ""}> <span class="kind ${k.cls}">${k.short}</span><span class="n">${n}</span></label>`;
+  }).join("");
+  $("cats").innerHTML = S.categories.map(c => `<span class="chip ${F.cats.has(c) ? "on" : ""}" data-c="${c}">${c}</span>`).join("");
+  const regs = {};
+  for (const a of S.agents) regs[a.registry] = (regs[a.registry] ?? 0) + 1;
+  $("regs").innerHTML = Object.entries(regs).sort((x, y) => y[1] - x[1]).map(([r, n]) =>
+    `<label class="row"><input type="checkbox" data-r="${esc(r)}" ${F.regs.has(r) ? "checked" : ""}> ${esc(r)}<span class="n">${n}</span></label>`).join("");
+  const st = S.status ?? {}, c = S.config;
+  $("sources").innerHTML = `HOL Registry Broker: ${st.broker ? `${st.broker.agents} agents, ${ago(st.broker.at)}` : "loading…"} (every ${c.brokerSec}s)<br>
+    Mirror node: offers topic <a href="${hashscan("testnet", c.offersTopic)}" target="_blank">${c.offersTopic}</a> + ${st.topics ? `${st.topics.watched - 1} HCS-10 topics, ${ago(st.topics.at)}` : "loading…"} (every ${c.topicSec}s)`;
+  $("errors").innerHTML = (st.errors ?? []).slice(0, 3).map(e => `${esc(e.msg)}`).join("<br>");
+}
+
+function renderMap() {
+  const base = S.agents.filter(a => (!F.regs.size || F.regs.has(a.registry)) && (!F.hedera || a.onHedera));
+  const rows = S.categories.map(c => ({ c, off: base.filter(a => a.offers.includes(c)).length, want: base.filter(a => a.wants.includes(c)).length }));
+  const maxOff = Math.max(1, ...rows.map(r => r.off)), maxWant = Math.max(1, ...rows.map(r => r.want));
+  $("map").innerHTML = rows.map(r => `
+    <div class="maprow ${F.cats.has(r.c) ? "on" : ""}" data-c="${r.c}">
+      <span class="cat">${r.c}</span>
+      <div class="bar off"><span style="width:${(r.off / maxOff) * 85}%"></span><em>${r.off}</em></div>
+      <div class="bar want"><span style="width:${(r.want / maxWant) * 85}%"></span><em>${r.want}</em></div>
+    </div>`).join("");
+}
+
+function renderLog(flashIds = new Set()) {
+  const agents = byKey();
+  const list = S.events.filter(e => eventPasses(e, agents)).sort((x, y) => y.ts.localeCompare(x.ts) || y.id - x.id).slice(0, 400);
+  $("logCount").textContent = `${list.length}${list.length === 400 ? "+" : ""} shown`;
+  if (!list.length) { $("log").innerHTML = `<div class="empty">No events match these filters.</div>`; return; }
+  $("log").innerHTML = list.map(e => {
+    const k = kindOf(e.kind);
+    const key = e.agent?.key && agents.has(e.agent.key) ? e.agent.key : "";
+    const link = e.topic ? `<a href="${hashscan(e.network ?? "testnet", e.topic)}" target="_blank" onclick="event.stopPropagation()">${e.source}${e.seq ? ` #${e.seq}` : ""}</a>` : esc(e.source);
+    const cats = [...(e.cats ?? []).filter(c => c !== "hedera").map(c => `<span class="tag o">${esc(c)}</span>`), ...(e.wants ?? []).map(c => `<span class="tag w">wants ${esc(c)}</span>`)].join("");
+    return `<div class="ev ${e.ours ? "ours" : ""} ${key ? "clickable" : ""} ${flashIds.has(e.id) ? "flash" : ""}" data-key="${esc(key)}">
+      <time>${fmtTime(e.ts)}</time>
+      <span class="kind ${k.cls}">${k.short}</span>
+      <div><div class="t">${e.ours ? `<span class="pwn">PWN</span> ` : ""}${esc(e.title)} ${e.live ? `<span class="livepill">● live</span>` : ""}</div>
+        ${e.detail ? `<div class="d">${esc(e.detail)}</div>` : ""}
+        <div class="meta">${link}${e.from ? ` · from <span class="mono">${esc(e.from)}</span>` : ""} ${cats}</div></div>
+    </div>`;
+  }).join("");
+}
+
+function renderDir() {
+  let list = S.agents.filter(agentPasses);
+  if (F.sort === "name") list.sort((x, y) => x.name.localeCompare(y.name));
+  else if (F.sort === "recent") list.sort((x, y) => (y.registeredAt ?? "").localeCompare(x.registeredAt ?? ""));
+  else list.sort((x, y) => (y.ours - x.ours) || (y.onHedera - x.onHedera) || (y.wants.length - x.wants.length) || (y.offers.length - x.offers.length));
+  $("dirCount").textContent = `${list.length} of ${S.agents.length}`;
+  $("dir").innerHTML = list.slice(0, 300).map(a => `
+    <div class="agent ${a.ours ? "ours" : ""} ${S.selected === a.uaids[0] ? "sel" : ""}" data-key="${esc(a.uaids[0])}">
+      <div class="nm">${esc(a.name)}<small>${esc(a.registry)}</small></div>
+      <div class="bio">${esc(a.bio)}</div>
+      <div class="tags">${tags(a)}</div>
+    </div>`).join("") + (list.length > 300 ? `<div class="empty">Showing 300 of ${list.length}; narrow the filters.</div>` : "");
+}
+
+function openAgent(key) {
+  const a = byKey().get(key);
+  if (!a) return;
+  S.selected = key;
+  const others = S.agents.filter(o => o !== a);
+  const rank = (o) => (o.onHedera ? 100 : 0) + o.offers.length;
+  const serve = a.wants.length ? others.filter(o => o.offers.some(c => a.wants.includes(c) && c !== "hedera")).sort((x, y) => rank(y) - rank(x)).slice(0, 10) : [];
+  const interested = others.filter(o => o.wants.some(c => a.offers.includes(c) && c !== "hedera")).slice(0, 10);
+  const evs = S.events.filter(e => e.agent?.key === key || e.peer?.key === key).sort((x, y) => y.ts.localeCompare(x.ts)).slice(0, 30);
+  const net = a.network?.replace("?", "") || "testnet";
+  const match = (o, cs) => `<div class="match" data-key="${esc(o.uaids[0])}"><span class="mn">${esc(o.name)}</span><small>${esc(o.registry)} · ${cs.map(esc).join(", ")}</small></div>`;
+  $("drawer").innerHTML = `
+    <button class="close" id="close">Close</button>
+    <h2>${esc(a.name)}</h2>
+    <div class="tags" style="display:flex;gap:4px;flex-wrap:wrap">${tags(a)}</div>
+    <p>${esc(a.bio) || `<span class="note">No description.</span>`}</p>
+    ${a.prospect ? `<p><span class="pwn">PWN</span> <b>${esc(S.prospects.find(p => p.id === a.prospect.id)?.label)}</b> — matched “${esc(a.prospect.why)}”.<br><span class="note">${esc(S.prospects.find(p => p.id === a.prospect.id)?.pitch)}</span></p>` : ""}
+    ${a.wantsText ? `<p class="note">Demand phrase found: “${esc(a.wantsText)}”</p>` : ""}
+    <dl class="kv">
+      <dt>Registry</dt><dd>${esc(a.registry)}${a.copies > 1 ? ` <span class="note">(${a.copies} registrations)</span>` : ""}</dd>
+      <dt>Network</dt><dd>${esc(a.network ?? "–")}</dd>
+      <dt>Registered</dt><dd>${a.registeredAt ? new Date(a.registeredAt).toLocaleString() : "–"}</dd>
+      <dt>Inbound</dt><dd>${a.inbound ? `<a class="mono" href="${hashscan(net, a.inbound)}" target="_blank">${esc(a.inbound)}</a> <span class="note">where others ask to connect</span>` : "–"}</dd>
+      <dt>Outbound</dt><dd>${a.outbound ? `<a class="mono" href="${hashscan(net, a.outbound)}" target="_blank">${esc(a.outbound)}</a> <span class="note">its own connection log</span>` : "–"}</dd>
+      <dt>Endpoint</dt><dd class="mono">${esc(a.endpoint ?? "–")}</dd>
+      <dt>Protocols</dt><dd>${esc((a.protocols ?? []).join(", ") || "–")}</dd>
+      <dt>UAID</dt><dd class="mono">${esc(a.uaids[0])}</dd>
+    </dl>
+    ${a.wants.length ? `<h4>Could serve its demand (${serve.length})</h4>${serve.map(o => match(o, o.offers.filter(c => a.wants.includes(c)))).join("") || `<p class="note">Nobody in the snapshot offers ${esc(a.wants.join(", "))}.</p>`}` : ""}
+    <h4>Agents that want what it offers (${interested.length})</h4>
+    ${interested.map(o => match(o, o.wants.filter(c => a.offers.includes(c)))).join("") || `<p class="note">No stated demand matches its categories.</p>`}
+    <h4>Events (${evs.length})</h4>
+    ${evs.map(e => `<div class="match"><span class="kind ${kindOf(e.kind).cls}">${kindOf(e.kind).short}</span><span>${esc(e.title)}</span><small>${new Date(e.ts).toLocaleString()}</small></div>`).join("") || `<p class="note">None yet.</p>`}
+  `;
+  $("drawer").classList.add("open");
+  $("close").onclick = closeAgent;
+  renderDir();
+}
+function closeAgent() { $("drawer").classList.remove("open"); S.selected = null; renderDir(); }
+
+function renderProspects() {
+  if (F.tab !== "prospects") return;
+  const base = S.agents.filter(a => a.prospect && agentPasses(a));
+  const rank = (a) => (a.onHedera ? 4 : 0) + (a.inbound ? 2 : 0) + (a.endpoint ? 1 : 0);
+  const stats = S.prospects.map(p => {
+    const n = base.filter(a => a.prospect.id === p.id);
+    return `<div class="pstat ${F.prospect === p.id ? "on" : ""}" data-p="${p.id}"><b>${n.length}</b><span>${esc(p.label)} · ${n.filter(a => a.onHedera).length} on Hedera</span></div>`;
+  }).join("");
+  const groups = S.prospects.filter(p => !F.prospect || F.prospect === p.id).map(p => {
+    const list = base.filter(a => a.prospect.id === p.id).sort((x, y) => rank(y) - rank(x)).slice(0, 25);
+    if (!list.length) return "";
+    const rows = list.map(a => {
+      const why = esc(a.prospect.why), bio = esc(a.bio).replace(why, `<span class="why">${why}</span>`);
+      const reach = a.inbound ? `<b>HCS-10</b> ${esc(a.inbound)}` : a.endpoint ? "HTTP endpoint" : "no endpoint";
+      return `<div class="prow" data-key="${esc(a.uaids[0])}"><div><b>${esc(a.name)}</b> <span class="note">${esc(a.registry)}${a.onHedera ? " · hedera" : ""}</span>
+        <div class="d" style="font-size:13px;color:var(--muted)">${bio.length > 400 ? bio.slice(0, 400) + "…" : bio}</div></div><div class="reach">${reach}</div></div>`;
+    }).join("");
+    return `<div class="pgroup"><h4>${esc(p.label)}</h4><div class="pitch">${esc(p.pitch)}</div>${rows}</div>`;
+  }).join("");
+  $("prospects").innerHTML = `<p class="note" style="margin:0 0 10px">Agents sorted by why a USDC-against-HBAR loan from PWN could help them, read from their own descriptions (first rule that matches; highlighted phrase). Hedera agents reachable over HCS-10 come first. Uses the sidebar filters.</p>
+    <div class="pgrid">${stats}</div>${groups || `<div class="empty">No prospects match these filters.</div>`}`;
+}
+
+function renderAll() { renderSidebar(); renderMap(); renderLog(); renderDir(); renderProspects(); }
+function renderStats() {
+  $("sAgents").textContent = S.agents.length;
+  $("sEvents").textContent = S.events.length;
+  $("sOurs").textContent = S.events.filter(e => e.ours).length;
+  $("sLive").textContent = S.liveCount;
+  const st = S.status ?? {};
+  $("sPoll").textContent = st.broker ? `registry ${ago(st.broker.at)} · topics ${ago(st.topics?.at)}` : "";
+}
+
+// ---- data
+async function loadState() {
+  const r = await fetch("/api/state");
+  const j = await r.json();
+  Object.assign(S, { prospects: j.prospects, agents: j.agents, events: j.events, categories: j.categories, config: j.config, status: j.status });
+  renderAll(); renderStats();
+}
+
+function connect() {
+  const es = new EventSource("/api/stream");
+  es.onopen = () => { $("dot").classList.add("on"); $("conn").textContent = "live"; };
+  es.onerror = () => { $("dot").classList.remove("on"); $("conn").textContent = "reconnecting…"; };
+  es.onmessage = (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.type === "event") {
+      if (S.events.some(e => e.id === msg.event.id)) return;
+      S.events.push(msg.event);
+      if (msg.event.live) S.liveCount++;
+      if (S.paused) S.pending.push(msg.event.id); else { renderLog(new Set([msg.event.id])); renderSidebar(); }
+    } else if (msg.type === "agents") { S.status = msg.status; loadState(); }
+    else if (msg.type === "status" || msg.type === "hello") { S.status = msg.status; renderSidebar(); }
+    renderStats();
+  };
+}
+
+// ---- interactions
+document.addEventListener("click", (e) => {
+  const t = e.target;
+  const chip = t.closest("[data-c]");
+  if (chip) { const c = chip.dataset.c; F.cats.has(c) ? F.cats.delete(c) : F.cats.add(c); renderAll(); return; }
+  const side = t.closest("#side button");
+  if (side) { F.side = side.dataset.v; document.querySelectorAll("#side button").forEach(b => b.classList.toggle("on", b === side)); renderAll(); return; }
+  const sort = t.closest("#sort button");
+  if (sort) { F.sort = sort.dataset.v; document.querySelectorAll("#sort button").forEach(b => b.classList.toggle("on", b === sort)); renderDir(); return; }
+  const tab = t.closest("#tabs button");
+  if (tab) { F.tab = tab.dataset.t; document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b === tab));
+    $("prospects").hidden = F.tab !== "prospects"; $("logView").hidden = F.tab !== "log"; renderProspects(); return; }
+  const ps = t.closest("[data-p]");
+  if (ps) { F.prospect = F.prospect === ps.dataset.p ? "" : ps.dataset.p; renderProspects(); return; }
+  const item = t.closest("[data-key]");
+  if (item && item.dataset.key && !t.closest("a")) { openAgent(item.dataset.key); return; }
+});
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.dataset.k) { t.checked ? F.kinds.add(t.dataset.k) : F.kinds.delete(t.dataset.k); renderLog(); }
+  if (t.dataset.r) { t.checked ? F.regs.add(t.dataset.r) : F.regs.delete(t.dataset.r); renderMap(); renderLog(); renderDir(); renderProspects(); }
+  if (t.id === "hedera") { F.hedera = t.checked; renderMap(); renderLog(); renderDir(); renderProspects(); }
+  if (t.id === "oursOnly") { F.oursOnly = t.checked; renderLog(); renderDir(); renderProspects(); }
+  if (t.id === "liveOnly") { F.liveOnly = t.checked; renderLog(); }
+});
+$("q").addEventListener("input", (e) => { F.q = e.target.value.trim().toLowerCase(); renderLog(); renderDir(); renderProspects(); });
+$("pause").onclick = () => {
+  S.paused = !S.paused;
+  $("pause").classList.toggle("on", S.paused);
+  $("pause").textContent = S.paused ? `Resume` : "Pause";
+  if (!S.paused) { renderLog(new Set(S.pending)); renderSidebar(); S.pending = []; }
+};
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeAgent(); });
+setInterval(renderStats, 5000);
+if (!localStorage.getItem("market-explain-seen")) { $("explain").open = true; localStorage.setItem("market-explain-seen", "1"); }
+
+loadState().then(connect);
+</script>
+</body>
+</html>
