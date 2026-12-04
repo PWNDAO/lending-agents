@@ -3,6 +3,7 @@
 //   POST /v1/chat/completions  OpenAI-compatible LLM inference via OpenRouter, any priceable model, priced per request
 //   GET  /  /health  /stats  /v1/models   free: endpoints and prices, liveness, revenue and cost, chat price list
 //   GET  /agent  /agent/data              free: public page showing what the lender agent does, from its signed ledger
+//   GET  /usage  /usage/data              free: public usage page (calls, models, charged vs. our LLM cost) from USAGE_LOG_FILE
 //   GET  /llms.txt  /openapi.json          free: how an agent uses this API (guide for LLMs, OpenAPI 3.1)
 // Payments use x402 v2 (HTTP 402 -> signed Hedera transfer in PAYMENT-SIGNATURE -> facilitator verifies and settles).
 // The public x402.org facilitator supports hedera:testnet and pays the network fee. This process holds no private
@@ -20,6 +21,7 @@
 // Env: OPEN_ROUTER_API_KEY (chat), PORT, X402_PAY_TO, X402_FACILITATOR_URL, X402_QUOTE_PRICE, X402_CHAT_DEFAULT_MODEL,
 //      X402_CHAT_MARGIN (1.3), X402_CHAT_MIN_PRICE (0.00001 USDC), X402_CHAT_MAX_TOKENS (16384),
 //      X402_DAILY_LLM_USD (2): our daily OpenRouter spend cap, since testnet USDC has no value.
+//      USAGE_LOG_FILE: per-call usage log (default <RAILWAY_VOLUME_MOUNT_PATH>/usage.jsonl, else scripts/.cache/usage.jsonl).
 //      AGENT_STATUS_URL: the lender agent's GET /status (e.g. http://lender-agent.railway.internal:8080/status).
 import express from "express";
 import fs from "fs";
@@ -165,7 +167,7 @@ app.get("/", (req, res) => res.json({
       defaultModel: PRICING.defaultModel, models: "GET /v1/models", maxTokens: PRICING.maxTokensCap, defaultMaxTokens: 1024,
     },
   },
-  docs: { guide: "/llms.txt", openapi: "/openapi.json", agentAudit: "/agent" },
+  docs: { guide: "/llms.txt", openapi: "/openapi.json", agentAudit: "/agent", usage: "/usage" },
   howToPay: "x402 v2: call the endpoint, read the 402 PAYMENT-REQUIRED header, sign the Hedera transfer, retry with PAYMENT-SIGNATURE. With @x402/fetch + @x402/hedera: see scripts/x402-pay.mjs in https://github.com/PWNDAO/lending-agents. OpenAI SDK: new OpenAI({ baseURL: '<this url>/v1', apiKey: 'x402', fetch: payingFetch }).",
   lender: { hederaAccount: D.lenderAgent.accountId, hcs10Inbound: D.lenderAgent.inboundTopic, erc8004: D.erc8004?.lender?.agentId, offersTopic: D.offersTopic },
 }));
@@ -223,7 +225,7 @@ app.get("/agent/data", async (req, res) => {
 app.get("/usage", (req, res) => res.sendFile(new URL("./usage-page/index.html", import.meta.url).pathname));
 app.get("/usage/data", async (req, res) => {
   try {
-    res.json(await usageView({ payTo: PAY_TO, budget: { dailyLlmUsd: DAILY_LLM_USD, spentTodayUsd: +spentToday().toFixed(6) },
+    res.json(await usageView({ payTo: PAY_TO, facilitator: FACILITATOR, network: NETWORK, budget: { dailyLlmUsd: DAILY_LLM_USD, spentTodayUsd: +spentToday().toFixed(6) },
       names: { [D.autoLender?.accountId]: "lender agent", [D.lenderAgent?.accountId]: "lender (payTo)" } }));
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
