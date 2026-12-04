@@ -20,6 +20,26 @@ ERC-4337 on Hedera is *deployable, deployed, and in use*. What is missing is the
 
 For this repo's actual workload — an agent proposing a **PWN loan acceptance or repayment** to a user wallet — use the **scheduled-transaction path** for one-shot user approvals, and **Safe** only when the "user" is a treasury with multiple signers.
 
+### The contracts these proposals target already exist
+
+PWN v1.3 is deployed on Hedera testnet, so the target of a proposal is concrete rather than hypothetical. Addresses are in [`deployments/hedera-testnet.json`](../deployments/hedera-testnet.json); behaviour and caveats in [`hedera-compatibility.md`](./hedera-compatibility.md). Verified by `eth_getCode` against testnet, all non-empty:
+
+| Contract | Address | Bytecode |
+|---|---|---|
+| `PWNSimpleLoan` (the `ContractExecute` target for `repayLOAN`/`claimLOAN`) | `0x8cE5D228736cCcFF0b96C8F621d76cC0D43C5e93` | 19,901 B |
+| `PWNSimpleLoanSimpleProposal` (EIP-712 domain for the offer the user is approving) | `0xD7785F445E3dec2928D5b57D07d1316d843c1B20` | 9,368 B |
+| `PWNListProposal`, `PWNElasticProposal`, `PWNDutchAuctionProposal` | `0x5382…F48B`, `0x9703…7455`, `0x39E8…b116` | 10.2 / 10.1 / 11.0 KB |
+| `PWNConfig`, `PWNHub`, `PWNRevokedNonce`, `PWNUtilizedCredit`, `PWNLOAN` | see deployments file | 2.2 / 1.7 / 2.1 / 0.9 / 5.7 KB |
+
+`VERSION()` on `PWNSimpleLoan` returns `1.3`, and `repayLOAN(uint256)`, `claimLOAN(uint256)`, `getLOAN(uint256)` and `loanRepaymentAmount(uint256)` selectors are present in the deployed bytecode. Test HTS tokens, from the same deployments file: `tUSD` `0x…b2c9ba` (6 decimals, credit) and `tCOL` `0x…b2c9bb` (8 decimals, collateral).
+
+Two consequences for the proposal design in §6:
+
+- **The proposal payload is an ABI-encoded call to a known address**, so the review UI has a fixed ABI to decode against — `repayLOAN(uint256)` is one argument, and `loanRepaymentAmount(loanId)` gives the exact amount to display before the user signs. This is the concrete form of decision 3 in §6.
+- **`createLOAN` is the awkward one**: its `ProposalSpec` carries `proposalData` and a lender signature, which a wallet cannot meaningfully review from calldata alone. Prefer proposing the *acceptance* of an offer the user already saw in readable form (priced terms from the HCS offer in [`offer-format.md`](./offer-format.md)), rather than asking them to approve an opaque `createLOAN` blob.
+
+Note the deployed contracts are a **team deployment, not PWNDAO's**, and per [`AGENTS.md`](../AGENTS.md) and [`hedera-compatibility.md`](./hedera-compatibility.md) v1.5 is not deployed on Hedera — so `docs/pwn-protocol.md`'s v1.3/v1.5 coexistence caveat does not apply here; on Hedera there is exactly one loan contract. (v1.3-only is corroborated by the chain: `VERSION()` returns `1.3`, and no v1.5 `PWNLoan` address is listed in the deployments file.)
+
 ## 1. What is actually on the chain
 
 Bytecode is compared by `keccak256` against the same address on Ethereum, so "identical" means the audited byte-for-byte artefact, not a lookalike.
@@ -230,7 +250,7 @@ Design decisions that follow from the evidence:
 | ED25519 owner can't produce an off-chain signature | `ecrecover` cannot verify ED25519; verified Safes instead use on-chain `approveHash` | Accept `approveHash` as a confirmation route (works today), or add an `isAuthorized`/EIP-1271 validator for one-shot off-chain signatures |
 | `isAuthorized*` gas griefing | docs: consumes all forwarded gas on error | Cap gas; check return values |
 | 4337 without a bundler | relay returns `-32601` for all bundler methods | Self-host, or don't use 4337 |
-| PWN-specific: which loan contract issued a LOAN NFT | `docs/pwn-protocol.md` — v1.3 and v1.5 share one LOAN collection | A proposal must carry the loan **contract** address, not just the loan ID |
+| PWN-specific: a proposal must name *which* PWN deployment it targets | On Hedera only v1.3 is deployed (team deployment, not PWNDAO's), so the Ethereum v1.3/v1.5 LOAN-NFT ambiguity in `docs/pwn-protocol.md` does not arise here — but the same `proposalContract` + `loanContract` addresses must still be carried and checked, or an offer valid on testnet is meaningless elsewhere | Bind proposals to `chainId` 296 plus the exact `simpleLoan`/`simpleProposal` addresses from `deployments/hedera-testnet.json`; reject a proposal whose addresses do not match |
 
 ### What this document did *not* verify
 
@@ -241,6 +261,7 @@ Stated plainly so nobody inherits a false sense of coverage:
 - **`eth_signTypedData` support in Hedera EVM mode.** Safe proposals need it; the chain config advertises `EIP1271` and `NATIVE_WALLETCONNECT` but that is configuration, not a test.
 - **An ERC-4337 userOp end-to-end *by us*.** Bundles clearly run on mainnet (v0.6 `handleOps` × 333, v0.7 × 89), but we did not submit one; the bundler implementations behind those senders are unidentified.
 - **Whether the *specific* pending proposals on the observed 1-of-1 mainnet Safe can execute.** Its sole owner is ED25519 and its confirmations are stored as `APPROVED_HASH`, so execution depends on that owner also sending `approveHash` on-chain — not a signature the service can verify. The general question is settled: ED25519-owned Safes have executed on mainnet (see §4).
+- **Any proposal flow against the deployed PWN contracts.** This session had no `.env` (no funded keys), so no `ScheduleCreate` was built or signed against `PWNSimpleLoan`. The contracts were verified present (`eth_getCode`, `VERSION()`, selectors), not exercised. The repo's own `scripts/e2e-loan.mjs` does exercise them directly — repayment and default/claim — but through agent keys, not through a scheduled proposal.
 - **Safe Queue Service (Safe's newer replacement API) coverage of chains 295/296.** Its own docs say supported chains come from the Safe Config Service and no endpoint lists them. The Keyper *Transaction Service* is what was verified; the Queue Service is direction of travel only. 
 
 ## 8. Phasing
