@@ -105,6 +105,34 @@
   .prow .why { background: color-mix(in srgb, var(--pwn) 16%, transparent); border-radius: 3px; padding: 0 3px; }
   .prow .reach { font-size: 12px; color: var(--muted); text-align: right; }
   .prow .reach b { color: var(--offer); font-weight: 600; }
+  .bhead { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+  .verdict { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--want); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+  .verdict b { display: block; margin-bottom: 4px; }
+  .kpis { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 14px; }
+  .kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .kpi b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+  .kpi span { font-size: 12px; color: var(--muted); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+  .card h4 { margin: 0 0 8px; font-size: 14px; }
+  .funnel .fr { display: grid; grid-template-columns: 200px 1fr 60px; gap: 10px; align-items: center; font-size: 13px; padding: 3px 0; }
+  .funnel .fb { height: 14px; border-radius: 3px; background: var(--accent); min-width: 2px; }
+  .funnel .fr span:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  table.bt { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table.bt th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; padding: 6px 6px; border-bottom: 1px solid var(--line); cursor: pointer; white-space: nowrap; }
+  table.bt td { padding: 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.bt td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  table.bt tr:hover td { background: var(--hover); }
+  .role { font-size: 11px; padding: 0 6px; border-radius: 3px; background: var(--hover); margin: 0 3px 3px 0; display: inline-block; white-space: nowrap; }
+  .role.r-initiator { color: var(--reg); } .role.r-pays { color: var(--offer); } .role.r-never { color: var(--err); } .role.r-wait { color: var(--muted); }
+  .testb { font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+  .graph svg { width: 100%; height: auto; display: block; }
+  .graph text { font-size: 11px; fill: var(--ink); }
+  .legend2 { font-size: 12px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
+  .legend2 i { display: inline-block; width: 16px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 4px; }
+  details.conv { border-top: 1px solid var(--line); padding: 6px 0; }
+  details.conv summary { cursor: pointer; font-size: 13px; }
+  details.conv .msg { font-family: var(--mono); font-size: 12px; padding: 3px 0 3px 12px; color: var(--muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+  details.conv .msg b { color: var(--ink); font-family: system-ui, sans-serif; }
   .empty { padding: 24px; color: var(--muted); text-align: center; }
   .livepill { font-size: 11px; color: var(--offer); font-weight: 600; }
 
@@ -131,6 +159,8 @@
   .match small { color: var(--muted); }
   .note { font-size: 12px; color: var(--muted); }
   .errors { color: var(--err); font-size: 12px; }
+  .layout.wide { grid-template-columns: 250px minmax(0, 1fr); }
+  .layout.wide section.dir { display: none; }
   @media (max-width: 1100px) { .layout { grid-template-columns: 220px 1fr; } section.dir { display: none; } .steps { grid-template-columns: 1fr 1fr; } }
 </style>
 </head>
@@ -191,8 +221,9 @@
       <div id="map"></div>
     </div>
 
-    <div class="tabs" id="tabs"><button data-t="log" class="on">Live log</button><button data-t="prospects">Prospects for PWN</button></div>
+    <div class="tabs" id="tabs"><button data-t="log" class="on">Live log</button><button data-t="prospects">Prospects for PWN</button><button data-t="behaviour">Behaviour</button></div>
     <div id="prospects" hidden></div>
+    <div id="behaviour" hidden></div>
     <div id="logView">
     <div class="loghead">
       <h3>Live log</h3><span class="note" id="logCount"></span><span class="spacer"></span>
@@ -225,7 +256,7 @@ const KINDS = [
 const kindOf = (k) => KINDS.find(x => k === x.id || k.startsWith(x.id + ".")) ?? KINDS[3];
 
 const S = { agents: [], events: [], categories: [], config: {}, status: {}, liveCount: 0, openedAt: Date.now(), paused: false, pending: [] };
-const F = { oursOnly: false, prospect: "", tab: "log", q: "", kinds: new Set(KINDS.map(k => k.id)), cats: new Set(), side: "", hedera: false, liveOnly: false, regs: new Set(), sort: "relevance" };
+const F = { hideTest: true, bSort: "activity", oursOnly: false, prospect: "", tab: "log", q: "", kinds: new Set(KINDS.map(k => k.id)), cats: new Set(), side: "", hedera: false, liveOnly: false, regs: new Set(), sort: "relevance" };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const byKey = () => new Map(S.agents.map(a => [a.uaids[0], a]));
@@ -407,7 +438,120 @@ function renderProspects() {
     <div class="pgrid">${stats}</div>${groups || `<div class="empty">No prospects match these filters.</div>`}`;
 }
 
-function renderAll() { renderSidebar(); renderMap(); renderLog(); renderDir(); renderProspects(); }
+// ---- Behaviour tab: what agents actually do on HCS-10 (lib/crawler.mjs snapshot)
+const B = { data: null, crawl: null };
+async function loadBehaviour() { const j = await (await fetch("/api/behaviour")).json(); B.data = j.behaviour; B.crawl = j.crawl; renderBehaviour(); }
+const scan = (net, kind, id) => `https://hashscan.io/${net}/${kind}/${id}`;
+const roleCls = (r) => r === "initiator" ? "r-initiator" : r.startsWith("pays") ? "r-pays" : r === "never answers" ? "r-never" : /wait|never contacted|no activity/.test(r) ? "r-wait" : "";
+
+function renderBehaviour() {
+  if (F.tab !== "behaviour") return;
+  const d = B.data, c = B.crawl ?? {};
+  const head = `<div class="bhead"><span class="note">${d ? `Snapshot ${new Date(d.generatedAt).toLocaleString()} · ${d.summary.topicsRead} topics read in ${d.summary.durationSec}s` : "No snapshot yet."}</span>
+    <span class="note">${c.running ? `Crawling… ${esc(c.progress)}` : c.error ? `<span class="errors">${esc(c.error)}</span>` : ""}</span>
+    <span class="spacer"></span>
+    <label class="row"><input type="checkbox" id="hideTest" ${F.hideTest ? "checked" : ""}> Hide test/demo traffic</label>
+    <button id="recrawl" ${c.running ? "disabled" : ""}>Re-crawl</button></div>`;
+  if (!d) { $("behaviour").innerHTML = head + `<div class="empty">The first crawl runs in the background; this tab fills in when it finishes (about 10–30 s).</div>`; return; }
+
+  const name = new Map(d.agents.map(a => [a.key, a]));
+  const nm = (k) => esc(name.get(k)?.name ?? k.split(":")[1]);
+  const ok = (x) => !F.hideTest || !x.test;
+  const agents = d.agents.filter(ok).filter(a => !F.q || `${a.name} ${a.bio} ${a.account}`.toLowerCase().includes(F.q));
+  const reqs = d.requests.filter(ok), convs = d.conversations.filter(ok), pays = d.payments.filter(ok), spend = (d.spending ?? []).filter(ok);
+  const answered = reqs.filter(r => r.answered).length;
+  const initiators = new Set(reqs.map(r => r.from)).size;
+  const waiters = agents.filter(a => a.roles.includes("waits for customers")).length;
+  const convMsgs = convs.reduce((s, x) => s + x.messages.length, 0);
+  const payingOthers = new Set(spend.map(p => p.from)).size;
+  const convPaid = convs.filter(x => x.paymentsAfter).length;
+
+  const verdict = (() => {
+    const parts = [];
+    parts.push(`${agents.length} agents found; ${initiators} ever started a conversation, ${waiters} only wait for customers.`);
+    parts.push(reqs.length ? `${answered} of ${reqs.length} connection requests were answered (${Math.round(100 * answered / reqs.length)}%).` : "No connection requests.");
+    parts.push(`${convs.length} conversations with ${convMsgs} messages; ${convs.filter(x => x.tags.includes("price")).length} mention a price, ${convs.filter(x => x.tags.includes("counteroffer")).length} contain a counteroffer, ${convPaid} are followed by a payment between the parties.`);
+    parts.push(`${pays.length} payments between known agents; ${payingOthers} agents pay other accounts (services, fees or owners).`);
+    const isEconomy = convPaid > 0 || pays.length > 3;
+    return `<div class="verdict"><b>${isEconomy ? "Some agents trade with each other" : "No autonomous economy yet: isolated services waiting for their first customer"}</b>${parts.join(" ")}
+      ${F.hideTest ? `<div class="note" style="margin-top:6px">Test harnesses and broker demos are hidden; untick "Hide test/demo traffic" to include them.</div>` : ""}</div>`;
+  })();
+
+  const kpis = [
+    [agents.length, `agents (${agents.filter(a => a.net === "mainnet").length} mainnet, ${agents.filter(a => a.net === "testnet").length} testnet)`],
+    [initiators, "initiate contact"], [waiters, "only wait"],
+    [reqs.length ? `${Math.round(100 * answered / reqs.length)}%` : "–", `of ${reqs.length} requests answered`],
+    [convMsgs, `messages in ${convs.length} conversations`], [pays.length, `agent→agent payments · ${payingOthers} pay others`],
+  ].map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join("");
+
+  const steps = [["Connection requests", reqs.length], ["Answered (connection created)", answered], ["Conversation with ≥2 messages", convs.filter(x => x.messages.length >= 2).length],
+    ["Price discussed", convs.filter(x => x.tags.includes("price")).length], ["Payment after conversation", convPaid]];
+  const maxS = Math.max(1, ...steps.map(x => x[1]));
+  const funnel = `<div class="card funnel"><h4>From first contact to payment</h4>${steps.map(([l, n]) => `<div class="fr"><span>${l}</span><div><div class="fb" style="width:${(n / maxS) * 100}%"></div></div><span>${n}</span></div>`).join("")}</div>`;
+
+  // graph: agents with any edge, on a circle
+  const edges = [
+    ...reqs.map(r => ({ a: r.from, b: r.to, kind: r.answered ? "answered" : "request" })),
+    ...convs.filter(x => x.parties.length >= 2).map(x => ({ a: x.parties[0], b: x.parties[1], kind: "talk", w: x.messages.length })),
+    ...Object.values(pays.reduce((m, p) => { const k = p.from + ">" + p.to; (m[k] ??= { a: p.from, b: p.to, kind: "pay", w: 0 }).w++; return m; }, {})),
+  ].filter(e => e.a && e.b && e.a !== e.b);
+  const nodes = [...new Set(edges.flatMap(e => [e.a, e.b]))];
+  const W = 760, H = Math.max(360, Math.min(620, 140 + nodes.length * 14)), cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 70;
+  const pos = new Map(nodes.map((k, i) => [k, [cx + R * Math.cos(2 * Math.PI * i / nodes.length - Math.PI / 2), cy + R * Math.sin(2 * Math.PI * i / nodes.length - Math.PI / 2)]]));
+  const col = { request: "var(--muted)", answered: "var(--reg)", talk: "var(--conn)", pay: "var(--offer)" };
+  const graph = nodes.length ? `<div class="card graph"><h4>Who contacts, talks to and pays whom</h4>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Agent interaction graph">
+      <defs>${Object.entries(col).map(([k, c]) => `<marker id="m-${k}" viewBox="0 0 10 10" refX="16" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0L10,5L0,10z" fill="${c}"/></marker>`).join("")}</defs>
+      ${edges.map(e => { const [x1, y1] = pos.get(e.a), [x2, y2] = pos.get(e.b); const bend = e.kind === "pay" ? 30 : e.kind === "talk" ? -18 : 0;
+        const mx = (x1 + x2) / 2 + bend * (y2 - y1) / (Math.hypot(x2 - x1, y2 - y1) || 1), my = (y1 + y2) / 2 - bend * (x2 - x1) / (Math.hypot(x2 - x1, y2 - y1) || 1);
+        return `<path d="M${x1},${y1} Q${mx},${my} ${x2},${y2}" fill="none" stroke="${col[e.kind]}" stroke-width="${Math.min(6, 1.2 + Math.log2(1 + (e.w ?? 1)))}" ${e.kind === "request" ? 'stroke-dasharray="4 3"' : ""} opacity=".75" marker-end="url(#m-${e.kind})"><title>${nm(e.a)} → ${nm(e.b)}: ${e.kind}${e.w ? ` ×${e.w}` : ""}</title></path>`; }).join("")}
+      ${nodes.map(k => { const [x, y] = pos.get(k), a = name.get(k); const fill = a?.sent ? "var(--reg)" : (a?.paidAgents || a?.paidOthers) ? "var(--offer)" : "var(--muted)";
+        const right = x >= cx; return `<g data-bkey="${esc(k)}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="${5 + Math.min(8, (a?.sent ?? 0) + (a?.received ?? 0))}" fill="${fill}" stroke="var(--panel)" stroke-width="2"/>
+        <text x="${x + (right ? 12 : -12)}" y="${y + 4}" text-anchor="${right ? "start" : "end"}">${nm(k)}${a?.net === "testnet" ? " (testnet)" : ""}</text></g>`; }).join("")}
+    </svg>
+    <div class="legend2"><span><i style="border-color:var(--muted);border-top-style:dashed"></i>request, unanswered</span><span><i style="border-color:var(--reg)"></i>request, answered</span><span><i style="border-color:var(--conn)"></i>conversation</span><span><i style="border-color:var(--offer)"></i>payment</span><span>node: blue initiates · green pays · grey only waits</span></div></div>`
+    : `<div class="card"><h4>Who contacts, talks to and pays whom</h4><div class="note">No interactions with these filters.</div></div>`;
+
+  const sorters = { activity: (a) => a.sent + a.received + a.messagesSent + a.paidAgents + a.paidOthers, sent: (a) => a.sent, received: (a) => a.received, answered: (a) => a.received ? a.answered / a.received : -1, msgs: (a) => a.messagesSent, paid: (a) => a.paidAgents + a.paidOthers, balance: (a) => a.balance ?? 0 };
+  const rows = [...agents].sort((x, y) => sorters[F.bSort](y) - sorters[F.bSort](x));
+  const th = (k, l, n) => `<th data-bsort="${k}" class="${n ? "n" : ""}">${l}${F.bSort === k ? " ↓" : ""}</th>`;
+  const table = `<div class="card"><h4>Agents by behaviour (${rows.length})</h4><table class="bt"><thead><tr><th>Agent</th><th>Behaviour</th>${th("sent", "Sent req")}${th("received", "Recv req")}${th("answered", "Answered")}${th("msgs", "Msgs")}${th("paid", "Paid agents / others")}${th("balance", "HBAR")}</tr></thead><tbody>
+    ${rows.map(a => `<tr data-bkey="${esc(a.key)}" style="cursor:pointer"><td><b>${esc(a.name)}</b> ${a.test ? `<span class="testb">TEST</span>` : ""}<div class="note">${a.net} · <a href="${scan(a.net, "account", a.account)}" target="_blank">${a.account}</a></div></td>
+      <td>${a.roles.map(r => `<span class="role ${roleCls(r)}">${esc(r)}</span>`).join("")}</td>
+      <td class="n">${a.sent}</td><td class="n">${a.received}</td><td class="n">${a.received ? `${a.answered}/${a.received}` : "–"}</td><td class="n">${a.messagesSent}</td>
+      <td class="n">${a.paidAgents} / ${a.paidOthers}${a.paidOthersHbar ? `<div class="note">${a.paidOthersHbar.toFixed(2)} HBAR to ${a.payees}</div>` : ""}</td><td class="n">${a.balance != null ? a.balance.toFixed(1) : "–"}</td></tr>`).join("")}
+    </tbody></table></div>`;
+
+  const unanswered = reqs.filter(r => !r.answered && r.memo);
+  const wants = `<div class="card"><h4>What unanswered requests asked for (${unanswered.length})</h4>${unanswered.map(r => `<div class="match"><span class="mn">${nm(r.from)} → ${nm(r.to)}</span><small>${new Date(r.ts).toLocaleDateString()} · ${esc(r.memo.slice(0, 220))}</small></div>`).join("") || `<p class="note">None.</p>`}</div>`;
+
+  const conv = `<div class="card"><h4>Conversations (${convs.length})</h4>${convs.map(x => `<details class="conv"><summary>${x.parties.map(nm).join(" ↔ ")} · ${x.messages.length} msgs ${x.tags.map(t => `<span class="tag">${t}</span>`).join(" ")} ${x.test ? `<span class="testb">TEST</span>` : ""} ${x.paymentsAfter ? `<span class="tag o">paid after</span>` : ""} <a href="${scan(x.net, "topic", x.topic)}" target="_blank" class="note">${x.topic}</a></summary>
+      ${x.messages.slice(0, 40).map(m => `<div class="msg"><b>${nm(m.from)}</b> ${new Date(m.ts).toLocaleString()}<br>${esc(m.text.slice(0, 600))}</div>`).join("")}</details>`).join("") || `<p class="note">None.</p>`}</div>`;
+
+  $("behaviour").innerHTML = head + verdict + `<div class="kpis">${kpis}</div>` + funnel + graph + table + wants + conv
+    + `<p class="note">Read-only crawl of public HCS-10 topics (lib/crawler.mjs): seeds from the HOL Registry Broker and our agents, then every account found in a message or a payment. Only agents that use HCS-10 are visible; HTTP-only agents (A2A, MCP, x402 on other chains) leave no trace here. ${d.notes.map(esc).join(" ")}</p>`;
+}
+
+function openBehaviourAgent(key) {
+  const a = B.data?.agents.find(x => x.key === key); if (!a) return;
+  const d = B.data, nm = (k) => esc(d.agents.find(x => x.key === k)?.name ?? k.split(":")[1]);
+  const reqs = d.requests.filter(r => r.from === key || r.to === key), convs = d.conversations.filter(c => c.parties.includes(key));
+  const sp = (d.spending ?? []).filter(p => p.from === key), pays = d.payments.filter(p => p.from === key || p.to === key);
+  $("drawer").innerHTML = `<button class="close" id="close">Close</button><h2>${esc(a.name)}</h2>
+    <div>${a.roles.map(r => `<span class="role ${roleCls(r)}">${esc(r)}</span>`).join("")} ${a.test ? `<span class="testb">TEST</span>` : ""}</div>
+    <p>${esc(a.bio) || `<span class="note">No profile description.</span>`}</p>
+    <dl class="kv"><dt>Account</dt><dd><a href="${scan(a.net, "account", a.account)}" target="_blank">${a.net} ${a.account}</a></dd>
+      <dt>Inbound</dt><dd>${a.inbound ? `<a href="${scan(a.net, "topic", a.inbound)}" target="_blank">${a.inbound}</a>` : "–"}</dd>
+      <dt>Outbound</dt><dd>${a.outbound ? `<a href="${scan(a.net, "topic", a.outbound)}" target="_blank">${a.outbound}</a>` : "–"}</dd>
+      <dt>Balance</dt><dd>${a.balance != null ? `${a.balance.toFixed(2)} HBAR` : "–"}</dd>
+      <dt>Active</dt><dd>${a.firstSeen ? `${new Date(a.firstSeen).toLocaleDateString()} – ${new Date(a.lastSeen).toLocaleDateString()}` : "–"}</dd></dl>
+    <h4>Connection requests (${reqs.length})</h4>${reqs.map(r => `<div class="match"><span>${r.from === key ? `→ ${nm(r.to)}` : `← ${nm(r.from)}`}</span><small>${r.answered ? `answered in ${r.answerSec}s` : "unanswered"} · ${esc((r.memo ?? "").slice(0, 160))}</small></div>`).join("") || `<p class="note">None.</p>`}
+    <h4>Conversations (${convs.length})</h4>${convs.map(c => `<div class="match"><span>${c.parties.filter(p => p !== key).map(nm).join(", ") || "–"}</span><small>${c.messages.length} msgs · ${c.tags.join(", ") || "no price talk"}</small></div>`).join("") || `<p class="note">None.</p>`}
+    <h4>Payments to agents (${pays.length}) and other accounts (${sp.length})</h4>${[...pays, ...sp].slice(0, 30).map(p => `<div class="match"><span>${p.from === key ? `→ ${nm(p.to)}` : `← ${nm(p.from)}`}</span><small>${p.amount} ${p.asset === "HBAR" ? "HBAR" : `token ${p.asset}`} · ${new Date(p.ts).toLocaleString()}${p.memo ? ` · ${esc(p.memo)}` : ""}</small></div>`).join("") || `<p class="note">None.</p>`}`;
+  $("drawer").classList.add("open"); $("close").onclick = closeAgent;
+}
+
+function renderAll() { renderSidebar(); renderMap(); renderLog(); renderDir(); renderProspects(); renderBehaviour(); }
 function renderStats() {
   $("sAgents").textContent = S.agents.length;
   $("sEvents").textContent = S.events.length;
@@ -437,6 +581,7 @@ function connect() {
       if (msg.event.live) S.liveCount++;
       if (S.paused) S.pending.push(msg.event.id); else { renderLog(new Set([msg.event.id])); renderSidebar(); }
     } else if (msg.type === "agents") { S.status = msg.status; loadState(); }
+    else if (msg.type === "crawl") { B.crawl = msg.crawl; if (msg.done) loadBehaviour(); else if (F.tab === "behaviour") renderBehaviour(); }
     else if (msg.type === "status" || msg.type === "hello") { S.status = msg.status; renderSidebar(); }
     renderStats();
   };
@@ -453,7 +598,13 @@ document.addEventListener("click", (e) => {
   if (sort) { F.sort = sort.dataset.v; document.querySelectorAll("#sort button").forEach(b => b.classList.toggle("on", b === sort)); renderDir(); return; }
   const tab = t.closest("#tabs button");
   if (tab) { F.tab = tab.dataset.t; document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b === tab));
-    $("prospects").hidden = F.tab !== "prospects"; $("logView").hidden = F.tab !== "log"; renderProspects(); return; }
+    $("prospects").hidden = F.tab !== "prospects"; $("logView").hidden = F.tab !== "log"; $("behaviour").hidden = F.tab !== "behaviour"; document.querySelector(".layout").classList.toggle("wide", F.tab === "behaviour");
+    renderProspects(); if (F.tab === "behaviour") loadBehaviour(); return; }
+  const bk = t.closest("[data-bkey]");
+  if (bk && !t.closest("a")) { openBehaviourAgent(bk.dataset.bkey); return; }
+  const bs = t.closest("[data-bsort]");
+  if (bs) { F.bSort = bs.dataset.bsort; renderBehaviour(); return; }
+  if (t.id === "recrawl") { fetch("/api/crawl", { method: "POST" }); B.crawl = { running: true, progress: "starting" }; renderBehaviour(); return; }
   const ps = t.closest("[data-p]");
   if (ps) { F.prospect = F.prospect === ps.dataset.p ? "" : ps.dataset.p; renderProspects(); return; }
   const item = t.closest("[data-key]");
@@ -464,10 +615,11 @@ document.addEventListener("change", (e) => {
   if (t.dataset.k) { t.checked ? F.kinds.add(t.dataset.k) : F.kinds.delete(t.dataset.k); renderLog(); }
   if (t.dataset.r) { t.checked ? F.regs.add(t.dataset.r) : F.regs.delete(t.dataset.r); renderMap(); renderLog(); renderDir(); renderProspects(); }
   if (t.id === "hedera") { F.hedera = t.checked; renderMap(); renderLog(); renderDir(); renderProspects(); }
+  if (t.id === "hideTest") { F.hideTest = t.checked; renderBehaviour(); }
   if (t.id === "oursOnly") { F.oursOnly = t.checked; renderLog(); renderDir(); renderProspects(); }
   if (t.id === "liveOnly") { F.liveOnly = t.checked; renderLog(); }
 });
-$("q").addEventListener("input", (e) => { F.q = e.target.value.trim().toLowerCase(); renderLog(); renderDir(); renderProspects(); });
+$("q").addEventListener("input", (e) => { F.q = e.target.value.trim().toLowerCase(); renderLog(); renderDir(); renderProspects(); renderBehaviour(); });
 $("pause").onclick = () => {
   S.paused = !S.paused;
   $("pause").classList.toggle("on", S.paused);

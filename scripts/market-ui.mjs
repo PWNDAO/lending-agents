@@ -1,5 +1,5 @@
 // Local web UI for the agent market: who registers, who looks for whom, live loan requests and offers.
-//   node market-ui.mjs [--port 8787] [--broker-interval 60] [--topic-interval 15]
+//   node market-ui.mjs [--port 8787] [--broker-interval 60] [--topic-interval 15] [--crawl-interval 60 (minutes)]
 //   then open http://localhost:8787
 // Read-only: it polls the HOL Registry Broker and the Hedera mirror node and streams events to the page (SSE).
 // Shared logic: lib/market.mjs. CLI with the same data: agent-market.mjs.
@@ -7,12 +7,15 @@ import http from "http";
 import fs from "fs";
 import { D, MIRROR, CATEGORIES, PROSPECTS, OUR_ACCOUNTS, OUR_TOPICS, fetchAgents, topicMessagesAfter, tsToIso, describePwn } from "./lib/market.mjs";
 import { readTopic } from "./lib/hcs.mjs";
+import { crawl } from "./lib/crawler.mjs";
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const PORT = Number(arg("port", 8787));
 const BROKER_MS = Number(arg("broker-interval", 60)) * 1000;
 const TOPIC_MS = Number(arg("topic-interval", 15)) * 1000;
 const PAGE = new URL("./market-ui/index.html", import.meta.url);
+const CRAWL_MS = Number(arg("crawl-interval", 60)) * 60 * 1000; // minutes
+const CRAWL_FILE = new URL("./.cache/crawl-latest.json", import.meta.url);
 
 // ---- state
 let agents = [];                  // latest snapshot from the broker
@@ -158,6 +161,22 @@ async function loop(fn, ms, name) {
   }
 }
 
+// ---- behaviour crawl (lib/crawler.mjs): load the last snapshot, refresh in the background
+let behaviour = fs.existsSync(CRAWL_FILE) ? JSON.parse(fs.readFileSync(CRAWL_FILE)) : null;
+const crawlState = { running: false, progress: "", error: null };
+async function runCrawl() {
+  if (crawlState.running) return;
+  Object.assign(crawlState, { running: true, progress: "starting", error: null });
+  broadcast({ type: "crawl", crawl: crawlState });
+  try {
+    behaviour = await crawl({ log: (m) => { crawlState.progress = m; broadcast({ type: "crawl", crawl: crawlState }); } });
+    fs.mkdirSync(new URL("./.cache/", import.meta.url), { recursive: true });
+    fs.writeFileSync(CRAWL_FILE, JSON.stringify(behaviour));
+  } catch (e) { crawlState.error = e.message; noteError("crawl", e); }
+  crawlState.running = false;
+  broadcast({ type: "crawl", crawl: crawlState, done: true });
+}
+
 // ---- http
 const json = (res, obj) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(obj)); };
 const server = http.createServer((req, res) => {
@@ -172,6 +191,8 @@ const server = http.createServer((req, res) => {
       prospects: PROSPECTS.map(({ id, label, pitch }) => ({ id, label, pitch })),
       config: { offersTopic: D.offersTopic, lender: D.lenderAgent ?? null, brokerSec: BROKER_MS / 1000, topicSec: TOPIC_MS / 1000 },
     });
+  if (url.pathname === "/api/behaviour") return json(res, { behaviour, crawl: crawlState });
+  if (url.pathname === "/api/crawl" && req.method === "POST") { runCrawl(); return json(res, { started: true }); }
   if (url.pathname === "/api/stream") {
     res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
     res.write(`data: ${JSON.stringify({ type: "hello", status })}\n\n`);
@@ -184,6 +205,10 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => console.log(`agent market UI on http://localhost:${PORT} (broker every ${BROKER_MS / 1000}s, topics every ${TOPIC_MS / 1000}s)`));
+
+// Crawl when the snapshot is missing or old, then on a timer.
+if (!behaviour || Date.now() - new Date(behaviour.generatedAt) > CRAWL_MS) setTimeout(runCrawl, 5000);
+setInterval(runCrawl, CRAWL_MS);
 
 // Broker first (topics need the agent list), then both loops run independently.
 await pollBroker(true).catch(e => noteError("broker", e));

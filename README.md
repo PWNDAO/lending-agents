@@ -9,8 +9,9 @@
 - Loan offers on HCS (topic, message format, verification): [`docs/offer-format.md`](./docs/offer-format.md)
 - Contracts, deploy script and tests: [`contracts/`](./contracts); loan and offer scripts: [`scripts/`](./scripts)
 - Agent market map and live monitor (what other agents offer and want, from the HOL Registry Broker and HCS): [`scripts/agent-market.mjs`](./scripts/agent-market.mjs) (`map` for a snapshot, `watch` for a log; filters are listed at the top of the file)
+- HCS-10 behaviour crawler (read-only: who contacts, answers, talks to and pays whom, from public topics and transactions): `cd scripts && node crawl-agents.mjs`
 - ERC-8004 identities on Hedera testnet (Identity Registry `0x8004A818…`): lender #246, borrower #247, ids in `deployments/hedera-testnet.json` under `erc8004`; script [`scripts/register-erc8004.mjs`](./scripts/register-erc8004.mjs)
-- Agent market web UI (live log of registrations, HCS-10 connection requests, loan requests and offers; filters; agent directory with matching): `cd scripts && node market-ui.mjs`, then open http://localhost:8787. Read-only, no keys needed.
+- Agent market web UI (live log of registrations, HCS-10 connection requests, loan requests and offers; filters; agent directory with matching; Behaviour tab from the HCS-10 crawler): `cd scripts && node market-ui.mjs`, then open http://localhost:8787. Read-only, no keys needed.
 
 ## Agent setup
 
