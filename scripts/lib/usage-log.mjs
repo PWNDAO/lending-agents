@@ -1,7 +1,7 @@
 // Durable usage log for the x402 gateway, and the data behind the public /usage page.
 // One JSON line per call in USAGE_LOG_FILE (default: <RAILWAY_VOLUME_MOUNT_PATH>/usage.jsonl on Railway, else
 // scripts/.cache/usage.jsonl). A row holds route, model, tokens, what we charged, what OpenRouter cost us, payer and
-// the Hedera transaction; never prompts or completions. If the file cannot be written the gateway keeps running and
+// the Hedera transaction; never prompts or completions. usage-page/backfill.jsonl adds calls from before the log. If the file cannot be written the gateway keeps running and
 // the page falls back to on-chain payments, which the mirror node always has.
 //
 // Joining a call to its payment: the paid handler runs before the payment is settled, so the handler parks its
@@ -34,6 +34,13 @@ function append(row) {
   if (rows.length > 50_000) rows.splice(0, rows.length - 50_000);
   if (writable) try { fs.appendFileSync(FILE, JSON.stringify(row) + "\n"); } catch (e) { console.error("usage log:", e.message); }
 }
+
+// Calls from before the log existed, recovered from Railway deploy logs: shown, never written to the log.
+const BACKFILL = (() => {
+  try {
+    return fs.readFileSync(new URL("../usage-page/backfill.jsonl", import.meta.url), "utf8").split("\n").filter(Boolean).map(l => JSON.parse(l));
+  } catch { return []; }
+})();
 
 // "0.0.9185802@1796402411.344849090" and "0.0.9185802-1796402411-344849090" are the same transaction.
 export const txKey = (tx) => String(tx ?? "").replace("@", "-").replace(/\.(\d+)$/, "-$1");
@@ -111,7 +118,8 @@ export async function usageView({ payTo, facilitator, network, budget, names = {
   try { chain = await chainPayments(payTo, await facilitatorFeePayer(facilitator, network)); } catch (e) { chainError = e.message; }
   const byTx = new Map(chain.map(p => [txKey(p.tx), p]));
   const seen = new Set();
-  const calls = rows.map(r => {
+  const logged = new Set(rows.map(r => txKey(r.tx)));
+  const calls = [...rows, ...BACKFILL.filter(r => !logged.has(txKey(r.tx)))].map(r => {
     const p = r.tx ? byTx.get(txKey(r.tx)) : null;
     if (p) seen.add(txKey(p.tx));
     return { ...r, onChain: !!p, link: p?.link ?? null };
