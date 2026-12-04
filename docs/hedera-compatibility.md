@@ -18,6 +18,14 @@
 | **Token fees / keys** | Tokens with fractional fees, KYC, freeze or pause keys can fail transfers. Use plain tokens. |
 | **Gas** | HTS calls are expensive: one `approve` ≈ 1.25 HBAR. A full loan cycle costs an agent pair ~5–6 HBAR. Funding a new address needs `--gas-limit 800000`. |
 
+## Getting testnet USDC
+
+Circle's testnet USDC is HTS token `0.0.429274` (EVM `0x0000000000000000000000000000000000068cda`, 6 decimals), from [faucet.circle.com](https://faucet.circle.com):
+
+1. **Associate the token explicitly** (`TokenAssociateTransaction`): `cd scripts && node associate-token.mjs` does it for the deployer and both agents. Auto-association is not enough. The faucet accepts the request, moves 20 USDC to its sending account `0.0.11920`, never pays out, and refunds itself about 5 minutes later. Verified 2026-12-04: the same account type got nothing without manual association, and a fresh account with it got 20 USDC in under 3 minutes.
+2. Select **Hedera Testnet** and enter the **account ID** (`0.0.x`). The faucet rejects `0x` EVM addresses for Hedera.
+3. Limit: 20 USDC per address every 2 hours. A refunded request still counts.
+
 ## v1.3 vs v1.5
 
 Everything above also applies to v1.5: it uses the same MultiToken transfer code and the same vault pattern, and all its contracts fit the size limit (`PWNLoan` 21 KB).
