@@ -77,5 +77,11 @@
       "registerTx": "0x0e4c34469ddcdca2aabdfc0f5fcaa66af8a47222ec8b65cf844765fe15fe0792",
       "uriTx": "0x6dd3ed99f4a2254683b816faa22794b55a4b23b67cff9c7a9933d0e17125fa6e"
     }
+  },
+  "autoLender": {
+    "accountId": "0.0.11731359",
+    "evmAddress": "0x609714639991f70c5264a5f91f7fc5a39788ca93",
+    "ledgerTopic": "0.0.11731362",
+    "note": "scripts/lender-agent.mjs runtime wallet; ledger entries are EIP-191 signed by evmAddress"
   }
 }

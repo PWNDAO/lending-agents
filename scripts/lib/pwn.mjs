@@ -5,9 +5,14 @@ import fs from "fs";
 dotenv.config({ path: new URL("../../.env", import.meta.url) });
 
 export const D = JSON.parse(fs.readFileSync(new URL("../../deployments/hedera-testnet.json", import.meta.url)));
-const abi = (name) => JSON.parse(fs.readFileSync(new URL(`../../contracts/out/${name}.sol/${name}.json`, import.meta.url))).abi;
+// ABIs from a local forge build when present, else the committed copies in scripts/abi (containers have no contracts/out).
+const abi = (name) => {
+  const built = new URL(`../../contracts/out/${name}.sol/${name}.json`, import.meta.url);
+  return fs.existsSync(built) ? JSON.parse(fs.readFileSync(built)).abi : JSON.parse(fs.readFileSync(new URL(`../abi/${name}.json`, import.meta.url)));
+};
 
-export const provider = new ethers.JsonRpcProvider(process.env.HEDERA_RPC_URL, 296);
+// No JSON-RPC batching: the Hashio relay rejects eth_getLogs inside a batch ("could not coalesce error" in ethers).
+export const provider = new ethers.JsonRpcProvider(process.env.HEDERA_RPC_URL ?? "https://testnet.hashio.io/api", 296, { batchMaxCount: 1 });
 // A wallet exists only if its key is set, so a process can run with just the keys it needs.
 const walletFor = (name) => (process.env[name] ? new ethers.Wallet(process.env[name], provider) : undefined);
 export const wallets = {
