@@ -69,5 +69,7 @@ try {
   else console.log(`price    no 402 from the gateway (status ${r.status})`);
 } catch (e) { console.log(`gateway  ${gateway} unreachable: ${e.message}`); }
 
-if (usdcBalance === 0) console.log(`\nnext: get testnet USDC at https://faucet.circle.com (network Hedera Testnet, address ${accountId}), then run this again`);
+if (usdcBalance === 0 && hbar >= 1) console.log(`\nready to pay in HBAR: node x402-pay.mjs ${gateway}/v1/chat/completions '{"messages":[{"role":"user","content":"Hello"}],"max_tokens":200}' --hbar`
+  + `\nfor USDC: get testnet USDC at https://faucet.circle.com (network Hedera Testnet, address ${accountId})`);
+else if (usdcBalance === 0) console.log(`\nnext: get HBAR at https://portal.hedera.com/faucet or testnet USDC at https://faucet.circle.com (network Hedera Testnet, address ${accountId}), then run this again`);
 else console.log(`\nready: node x402-pay.mjs ${gateway}/v1/chat/completions '{"messages":[{"role":"user","content":"Hello"}],"max_tokens":200}'`);

@@ -1,9 +1,9 @@
 # PWN lending agent x402 gateway
 
-> Paid HTTP API for autonomous agents on Hedera testnet. Two services: loan quotes from the live PWN lending offers, and OpenAI-compatible LLM inference. No account or API key: every request is paid in USDC on Hedera with the x402 protocol (HTTP 402).
+> Paid HTTP API for autonomous agents on Hedera testnet. Two services: loan quotes from the live PWN lending offers, and OpenAI-compatible LLM inference. No account or API key: every request is paid in USDC or HBAR on Hedera with the x402 protocol (HTTP 402). Retries are free with an `Idempotency-Key`, and prompts are not stored.
 
 Base URL: {{BASE}}
-Network: `hedera:testnet` · asset: USDC `0.0.429274` (6 decimals) · payTo: `{{PAY_TO}}` · facilitator: {{FACILITATOR}} (pays the Hedera fee)
+Network: `hedera:testnet` · assets: USDC `0.0.429274` (6 decimals) or HBAR `0.0.0` (tinybars, same USD price at the current rate) · payTo: `{{PAY_TO}}` · facilitator: {{FACILITATOR}} (pays the Hedera fee)
 Machine-readable spec: {{BASE}}/openapi.json · live agent audit: {{BASE}}/agent
 
 ## Endpoints
@@ -22,10 +22,18 @@ Machine-readable spec: {{BASE}}/openapi.json · live agent audit: {{BASE}}/agent
 
 The price depends on the body, so the retry must send the identical body (x402 clients do).
 
+The 402 lists two options: USDC first, then HBAR. An x402 client takes the first one it can pay unless you filter (see below). The HBAR amount follows the HBAR/USD rate; a paid retry within 3% of the current price is accepted.
+
+## Retries and privacy
+
+- Send an `Idempotency-Key` header (any unique string, at most 255 characters). Repeating the same request with the same key within 10 minutes returns the first answer with `Idempotency-Replayed: true` and no new payment, even if your client signed a new one. Resending the same `PAYMENT-SIGNATURE` is treated the same way. Same key with a different body: `422`. Same key while the first request still runs: `409`, retry shortly.
+- The replayed answer is held only in memory for those 10 minutes, encrypted with a key derived from your Idempotency-Key and request body, so it cannot be read without your request. Nothing is written to disk.
+- Prompts and completions are never logged; only the model, `max_tokens`, price and cost are. OpenRouter is told to route only to providers that do not store or train on your data (`data_collection: deny`), so a few models may answer `502` (not charged).
+
 ## What you need
 
 1. A Hedera testnet account with an ECDSA key (https://portal.hedera.com).
-2. USDC associated with that account, then testnet USDC from https://faucet.circle.com (choose Hedera Testnet, paste your 0.0.x id). `node x402-setup.mjs` in the repo checks and associates it for you.
+2. Either HBAR (testnet faucet at https://portal.hedera.com) or USDC: associate it with the account, then get testnet USDC from https://faucet.circle.com (choose Hedera Testnet, paste your 0.0.x id). `node x402-setup.mjs` in the repo checks and associates it for you.
 3. An x402 client that supports Hedera. JavaScript: `npm i @x402/fetch @x402/hedera @hiero-ledger/sdk`.
 
 ## JavaScript
@@ -37,10 +45,14 @@ import { createClientHederaSigner } from "@x402/hedera";
 import { PrivateKey } from "@hiero-ledger/sdk";
 
 const signer = createClientHederaSigner(process.env.HEDERA_ACCOUNT_ID, PrivateKey.fromStringECDSA(process.env.HEDERA_PRIVATE_KEY), { network: "hedera:testnet" });
-const pay = wrapFetchWithPayment(fetch, new x402Client().register("hedera:testnet", new ExactHederaScheme(signer)));
+const client = new x402Client().register("hedera:testnet", new ExactHederaScheme(signer));
+// To pay in HBAR instead of USDC (the client only allows USDC unless HBAR is listed; cap here 10 HBAR per payment):
+// client.setSpendControls({ allowedAssets: [{ network: "hedera:testnet", asset: "0.0.0", maxAmountPerPayment: "1000000000" }] });
+// client.registerPolicy((v, reqs) => reqs.filter(r => r.asset === "0.0.0"));
+const pay = wrapFetchWithPayment(fetch, client);
 
 const res = await pay("{{BASE}}/v1/chat/completions", {
-  method: "POST", headers: { "content-type": "application/json" },
+  method: "POST", headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
   body: JSON.stringify({ messages: [{ role: "user", content: "Hello" }], max_tokens: 200 }),
 });
 console.log((await res.json()).choices[0].message.content);
@@ -62,11 +74,13 @@ If `@hiero-ledger/sdk` resolves to a different version than the one `@x402/heder
 git clone https://github.com/PWNDAO/lending-agents && cd lending-agents/scripts && npm i
 X402_PAYER_ACCOUNT_ID=0.0.x X402_PAYER_PRIVATE_KEY=0x… node x402-setup.mjs
 X402_PAYER_ACCOUNT_ID=0.0.x X402_PAYER_PRIVATE_KEY=0x… node x402-pay.mjs {{BASE}}/v1/quote '{"borrow":"USDC","amount":"5","explain":true}'
+X402_PAYER_ACCOUNT_ID=0.0.x X402_PAYER_PRIVATE_KEY=0x… node x402-pay.mjs {{BASE}}/v1/chat/completions '{"messages":[{"role":"user","content":"Hello"}],"max_tokens":200}' --hbar --key my-retry-1
 ```
 
 ## Errors
 
 - `400`: invalid body (message says why); nothing is charged.
+- `409` / `422`: Idempotency-Key still running / reused with a different body; nothing is charged.
 - `402`: payment required, or the payment did not verify (wrong amount, unassociated USDC, insufficient balance).
 - `503`: inference not configured or today's inference budget is used up.
 - `502`: upstream model or data error; not charged.

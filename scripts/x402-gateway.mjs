@@ -1,4 +1,4 @@
-// x402 gateway: paid HTTP endpoints for other agents, settled in USDC on Hedera testnet.
+// x402 gateway: paid HTTP endpoints for other agents, settled in USDC or HBAR on Hedera testnet.
 //   POST /v1/quote             loan options from the live PWN offers on HCS (fixed price, default 0.01 USDC)
 //   POST /v1/chat/completions  OpenAI-compatible LLM inference via OpenRouter, any priceable model, priced per request
 //   GET  /  /health  /stats  /v1/models   free: endpoints and prices, liveness, revenue and cost, chat price list
@@ -11,6 +11,12 @@
 // Chat price: Hedera x402 only has the "exact" scheme (one fixed transfer signed up front), so a request costs its
 // worst case: estimated input tokens + max_tokens at the model's OpenRouter price, times X402_CHAT_MARGIN. See
 // lib/llm-pricing.mjs. The 402 response states the exact amount before anything is paid.
+// HBAR: every route also accepts native HBAR (asset 0.0.0, tinybars) at the same USD price, converted at the current
+// HBAR/USD rate (lib/quote.mjs hbarUsd, cached 60 s). The 402 lists USDC first, then HBAR; the client picks.
+// Retries: see lib/idempotency.mjs. A repeated Idempotency-Key (or a resent PAYMENT-SIGNATURE) returns the first
+// response without a second charge; it is kept 10 minutes in memory, encrypted with a key only the caller can rebuild.
+// Prompts and completions are never logged, and OpenRouter is told to use only providers that do not store or train
+// on them (provider.data_collection = "deny").
 // Env: OPEN_ROUTER_API_KEY (chat), PORT, X402_PAY_TO, X402_FACILITATOR_URL, X402_QUOTE_PRICE, X402_CHAT_DEFAULT_MODEL,
 //      X402_CHAT_MARGIN (1.3), X402_CHAT_MIN_PRICE (0.00001 USDC), X402_CHAT_MAX_TOKENS (16384),
 //      X402_DAILY_LLM_USD (2): our daily OpenRouter spend cap, since testnet USDC has no value.
@@ -21,9 +27,11 @@ import dotenv from "dotenv";
 import { paymentMiddleware } from "@x402/express";
 import { HTTPFacilitatorClient, x402ResourceServer } from "@x402/core/server";
 import { ExactHederaScheme } from "@x402/hedera/exact/server";
-import { parseQuoteRequest, quote } from "./lib/quote.mjs";
+import { hbarUsd, parseQuoteRequest, quote } from "./lib/quote.mjs";
+import { idempotency } from "./lib/idempotency.mjs";
 import { loadCatalog, priceChat, priceList } from "./lib/llm-pricing.mjs";
 import { agentView } from "./lib/agent-view.mjs";
+import { logFailure, logSettled, parkCall, usageView } from "./lib/usage-log.mjs";
 
 dotenv.config({ path: new URL("../.env", import.meta.url), quiet: true });
 const D = JSON.parse(fs.readFileSync(new URL("../deployments/hedera-testnet.json", import.meta.url)));
@@ -32,6 +40,7 @@ const env = process.env;
 const PORT = Number(env.PORT ?? 8402);
 const NETWORK = "hedera:testnet";
 const USDC = "0.0.429274"; // Circle testnet USDC, 6 decimals
+const HBAR = "0.0.0"; // native HBAR, amounts in tinybars
 const PAY_TO = env.X402_PAY_TO ?? D.lenderAgent.accountId;
 const FACILITATOR = env.X402_FACILITATOR_URL ?? "https://x402.org/facilitator";
 const QUOTE_PRICE = env.X402_QUOTE_PRICE ?? "$0.01";
@@ -56,45 +65,84 @@ function recordCost(usd) {
   stats.llmCostUsd = +(stats.llmCostUsd + usd).toFixed(8);
 }
 
+// One retry on a provider error: with data_collection "deny" OpenRouter has fewer providers to fall back to.
 async function openrouter(body) {
+  try { return await openrouterOnce(body); }
+  catch (e) {
+    if (e.status !== 502) throw e;
+    console.log(JSON.stringify({ event: "chat.retry", model: body.model, error: e.message }));
+    return openrouterOnce(body);
+  }
+}
+async function openrouterOnce(body) {
   if (!env.OPEN_ROUTER_API_KEY) throw Object.assign(new Error("inference is not configured"), { status: 503 });
   const r = await fetch(OPENROUTER, {
     method: "POST", signal: AbortSignal.timeout(120_000),
     headers: { "content-type": "application/json", authorization: `Bearer ${env.OPEN_ROUTER_API_KEY}`, "x-title": "PWN x402 gateway" },
-    body: JSON.stringify(body),
+    // Only providers that neither store nor train on prompts.
+    body: JSON.stringify({ ...body, provider: { ...body.provider, data_collection: "deny" } }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) throw Object.assign(new Error(j.error?.message ?? `upstream HTTP ${r.status}`), { status: 502 });
   return j;
 }
 
-// --- x402: one resource server, the Hedera exact scheme, USDC.
+// USD value of a settled payment, for stats.
+let lastHbarUsd = null;
+const usdOf = (asset, amount) => asset === HBAR ? Number(amount) / 1e8 * (lastHbarUsd ?? 0) : Number(amount) / 1e6;
+
+// --- x402: one resource server, the Hedera exact scheme, USDC or HBAR.
 const resourceServer = new x402ResourceServer(new HTTPFacilitatorClient({ url: FACILITATOR }))
   .register(NETWORK, new ExactHederaScheme())
   .onAfterSettle(async ({ result, requirements, paymentPayload }) => {
-    const usd = Number(result.amount ?? requirements.amount) / 1e6;
+    const usd = +usdOf(requirements.asset, result.amount ?? requirements.amount).toFixed(6);
     stats.paid++; stats.revenueUsd = +(stats.revenueUsd + usd).toFixed(6);
     let route = "?";
     try { route = new URL(paymentPayload.resource?.url).pathname; } catch {}
     stats.byRoute[route] = (stats.byRoute[route] ?? 0) + 1;
-    const row = { at: new Date().toISOString(), route, payer: result.payer, usd, tx: result.transaction };
+    const row = { at: new Date().toISOString(), route, payer: result.payer, asset: requirements.asset === HBAR ? "HBAR" : "USDC",
+      amount: requirements.asset === HBAR ? Number(result.amount ?? requirements.amount) / 1e8 : usd, usd, tx: result.transaction };
     stats.recent = [row, ...stats.recent].slice(0, 20);
+    logSettled(row, paymentPayload);
     console.log(JSON.stringify({ event: "x402.settled", ...row }));
   });
 
 // The chat price is computed from the request body; the paid retry carries the same body, so it gets the same price.
-const chatPrice = async (ctx) => {
+const chatUsdAtomic = async (ctx) => {
   const r = priceChat(ctx.adapter.getBody(), await loadCatalog(), PRICING);
   if (r.error) throw new Error(r.error); // unreachable: the validator below rejects bad bodies first
-  return { asset: USDC, amount: String(r.atomic) };
+  return r.atomic;
 };
+const chatPrice = async (ctx) => ({ asset: USDC, amount: String(await chatUsdAtomic(ctx)) });
+
+// HBAR at the same USD price. The rate can move between the 402 and the paid retry, so on the retry the amount the
+// client signed is accepted when it is within 3% of the current price (above it, or slightly below).
+function signedHbarAmount(ctx) {
+  try {
+    const p = JSON.parse(Buffer.from(ctx.paymentHeader, "base64").toString());
+    return p.accepted?.asset === HBAR ? BigInt(p.accepted.amount) : null;
+  } catch { return null; }
+}
+const hbarPrice = (usdAtomicOf) => async (ctx) => {
+  const { usd } = await hbarUsd();
+  lastHbarUsd = usd;
+  const usdAtomic = BigInt(await usdAtomicOf(ctx));
+  const tinybars = BigInt(Math.ceil(Number(usdAtomic) / 1e6 / usd * 1e8));
+  const signed = ctx.paymentHeader ? signedHbarAmount(ctx) : null;
+  const amount = signed && signed * 100n >= tinybars * 97n ? signed : tinybars;
+  return { asset: HBAR, amount: String(amount) };
+};
+const QUOTE_USD_ATOMIC = BigInt(Math.round(Number(QUOTE_PRICE.replace("$", "")) * 1e6));
+
 const routes = {
   "POST /v1/quote": {
-    accepts: [{ scheme: "exact", price: QUOTE_PRICE, network: NETWORK, payTo: PAY_TO }], mimeType: "application/json",
+    accepts: [{ scheme: "exact", price: QUOTE_PRICE, network: NETWORK, payTo: PAY_TO },
+      { scheme: "exact", price: hbarPrice(() => QUOTE_USD_ATOMIC), network: NETWORK, payTo: PAY_TO }], mimeType: "application/json",
     description: "PWN loan quote on Hedera testnet: borrow USDC against HBAR or HBAR against USDC. Live verified offers, LTV, interest, walk-away price, and the command to take the loan.",
   },
   "POST /v1/chat/completions": {
-    accepts: [{ scheme: "exact", price: chatPrice, network: NETWORK, payTo: PAY_TO }], mimeType: "application/json",
+    accepts: [{ scheme: "exact", price: chatPrice, network: NETWORK, payTo: PAY_TO },
+      { scheme: "exact", price: hbarPrice(chatUsdAtomic), network: NETWORK, payTo: PAY_TO }], mimeType: "application/json",
     description: "OpenAI-compatible chat completion via OpenRouter. Priced per request from the model's token prices: input estimate + max_tokens, plus margin. No streaming.",
   },
 };
@@ -107,7 +155,9 @@ app.use(express.json({ limit: "256kb" }));
 // Free endpoints.
 app.get("/", (req, res) => res.json({
   name: "PWN lending agent x402 gateway", network: NETWORK, payTo: PAY_TO, facilitator: FACILITATOR,
-  asset: `USDC ${USDC} (Circle testnet USDC; get some at faucet.circle.com)`,
+  asset: `USDC ${USDC} (Circle testnet USDC; get some at faucet.circle.com) or HBAR (0.0.0, same USD price at the current rate)`,
+  retries: "send an Idempotency-Key header: a repeat within 10 minutes returns the first response and is not charged again",
+  privacy: "prompts and completions are not logged; OpenRouter routes only to providers that do not store or train on them",
   endpoints: {
     "POST /v1/quote": { price: QUOTE_PRICE, body: { borrow: "USDC | HBAR", amount: "what you borrow, e.g. \"5\" (or collateral: what you lock)", borrower: "optional 0x address, includes offers reserved for you", explain: "optional bool, adds a short LLM summary" } },
     "POST /v1/chat/completions": {
@@ -130,18 +180,21 @@ app.get(["/llms.txt", "/llms.md"], (req, res) => {
   const v = docValues(req);
   res.type("text/markdown; charset=utf-8").send(LLMS.replace(/\{\{(\w+)\}\}/g, (m, k) => String(v[k] ?? m)));
 });
-const payment = (price) => ({ "x-x402": { version: 2, scheme: "exact", network: NETWORK, asset: USDC, payTo: PAY_TO, facilitator: FACILITATOR, price } });
+const payment = (price) => ({ "x-x402": { version: 2, scheme: "exact", network: NETWORK, assets: { USDC, HBAR: "0.0.0 (tinybars, same USD price at the current rate)" },
+  payTo: PAY_TO, facilitator: FACILITATOR, price, idempotency: "Idempotency-Key header; repeats within 10 minutes replay the first response free" } });
+const idemHeader = { name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 255 },
+  description: "Repeat the same key with the same body within 10 minutes to get the first paid response again without paying. Same key with a different body: 422. While the first request runs: 409." };
 const error = { description: "Error", content: { "application/json": { schema: { type: "object", properties: { error: { type: "string" } } } } } };
 const paymentRequired = { description: "Payment required. The PAYMENT-REQUIRED header (base64 JSON) states the amount; repeat the identical request with PAYMENT-SIGNATURE. Failed requests (>= 400) are not settled.",
   headers: { "PAYMENT-REQUIRED": { schema: { type: "string" } } } };
 app.get("/openapi.json", (req, res) => res.json({
   openapi: "3.1.0",
   info: { title: "PWN lending agent x402 gateway", version: "1.0.0",
-    description: "Paid API for agents on Hedera testnet, settled per request in USDC with x402 v2. Guide: /llms.txt" },
+    description: "Paid API for agents on Hedera testnet, settled per request in USDC or HBAR with x402 v2. Guide: /llms.txt" },
   servers: [{ url: baseUrl(req) }],
   paths: {
     "/v1/chat/completions": { post: { summary: "OpenAI-compatible chat completion (no streaming, text only)", ...payment(`per request: (input estimate + max_tokens) x model price x ${PRICING.margin}, min ${Number(PRICING.minAtomic) / 1e6} USDC`),
-      requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["messages"], properties: {
+      parameters: [idemHeader], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["messages"], properties: {
         model: { type: "string", default: PRICING.defaultModel, description: "OpenRouter model id, see GET /v1/models" },
         messages: { type: "array", items: { type: "object", required: ["role", "content"], properties: { role: { type: "string" }, content: { type: "string" } } } },
         max_tokens: { type: "integer", default: 1024, maximum: PRICING.maxTokensCap, description: "Also bounds the price" },
@@ -149,7 +202,7 @@ app.get("/openapi.json", (req, res) => res.json({
         tools: { type: "array" }, tool_choice: {}, reasoning: { type: "object" } } } } } },
       responses: { 200: { description: "OpenAI chat.completion object, with usage.cost from OpenRouter" }, 400: error, 402: paymentRequired, 502: error, 503: error } } },
     "/v1/quote": { post: { summary: "PWN loan options from live verified offers on Hedera testnet", ...payment(QUOTE_PRICE.replace("$", "") + " USDC"),
-      requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["borrow"], properties: {
+      parameters: [idemHeader], requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["borrow"], properties: {
         borrow: { type: "string", enum: ["USDC", "HBAR"] }, amount: { type: "string", description: "What you borrow (give this or collateral)" },
         collateral: { type: "string", description: "What you lock (give this or amount)" }, borrower: { type: "string", description: "0x address; includes offers reserved for you" },
         explain: { type: "boolean", description: "Add a short LLM summary" } } } } } },
@@ -166,12 +219,23 @@ app.get("/agent/data", async (req, res) => {
   try { res.json(await agentView({ gatewayStats: statsView, gatewayPayTo: PAY_TO, statusUrl: env.AGENT_STATUS_URL })); }
   catch (e) { res.status(502).json({ error: e.message }); }
 });
+// Usage of the paid API: every call from the usage log, joined with its payment on the mirror node.
+app.get("/usage", (req, res) => res.sendFile(new URL("./usage-page/index.html", import.meta.url).pathname));
+app.get("/usage/data", async (req, res) => {
+  try {
+    res.json(await usageView({ payTo: PAY_TO, budget: { dailyLlmUsd: DAILY_LLM_USD, spentTodayUsd: +spentToday().toFixed(6) },
+      names: { [D.autoLender?.accountId]: "lender agent", [D.lenderAgent?.accountId]: "lender (payTo)" } }));
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
 app.get("/v1/models", async (req, res) => {
   try {
     const list = priceList(await loadCatalog(), PRICING.margin).sort((a, b) => a.outputPerM - b.outputPerM);
-    res.json({ unit: "USDC per million tokens, margin included", defaultModel: PRICING.defaultModel, count: list.length, models: list });
+    res.json({ unit: "USDC per million tokens, margin included (HBAR: same USD price at the current rate)", defaultModel: PRICING.defaultModel, count: list.length, models: list });
   } catch (e) { res.status(502).json({ error: "model catalog unavailable: " + e.message }); }
 });
+
+// Retries: replay a paid response for a repeated Idempotency-Key or PAYMENT-SIGNATURE, before any payment step.
+app.post(["/v1/quote", "/v1/chat/completions"], idempotency());
 
 // Validate (and price) before asking for payment, so a bad request gets 400/503 instead of a 402.
 app.post("/v1/quote", (req, res, next) => {
@@ -205,6 +269,7 @@ app.post("/v1/quote", async (req, res) => {
           { role: "user", content: JSON.stringify({ request: out.request, hbarUsd: out.hbarUsd, options: out.options.slice(0, 3) }) },
         ] });
         recordCost(Number(j.usage?.cost ?? 0));
+        parkCall(req, { route: "/v1/quote", model: PRICING.defaultModel, promptTokens: j.usage?.prompt_tokens, completionTokens: j.usage?.completion_tokens, costUsd: Number(j.usage?.cost ?? 0) });
         out.summary = j.choices?.[0]?.message?.content?.trim() || null;
         if (!out.summary) out.summaryError = "model returned no text";
       } catch (e) { out.summary = null; out.summaryError = e.message; }
@@ -223,13 +288,17 @@ app.post("/v1/chat/completions", async (req, res) => {
     const cost = Number(j.usage?.cost ?? estimateUsd);
     recordCost(cost);
     console.log(JSON.stringify({ event: "chat", model: body.model, maxTokens: body.max_tokens, chargedUsd: Number(atomic) / 1e6, costUsd: cost }));
+    parkCall(req, { route: "/v1/chat/completions", model: body.model, maxTokens: body.max_tokens,
+      promptTokens: j.usage?.prompt_tokens, completionTokens: j.usage?.completion_tokens, costUsd: cost });
     res.json(j);
   } catch (e) {
+    console.log(JSON.stringify({ event: "chat.error", model: body.model, maxTokens: body.max_tokens, status: e.status ?? 502, error: e.message }));
+    logFailure({ route: "/v1/chat/completions", model: body.model, maxTokens: body.max_tokens, error: e.message, httpStatus: e.status ?? 502 });
     res.status(e.status ?? 502).json({ error: e.message }); // not settled, so not charged
   }
 });
 
 app.listen(PORT, () => {
   console.log(`x402 gateway on http://localhost:${PORT}  network ${NETWORK}  payTo ${PAY_TO}  facilitator ${FACILITATOR}`);
-  console.log(`  quote ${QUOTE_PRICE}; chat priced per request (default ${PRICING.defaultModel}, margin ${PRICING.margin}); OpenRouter ${env.OPEN_ROUTER_API_KEY ? "configured" : "MISSING"}; daily LLM cap $${DAILY_LLM_USD}`);
+  console.log(`  USDC or HBAR; quote ${QUOTE_PRICE}; chat priced per request (default ${PRICING.defaultModel}, margin ${PRICING.margin}); OpenRouter ${env.OPEN_ROUTER_API_KEY ? "configured" : "MISSING"}; daily LLM cap $${DAILY_LLM_USD}`);
 });

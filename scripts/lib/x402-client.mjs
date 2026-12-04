@@ -8,9 +8,17 @@ import { createClientHederaSigner } from "@x402/hedera";
 // Use the Hiero SDK that @x402/hedera was built against, so its PrivateKey class matches.
 const { PrivateKey } = createRequire(import.meta.resolve("@x402/hedera"))("@hiero-ledger/sdk");
 
-export function payingFetch(accountId, privateKeyHex) {
+// asset: "USDC" (default: the first option the server lists) or "HBAR" (native, asset 0.0.0) to pay in that only.
+export function payingFetch(accountId, privateKeyHex, { asset } = {}) {
   const signer = createClientHederaSigner(accountId, PrivateKey.fromStringECDSA(privateKeyHex), { network: "hedera:testnet" });
-  return wrapFetchWithPayment(fetch, new x402Client().register("hedera:testnet", new ExactHederaScheme(signer)));
+  const client = new x402Client().register("hedera:testnet", new ExactHederaScheme(signer));
+  if (asset) {
+    const want = asset.toUpperCase() === "HBAR" ? "0.0.0" : asset.toUpperCase() === "USDC" ? "0.0.429274" : asset;
+    // The client allows only its default assets (USDC on Hedera) unless others are listed; cap HBAR at 10 per payment.
+    if (want === "0.0.0") client.setSpendControls({ allowedAssets: [{ network: "hedera:testnet", asset: "0.0.0", maxAmountPerPayment: "1000000000" }] });
+    client.registerPolicy((version, reqs) => reqs.filter(r => r.asset === want));
+  }
+  return wrapFetchWithPayment(fetch, client);
 }
 
 // The settlement the server reports in PAYMENT-RESPONSE: { success, payer, transaction, network }, or null.
