@@ -1,6 +1,6 @@
 # Proposing transactions to a Hedera user wallet
 
-Research date: **2026-12-03**. Every address, bytecode size, RPC answer and fee below was read from Hedera mainnet (chain ID `295`), Hedera testnet (`296`), the mirror node REST API, or the live Safe Transaction Service — not from memory. Commands that produced each result are in [§9](#9-how-to-reproduce).
+Research date: **2026-12-03**. Every address, bytecode size, RPC answer and fee below was read from Hedera mainnet (chain ID `295`), Hedera testnet (`296`), the mirror node REST API, or the live Safe Transaction Service — not from memory. Commands that produced each result are in [§10](#10-how-to-reproduce).
 
 Question: an agent or service should be able to *suggest* a transaction that the user's wallet later reviews and signs — Safe Transaction Service style — on Hedera. Does that require deploying ERC-4337, or is one of the existing account-abstraction providers enough, or is Hedera's native machinery better?
 
@@ -272,7 +272,87 @@ Stated plainly so nobody inherits a false sense of coverage:
 4. **Later, only with a requirement 1–3 cannot meet — 4337.** Self-hosted bundler against EntryPoint v0.7 (byte-identical to Ethereum, `getNonce`/`getDepositInfo` verified live). Add Safe4337Module on testnet first — it is not deployed on mainnet.
 5. **Watch HIP-1340.** Once EOA code delegation is enabled, the 4337 step collapses into "delegate the user's own EOA", which is why building a bespoke bundler now is poor timing.
 
-## 9. How to reproduce
+## 9. Wiring an AI agent to the user's wallet
+
+Everything above describes what can be signed. This section is the plumbing: how an LLM-driven agent, reached through a skill or an MCP server, ends up asking a human's wallet to approve a PWN call.
+
+The Hedera Agent Kit resolves this with one setting — `AgentMode`, from `@hashgraph/hedera-agent-kit`. It decides where the private key lives, and that is the whole architectural choice:
+
+| Mode | Key location | What a write tool does | Use for |
+|---|---|---|---|
+| `AUTONOMOUS` | On the server (operator set on the `Client`) | Signs **and submits** | Local single-user agent, throwaway testnet experiments |
+| `RETURN_BYTES` | Never on the server | Freezes, returns unsigned bytes | Anything user-facing |
+| `CUSTOM_EXECUTE_TX` | Delegated (KMS, MPC, TEE, console prompt) | Halts, then hands off to your signing strategy | Fireblocks / AWS KMS / threshold signers |
+
+The kit's own guidance is blunt: **"Default to `RETURN_BYTES` for anything user-facing. A server that cannot sign cannot lose funds."**
+
+### The non-custodial shape (this is the one you want)
+
+```typescript
+import { Client } from "@hiero-ledger/sdk";
+import { AgentMode } from "@hashgraph/hedera-agent-kit";
+import { HederaMCPToolkit } from "@hashgraph/hedera-agent-kit-mcp";
+
+const client = Client.forTestnet(); // note: no setOperator — no keys anywhere
+
+const server = new HederaMCPToolkit({
+  client,
+  configuration: {
+    context: { mode: AgentMode.RETURN_BYTES, accountId: callerAccountId },
+    plugins: [coreEvmPlugin, coreAccountQueryPlugin],
+  },
+});
+```
+
+A transaction tool then returns a `ReturnBytesResult` envelope rather than executing:
+
+| Field | Meaning for your review UI |
+|---|---|
+| `bytes` | Frozen, **unsigned** transaction (`Uint8Array`) |
+| `transactionId` | e.g. `0.0.1234@1700000000.000000000` |
+| `payerAccountId` | Who must sign and pay |
+| `type` | SDK class name, e.g. `ContractExecuteTransaction` |
+| `expiresAt` | After this, the network rejects with `TRANSACTION_EXPIRED` |
+| `memo` | Free-form; put your proposal ID here |
+
+The client deserializes, signs and submits with its own key:
+
+```typescript
+const tx = Transaction.fromBytes(bytes);
+const result = await tx.execute(signingClient);
+```
+
+Two transport gotchas that bite:
+
+- **JSON has no typed arrays.** `bytes` crosses an MCP boundary as a Buffer-shaped object; run it through `toUint8Array` from the kit before `Transaction.fromBytes`. In-process toolkits (LangChain, ADK, AI SDK) do this for you.
+- **`RETURN_BYTES` requires `accountId` in context** — it is needed to mint the transaction ID before freezing. On a shared HTTP server, read it from the `x-hedera-account-id` header per session; never hard-code it.
+- A no-operator server *without* `RETURN_BYTES` is broken and fails with `transactionId must be set or client must be provided with freezeWith`.
+
+### Three ways to reach the wallet, and when each fits
+
+1. **Hosted Hedera Network MCP** (`https://agentic-testnet-mcp.hedera.com/mcp`). Testnet only. OAuth 2.1 where the *login form is a wallet*: the user pairs via WalletConnect, signs a domain-bound nonce, and gets a token scoped to their account. Writes return a `requestId` and the agent polls `check_signing_status` (`awaiting_approval` → `confirming` → `executed`). Non-custodial by construction — it holds no keys and never sees a signature. Limits: single-key accounts only (no threshold/key-list), no spend policies, ~180 s approval window, and its responses carry a `walletVerifiable` flag that is **`false` for contract calls** — i.e. for a PWN `repayLOAN` the wallet cannot decode what it is approving, so your own summary must.
+2. **Self-hosted Agent Kit MCP server** in `RETURN_BYTES` mode (above). Use this for mainnet, for custom plugins, and when you want the signing step inside your own app rather than a wallet prompt.
+3. **Skills, not MCP** — the `hedera-dev/hedera-skills` plugin set and `hedera-agent-kit` plugin packages give the agent *knowledge and tools* without any transport. A skill that knows the PWN v1.3 addresses and the proposal format composes the call; the MCP layer or your app does the signing. These are complementary: skills teach, MCP transports, `RETURN_BYTES` keeps custody.
+
+### Where the schedule path fits, and where it doesn't
+
+These are two different non-custodial designs, and picking wrong costs you the audit trail or the UX:
+
+| | `RETURN_BYTES` + client signs | `ScheduleCreate` + `signSchedule` |
+|---|---|---|
+| Who holds the tx while pending | Your app / the user's client | The Hedera network |
+| Approval window | ~150–180 s (tx validity) | up to 62 days |
+| Discovery | You must push bytes to the user | Anyone can query `GET /api/v1/schedules?account.id=` |
+| Signature shape | Full transaction signature | Schedule signature (native wallet, or HSS facade) |
+| Best for | Immediate "approve this now" in an app you control | Proposals that outlive the chat session |
+
+`RETURN_BYTES` expires in minutes — it is a signing handoff, not a proposal queue. If a user should be able to come back tomorrow and approve, you need `ScheduleCreate`, which is exactly the §2 path. The two compose: an agent can build a `ContractExecuteTransaction` for `repayLOAN` in `RETURN_BYTES` mode and, instead of returning bytes to a wallet, wrap it in a schedule server-side.
+
+### The hard constraint for PWN
+
+`ContractExecuteTransaction` is precisely the case where `walletVerifiable` is `false`. Whatever transport you choose, **the wallet screen is not a check** for a `repayLOAN` call — so the agent must produce the human-readable summary itself (loan ID, `loanRepaymentAmount` result, token, schedule ID) and the user must be told to trust that summary, not the wallet. This is the same conclusion as decision 3 in §6, now with a concrete integration reason.
+
+## 10. How to reproduce
 
 ```bash
 # Is this contract really deployed, and is it the same bytecode as on Ethereum?
@@ -309,4 +389,4 @@ curl -s https://testnet.mirrornode.hedera.com/api/v1/schedules?limit=3 \
   | jq -r '.schedules[] | "\(.schedule_id) exec=\(.executed_timestamp) sigs=\(.signatures|length)"'
 ```
 
-Sources: Hedera docs — [Schedule Transaction](https://docs.hedera.com/learn/core-concepts/transactions/scheduled), [HSS](https://docs.hedera.com/evm/hedera-services/system-contracts/schedule-service), [HAS](https://docs.hedera.com/evm/hedera-services/system-contracts/account-service), [Keys](https://docs.hedera.com/learn/core-concepts/keys), [Deploying / Pectra](https://docs.hedera.com/evm/development/deploying), [Hosted MCP](https://docs.hedera.com/solutions/ai/hosted-mcp-server), [DvP settlement](https://docs.hedera.com/solutions/finance/settle-dvp); HIPs — [755](https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-755.md), [1215](https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-1215.md), [1340](https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-1340.md); Safe — [deployments PR #1172](https://github.com/safe-global/safe-deployments/pull/1172), [Queue Service overview](https://docs.safe.global/core-api/safe-queue-service-overview), [Hedera multisig UI](https://multisig.hedera.foundation).
+Sources: Hedera docs — [Schedule Transaction](https://docs.hedera.com/learn/core-concepts/transactions/scheduled), [HSS](https://docs.hedera.com/evm/hedera-services/system-contracts/schedule-service), [HAS](https://docs.hedera.com/evm/hedera-services/system-contracts/account-service), [Keys](https://docs.hedera.com/learn/core-concepts/keys), [Deploying / Pectra](https://docs.hedera.com/evm/development/deploying), [Hosted MCP](https://docs.hedera.com/solutions/ai/hosted-mcp-server), [DvP settlement](https://docs.hedera.com/solutions/finance/settle-dvp); HIPs — [755](https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-755.md), [1215](https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-1215.md), [1340](https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-1340.md); Safe — [deployments PR #1172](https://github.com/safe-global/safe-deployments/pull/1172), [Queue Service overview](https://docs.safe.global/core-api/safe-queue-service-overview), [Hedera multisig UI](https://multisig.hedera.foundation); Agent Kit — [quickstart / `AgentMode`](https://docs.hedera.com/solutions/ai/agent-kit/js/quickstart), [hosted Network MCP](https://docs.hedera.com/solutions/ai/hosted-mcp-server), [`MCP.md` custodial vs non-custodial](https://github.com/hashgraph/hedera-agent-kit-js/blob/main/docs/MCP.md), [`DEVEXAMPLES.md`](https://github.com/hashgraph/hedera-agent-kit-js/blob/main/docs/DEVEXAMPLES.md).
