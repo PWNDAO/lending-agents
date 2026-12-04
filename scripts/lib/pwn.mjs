@@ -8,10 +8,13 @@ export const D = JSON.parse(fs.readFileSync(new URL("../../deployments/hedera-te
 const abi = (name) => JSON.parse(fs.readFileSync(new URL(`../../contracts/out/${name}.sol/${name}.json`, import.meta.url))).abi;
 
 export const provider = new ethers.JsonRpcProvider(process.env.HEDERA_RPC_URL, 296);
+// A wallet exists only if its key is set, so a process can run with just the keys it needs.
+const walletFor = (name) => (process.env[name] ? new ethers.Wallet(process.env[name], provider) : undefined);
 export const wallets = {
-  deployer: new ethers.Wallet(process.env.DEPLOYER_PRIVATE_KEY, provider),
-  lender: new ethers.Wallet(process.env.LENDER_AGENT_PRIVATE_KEY, provider),
-  borrower: new ethers.Wallet(process.env.BORROWER_AGENT_PRIVATE_KEY, provider),
+  deployer: walletFor("DEPLOYER_PRIVATE_KEY"),
+  lender: walletFor("LENDER_AGENT_PRIVATE_KEY"),
+  borrower: walletFor("BORROWER_AGENT_PRIVATE_KEY"),
+  autoLender: walletFor("AUTO_LENDER_PRIVATE_KEY"), // lender-agent.mjs runtime; never the same wallet as `lender`
 };
 const ERC20 = [
   "function approve(address,uint256) returns (bool)", "function balanceOf(address) view returns (uint256)",
