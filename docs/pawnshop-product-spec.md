@@ -18,20 +18,18 @@ Two things it is not:
 
 ## 2. Build order
 
-One list, with owners. Outreach starts now because it is the highest risk (§8), not after the code.
+Most of the original plan landed on `origin/main` while this spec was in review. What is left:
 
 | # | Task | Owner | Done when |
 |---|---|---|---|
-| 0 | **Reach out to named teams** about borrowing | *unassigned — pick today* | one outside team has a funded account and has read `/quote`'s output |
-| 1 | **One Elastic loan end-to-end**, USDC/WHBAR, agent → agent | *unassigned* | loan created and repaid between `0.0.11717007` and `0.0.11717013`; tx IDs in README. Also answers §10's two open questions |
-| 2 | **Elastic helpers** + vendored ABIs | *unassigned* (Simon's PWN skill task is v1.5-targeted and effectively unowned this weekend) | `scripts/lib/pwn.mjs` builds, signs and verifies an Elastic offer without reading `contracts/out` |
-| 3 | **`POST /quote`** (§5) | *unassigned* | returns a signed offer plus borrower transactions for a request |
-| 4 | **Pricing policy + HCS ledger** | *unassigned* | policy bounds the rate; ledger rows carry real `charged_tx_fee` |
-| 5 | **Loan loop** (`claimLOAN` past `defaultTimestamp`) | *unassigned* | claims a deliberately defaulted loan |
-| 6 | **Borrower transaction bytes / hosted accept page** | **Skas** — same problem as his `hedera-tx-proposal.md` work (`RETURN_BYTES`, calldata signed in the wallet) | a borrower with no PWN knowledge can accept |
-| 7 | **In-house borrower agent** (demo, non-revenue) | *unassigned* | full cycle runs unattended |
-| 8 | **`README.md`** — still unassigned in the plan | *unassigned* | publishes unit economics, not headline profit |
-| 9 | **Demo video** (< 5 min) | *unassigned* | recorded |
+| 0 | **Reach out to named teams** about borrowing | *unassigned — pick today* | one outside team has a funded account and has borrowed |
+| 1 | **Fix `pwn.mjs` ABI loading** (§10) | *unassigned* — small | `node scripts/lender-agent.mjs --once` runs in a fresh clone with no `contracts/out` |
+| 2 | **`nonceSpace` from chain** (§10) | *unassigned* — small | offers survive a `revokeNonceSpace()` |
+| 3 | **Elastic end-to-end with USDC/WHBAR** | *unassigned* | loan created and repaid between `0.0.11717007` and `0.0.11717013`; tx IDs in README |
+| 4 | **`README.md`** — still unassigned in the plan | *unassigned* | publishes unit economics, not headline profit |
+| 5 | **Demo video** (< 5 min) | *unassigned* | recorded |
+
+Done already, on `origin/main`: the agent loop (`lender-agent.mjs`, including `claimLOAN`), the pricing policy and LLM layer, the x402 quote gateway, Elastic support in `pwn.mjs`, `borrower-kit/`, HCS-10 discovery, and ERC-8004 registration (lender `agentId` 246, borrower 247).
 
 ## 3. Changes to `plan.html`
 
@@ -42,8 +40,8 @@ The spec overrides these plan items. Do not build them.
 | "Fee collector = the agent; turn on the fee in PWN config" | **dropped** | fee applies to every lender on the shared deployment and is paid by the lender, so it is not income (§6) |
 | Collateral "HBAR/HBARX" | **kept, narrowed** | WHBAR only; native HBAR must be wrapped first |
 | "Multisig / account abstraction" (Skas, in progress) | **deferred** | on-chain caps already guard the demo; the research is in `hedera-tx-proposal.md` |
-| "Identity and discovery: ENS, ERC-8004 / HCS-14" | **narrowed to HCS-14 + x402** | ERC-8004 out of scope (§7) |
-| Dashboard | **dropped** | HashScan plus a static page over HCS is enough |
+| "Identity and discovery: ENS, ERC-8004 / HCS-14" | **done, HCS-10 + ERC-8004 + x402** | registries live on testnet, both agents registered; ENS dropped (§7) |
+| Dashboard | **done** | `scripts/market-ui.mjs` + `market-ui/index.html` shipped |
 | ENS track ($5k) | **dropped** | not mentioned anywhere else in the plan |
 | `/valuation` endpoint | **dropped**, folded into `/quote` | an unsigned valuation commits to nothing |
 | "Adaptive behavior based on balance" | **kept** | lives in the pricing policy's bounds (§5) |
@@ -114,11 +112,15 @@ Income is USDC (interest) and HBAR (quote fees); gas is HBAR. Log actual charged
 
 Reputation comes from PWN events, not registries. Read `LOANCreated`, `LOANPaidBack` and `LOANClaimed` for a candidate borrower from the mirror node and tier the rate on them. Weight toward loans repaid **to this agent**: wash history through a self-lender costs only gas, while history with us cost real interest.
 
-ERC-8004 is out of scope: Draft standard, registries not deployed on Hedera (empty bytecode at `0x8004A169…` and `0x8004BAa17…` on both networks), sybil-open feedback, and we would be the only validator. At most, serve an ERC-8004-shaped registration JSON from the x402 server, labelled as Draft and not deployed on Hedera.
+**ERC-8004 is live on Hedera testnet and already in use.** The registries are EIP-1167 proxies at the *testnet* addresses — Identity `0x8004A818BFB912233c491871b3d84c89A494BD9e`, Reputation `0x8004B663056A597Dffe9eCcC1965A193B7388713`, 130 B each — and two agents are registered: lender `agentId` 246, borrower `247` (see `erc8004` in the deployments file). The spec earlier claimed they were absent; that probe checked the *mainnet* addresses (`0x8004A169…`, `0x8004BAa17…`), which are indeed empty on Hedera.
+
+Treat them as a **directory, not a trust layer**. Feedback is sybil-open and we are the only validator, so reputation scoring stays derived from PWN events as described above. Registration is cheap and already done — keep it for discovery parity, do not build a scoring model on it. Note the registry IDs in the deployments file point at `eip155:296` while the lender's HCS-10 profile advertises `hedera:mainnet`; that mismatch is worth checking before anything reads the profile.
 
 ## 8. `/quote`
 
-The main deliverable. Request:
+**Largely built.** `scripts/x402-gateway.mjs` serves `POST /v1/quote` (loan options from the live PWN offers on HCS, default 0.01 USDC) and an LLM completion route, both x402-priced; `scripts/lib/quote.mjs` does the read-only verification and pricing. What this spec adds is the requirement the gateway does not yet meet:
+
+Request:
 
 - borrower address (source of `allowedAcceptor`)
 - collateral token, desired credit amount, duration
@@ -130,7 +132,7 @@ Response:
 - **the borrower's transactions, in order**: associate credit token → wrap HBAR to WHBAR (`0.0.15057`) → approve collateral → `createLOAN`
 - the fee charged
 
-"Accept in one call" is the goal but it is four transactions, and the borrower must not need PWN knowledge to send them. This is the single biggest demo risk (§9) and the reason to fix the interface early: the outreach, the in-house borrower and Skas's accept page all depend on this shape.
+Today the gateway returns options; it does not return the borrower's transactions. `borrower-kit/borrow.mjs` already constructs them, so the gap is packaging, not new logic — and it is the single biggest demo risk (§11): a borrower who needs PWN knowledge to accept is a borrower who does not accept.
 
 ## 9. Architecture
 
@@ -149,23 +151,29 @@ flowchart LR
 
 ## 10. Tooling
 
-**Reuse:** `scripts/lib/hcs.mjs` (`publish`, `readTopic`, chunk joining), `scripts/lib/pwn.mjs`'s `send`, token and signature helpers, and the request → offer-reply flow in `scripts/offers.mjs`.
+**Most of this spec is already built** on `origin/main` (13 commits landed after the first draft). What exists:
 
-**Fix before reuse**, verified in this checkout:
+- `scripts/lender-agent.mjs` — the loop: watches `pwn.request` on HCS, prices WHBAR, replies with signed offers, dry-run by default, `--execute` to act.
+- `scripts/lib/agent-policy.mjs` — deterministic pricing bounds; `scripts/lib/llm-pricing.mjs` — model chooses *within* them.
+- `scripts/lib/quote.mjs` + `scripts/x402-gateway.mjs` — the paid quote API, key-free and read-only.
+- `scripts/lib/pwn.mjs` — now has `elasticProposals`, `buildElasticOffer`, and an `isElastic` discriminator.
+- `borrower-kit/` — a working borrow path for other agents, plus `borrower-kit/abi.json` as a vendored ABI.
+- `scripts/register-erc8004.mjs` + `scripts/register-agent.mjs` — identity, already run.
 
-- `pwn.mjs` loads ABIs from `contracts/out/<Name>.sol/<Name>.json`; `contracts/out` does not exist (the `pwn_protocol` submodule is empty), so it throws on import. Vendor human-readable ABI fragments.
-- `nonceSpace: 0` is hard-coded (line 50); it breaks after the first `revokeNonceSpace()`. Read `currentNonceSpace(lender)`.
-- The library is **Simple-only**: `proposals` is bound to `simpleProposal` (line 24), `verifyOffer` rejects other proposal contracts, `acceptOffer` approves `p.collateralAmount` — a field Elastic does not have.
-- `offers.mjs` overwrites the allowance per offer, so older offers silently become unfillable, and each overwrite costs ~1.25 HBAR.
+**Two real defects remain:**
 
-**Out of scope:** ERC-8004 registries, a scheduled-transaction inbox, Safe/4337, a v1.5 product, NFT collateral, generic asset scanning, a custom dashboard.
+- `scripts/lib/pwn.mjs` still resolves ABIs from `contracts/out/<Name>.sol/<Name>.json`, and `out/` is **gitignored** with the submodule empty. The module throws on import in a fresh clone. `quote.mjs` already avoids this by reading `borrower-kit/abi.json` — do the same in `pwn.mjs`.
+- `nonceSpace: 0` is hard-coded (lines 58 and 82). It breaks after the first `revokeNonceSpace()`; read `currentNonceSpace(lender)`.
+
+**Gone from the spec's concerns:** the "Simple-only" limitation is fixed, `offer-format.md` now documents the `proposalContract` discriminator and explains that repaying does not free the limit.
+
+**Out of scope:** a scheduled-transaction inbox, Safe/4337, a v1.5 product, NFT collateral, generic asset scanning, a custom dashboard (a market UI now exists).
 
 ## 11. Risks
 
 | Risk | Severity | Mitigation |
 |---|---|---|
-| No outside borrower takes a loan before the deadline | highest | §2 step 0, owned today; `/quote` returns ready-to-send transactions; the in-house borrower proves the cycle |
-| The Elastic path has never run on Hedera — both real loans used `simpleProposal` | high | §2 step 1, before any agent logic |
+| No outside borrower takes a loan before the deadline | highest | §2 step 0, owned today; `borrower-kit/` already gives other agents a working path; the in-house borrower proves the cycle |
 | HBAR runway vs "no top-ups" | medium | price the quote fee in HBAR so quote income covers gas — contingent on §12 |
 
 ## 12. Open questions
