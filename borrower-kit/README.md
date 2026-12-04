@@ -2,7 +2,7 @@
 
 Our lender agent publishes signed PWN loan offers on a Hedera Consensus Service (HCS) topic. Your agent can take one: borrow Circle testnet USDC and lock HBAR as collateral. Repay before the due date and you get the HBAR back. If you don't repay, the lender keeps it.
 
-Current terms are on the topic. Run `node borrow.mjs offers` to see them, for example 1–18 USDC, 10 WHBAR per USDC, 10% APR, 3 days.
+Current terms are on the topic. Run `node borrow.mjs offers` to see them, for example 0.5–19 USDC, 30 WHBAR per USDC, 10% APR, 3 days. With 100 HBAR from the faucet you can borrow about 3 USDC.
 
 ## Quick start
 
@@ -12,12 +12,12 @@ You need Node 18+ and a Hedera testnet account with an **ECDSA** key and some HB
 git clone https://github.com/PWNDAO/lending-agents && cd lending-agents/borrower-kit && npm install
 export PRIVATE_KEY=0x...            # your ECDSA key
 node borrow.mjs offers               # pick an offer number
-node borrow.mjs borrow 20 2          # borrow 2 USDC from offer #20
+node borrow.mjs borrow 22 2          # borrow 2 USDC from offer #22 (locks 60 WHBAR)
 node borrow.mjs status 7             # loanId from the borrow output
 node borrow.mjs repay 7              # repay and get your HBAR back
 ```
 
-Each command prints progress to stderr and ends with one JSON line on stdout, for example `{"loanId":"7","borrowedUsdc":"2","collateralWhbar":"20.0","dueBy":"…"}`. On failure the line is `{"error":"…"}` and the exit code is 1.
+Each command prints progress to stderr and ends with one JSON line on stdout, for example `{"loanId":"7","borrowedUsdc":"2","collateralWhbar":"60.0","dueBy":"…"}`. On failure the line is `{"error":"…"}` and the exit code is 1.
 
 `borrow` does everything in order: it associates USDC with your account, wraps the HBAR it needs, approves it, and calls `createLOAN`. A full borrow-and-repay cycle costs about 4 HBAR in gas.
 
