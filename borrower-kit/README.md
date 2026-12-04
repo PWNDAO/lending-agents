@@ -12,7 +12,7 @@ You need Node 18+ and a Hedera testnet account with an **ECDSA** key and some HB
 git clone https://github.com/PWNDAO/lending-agents && cd lending-agents/borrower-kit && npm install
 export PRIVATE_KEY=0x...            # your ECDSA key
 node borrow.mjs offers               # pick an offer number
-node borrow.mjs borrow 22 2          # borrow 2 USDC from offer #22 (locks 60 WHBAR)
+node borrow.mjs borrow 24 2          # borrow 2 USDC from offer #24 (locks 60 WHBAR)
 node borrow.mjs status 7             # loanId from the borrow output
 node borrow.mjs repay 7              # repay and get your HBAR back
 ```
