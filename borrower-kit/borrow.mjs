@@ -1,10 +1,13 @@
-// Borrow USDC from the PWN lender agent on Hedera testnet, with HBAR (wrapped as WHBAR) as collateral.
+// Borrow from the PWN lender agent on Hedera testnet. Two kinds of offers, both elastic (you pick the amount):
+//   USDC against HBAR collateral, and HBAR against USDC collateral. HBAR travels as WHBAR inside the loan;
+//   the kit wraps and unwraps it for you.
 // Needs only Node 18+, `npm install` in this folder, and an ECDSA private key in PRIVATE_KEY.
 //
-//   node borrow.mjs offers                      # list offers you can take now
-//   node borrow.mjs borrow <offerSeq> <usdc>    # take an offer: associates USDC, wraps HBAR, approves, createLOAN
-//   node borrow.mjs status <loanId>             # state, amount due, default time
-//   node borrow.mjs repay <loanId>              # repay, then unwrap the returned WHBAR to HBAR (--keep-whbar to skip)
+//   node borrow.mjs offers                       # list offers you can take now
+//   node borrow.mjs borrow <offerSeq> <amount>   # take an offer (amount in the credit token): associates USDC, wraps HBAR, approves, createLOAN
+//   node borrow.mjs status <loanId>              # state, amount due, default time
+//   node borrow.mjs repay <loanId>               # repay (wraps HBAR if the credit is WHBAR), get the collateral back
+//   --keep-whbar on borrow/repay skips unwrapping WHBAR to HBAR.
 //
 // Every command ends with one JSON line on stdout, for agents. Progress goes to stderr.
 // Env: PRIVATE_KEY (required for borrow/repay), HEDERA_RPC_URL, HEDERA_MIRROR_URL (testnet defaults).
@@ -70,29 +73,35 @@ async function readTopic() {
   return out;
 }
 
-// Returns { p, left } for a usable elastic USDC/WHBAR offer, or throws with the reason.
+// The two tokens the kit handles. An offer lends one against the other.
+const TOK = {
+  [USDC.address.toLowerCase()]: { symbol: "USDC", decimals: 6, c: usdc, hts: true },
+  [WHBAR.address.toLowerCase()]: { symbol: "WHBAR", decimals: 8, c: whbar, hts: false },
+};
+const tok = (a) => TOK[a.toLowerCase()];
+
+// Returns { p, max, credit, coll } for a usable elastic USDC/WHBAR offer (either direction), or throws with the reason.
 async function checkOffer(m) {
   if (m?.type !== "pwn.offer" || m.chainId !== 296) throw new Error("not an offer");
   if (m.proposalContract?.toLowerCase() !== D.elasticProposal.toLowerCase()) throw new Error("not an elastic offer");
-  const p = m.proposal;
-  if (p.creditAddress.toLowerCase() !== USDC.address.toLowerCase() || p.collateralAddress.toLowerCase() !== WHBAR.address.toLowerCase())
-    throw new Error("not a USDC-for-WHBAR offer");
+  const p = m.proposal, credit = tok(p.creditAddress), coll = tok(p.collateralAddress);
+  if (!credit || !coll || credit === coll) throw new Error("not a USDC/WHBAR offer");
   if ((await elastic.getProposalHash(p)) !== m.proposalHash) throw new Error("hash mismatch");
   if (ethers.recoverAddress(m.proposalHash, m.signature).toLowerCase() !== p.proposer.toLowerCase()) throw new Error("bad signature");
   if (BigInt(p.expiration) <= BigInt((await provider.getBlock("latest")).timestamp)) throw new Error("expired");
   if (!(await revoked.isNonceUsable(p.proposer, p.nonceSpace, p.nonce))) throw new Error("revoked");
   const left = BigInt(p.availableCreditLimit) - await utilized.utilizedCredit(p.proposer, p.utilizedCreditId);
-  const lenderHas = await usdc.balanceOf(p.proposer);
+  const lenderHas = await credit.c.balanceOf(p.proposer);
   const max = left < lenderHas ? left : lenderHas;
   if (max < BigInt(p.minCreditAmount)) throw new Error("credit used up");
   if (p.allowedAcceptor !== ethers.ZeroAddress && p.allowedAcceptor.toLowerCase() !== wallet?.address.toLowerCase()) throw new Error("reserved for another borrower");
-  return { p, max };
+  return { p, max, credit, coll };
 }
 
-const describe = (seq, p, max) => ({
-  offer: seq, credit: "USDC",
-  minUsdc: fmt(p.minCreditAmount, 6), maxUsdc: fmt(max, 6),
-  whbarPerUsdc: fmt(10n ** 6n * 10n ** 38n / BigInt(p.creditPerCollateralUnit), 8),
+const describe = (seq, { p, max, credit, coll }) => ({
+  offer: seq, credit: credit.symbol, collateral: coll.symbol,
+  min: fmt(p.minCreditAmount, credit.decimals), max: fmt(max, credit.decimals),
+  collateralPerCredit: fmt(10n ** BigInt(credit.decimals) * 10n ** 38n / BigInt(p.creditPerCollateralUnit), coll.decimals),
   aprPercent: Number(p.accruingInterestAPR) / 100, durationDays: Number(p.durationOrDate) / 86400,
   validUntil: new Date(Number(p.expiration) * 1000).toISOString(),
 });
@@ -104,63 +113,83 @@ async function ensureUsdcAssociated() {
   await send("associate USDC", usdc.associate({ gasLimit: GAS.associate }));
 }
 
+// Make sure the wallet holds `amount` WHBAR, wrapping HBAR for the shortfall (keeps ~5 HBAR for gas).
+async function ensureWhbar(amount) {
+  const have = await whbar.balanceOf(wallet.address);
+  if (have >= amount) return;
+  const wrap = amount - have; // tinybars; the relay takes value in 18 decimals
+  const hbar = await provider.getBalance(wallet.address);
+  if (hbar < wrap * 10n ** 10n + ethers.parseEther("5")) throw new Error(`need ${fmt(wrap, 8)} HBAR to wrap plus ~5 HBAR for gas; have ${ethers.formatEther(hbar)}`);
+  await send(`wrap ${fmt(wrap, 8)} HBAR`, whbar.deposit({ value: wrap * 10n ** 10n, gasLimit: GAS.deposit }));
+}
+
+const approve = (t, amount) => send(`approve ${fmt(amount, t.decimals)} ${t.symbol}`,
+  t.c.approve(D.simpleLoan, amount, { gasLimit: t.hts ? GAS.approveHts : GAS.approveErc20 }));
+const unwrap = (amount) => send(`unwrap ${fmt(amount, 8)} WHBAR`, whbar.withdraw(amount, { gasLimit: GAS.withdraw }));
+
 const [cmd, ...args] = process.argv.slice(2);
 try {
   if (cmd === "offers") {
     const list = [];
     for (const { seq, body } of (await readTopic()).reverse()) {
-      try { const { p, max } = await checkOffer(body); list.push(describe(seq, p, max)); } catch {}
+      try { list.push(describe(seq, await checkOffer(body))); } catch {}
     }
-    for (const o of list) log(`  #${o.offer}: ${o.minUsdc}–${o.maxUsdc} USDC, ${o.whbarPerUsdc} WHBAR per USDC, ${o.aprPercent}% APR, ${o.durationDays} days`);
+    for (const o of list) log(`  #${o.offer}: borrow ${o.min}–${o.max} ${o.credit}, ${o.collateralPerCredit} ${o.collateral} collateral per ${o.credit}, ${o.aprPercent}% APR, ${o.durationDays} days`);
     done({ offers: list });
   } else if (cmd === "borrow") {
     needWallet();
     const [seqArg, amountArg] = args;
-    if (!amountArg) throw new Error("usage: borrow <offerSeq> <usdcAmount>");
+    if (!amountArg) throw new Error("usage: borrow <offerSeq> <amount>");
     const msg = (await readTopic()).find(m => m.seq === Number(seqArg));
-    const { p, max } = await checkOffer(msg?.body);
-    const amount = ethers.parseUnits(amountArg, 6);
-    if (amount < BigInt(p.minCreditAmount) || amount > max) throw new Error(`amount must be ${fmt(p.minCreditAmount, 6)}–${fmt(max, 6)} USDC`);
+    const o = await checkOffer(msg?.body), { p, max, credit, coll } = o;
+    const amount = ethers.parseUnits(amountArg, credit.decimals);
+    if (amount < BigInt(p.minCreditAmount) || amount > max)
+      throw new Error(`amount must be ${fmt(p.minCreditAmount, credit.decimals)}–${fmt(max, credit.decimals)} ${credit.symbol}`);
     const collateral = await elastic.getCollateralAmount(amount, p.creditPerCollateralUnit);
-    log(`  borrowing ${amountArg} USDC for ${fmt(collateral, 8)} WHBAR`);
+    log(`  borrowing ${amountArg} ${credit.symbol} for ${fmt(collateral, coll.decimals)} ${coll.symbol}`);
 
-    await ensureUsdcAssociated();
-    const have = await whbar.balanceOf(wallet.address);
-    if (have < collateral) {
-      const wrap = collateral - have; // tinybars; the relay takes value in 18 decimals
-      const hbar = await provider.getBalance(wallet.address);
-      if (hbar < wrap * 10n ** 10n + ethers.parseEther("5")) throw new Error(`need ${fmt(wrap, 8)} HBAR to wrap plus ~5 HBAR for gas; have ${ethers.formatEther(hbar)}`);
-      await send(`wrap ${fmt(wrap, 8)} HBAR`, whbar.deposit({ value: wrap * 10n ** 10n, gasLimit: GAS.deposit }));
-    }
-    await send("approve WHBAR", whbar.approve(D.simpleLoan, collateral, { gasLimit: GAS.approveErc20 }));
+    await ensureUsdcAssociated(); // USDC is either received (credit) or returned later (collateral)
+    if (coll === TOK[WHBAR.address.toLowerCase()]) await ensureWhbar(collateral);
+    else if ((await usdc.balanceOf(wallet.address)) < collateral)
+      throw new Error(`need ${fmt(collateral, 6)} USDC as collateral; get testnet USDC at faucet.circle.com (Hedera Testnet, your 0.0.x account id)`);
+    await approve(coll, collateral);
     const r = await send("createLOAN", loan.createLOAN(
       { proposalContract: D.elasticProposal, proposalData: await elastic.encodeProposalData(p, { creditAmount: amount }), proposalInclusionProof: [], signature: msg.body.signature },
       { sourceOfFunds: p.proposer }, { refinancingLoanId: 0, revokeNonce: false, nonce: 0 }, "0x", { gasLimit: GAS.create }));
     const ev = r.logs.map(l => { try { return loan.interface.parseLog(l); } catch { return null; } }).find(e => e?.name === "LOANCreated");
+    if (credit.symbol === "WHBAR" && !args.includes("--keep-whbar")) await unwrap(amount);
     const l = await loan.getLOAN(ev.args.loanId);
-    done({ loanId: ev.args.loanId, borrowedUsdc: amountArg, collateralWhbar: fmt(collateral, 8), dueBy: new Date(Number(l.defaultTimestamp) * 1000).toISOString() });
+    done({ loanId: ev.args.loanId, borrowed: amountArg, credit: credit.symbol, collateral: fmt(collateral, coll.decimals),
+      collateralToken: coll.symbol, dueBy: new Date(Number(l.defaultTimestamp) * 1000).toISOString() });
   } else if (cmd === "status") {
     const id = BigInt(args[0]);
     const l = await loan.getLOAN(id);
     const names = { 0: "none or repaid", 2: "running", 3: "repaid, waiting for lender", 4: "defaulted" };
-    const s = Number(l.status);
-    done({ loanId: id, status: names[s] ?? s, ...(s !== 0 && { dueUsdc: fmt(l.repaymentAmount, 6),
-      collateralWhbar: fmt(l.collateral.amount, 8), dueBy: new Date(Number(l.defaultTimestamp) * 1000).toISOString() }) });
+    const s = Number(l.status), credit = tok(l.credit.assetAddress), coll = tok(l.collateral.assetAddress);
+    done({ loanId: id, status: names[s] ?? s, ...(s !== 0 && {
+      due: fmt(await loan.loanRepaymentAmount(id), credit?.decimals ?? 18), credit: credit?.symbol ?? l.credit.assetAddress,
+      collateral: fmt(l.collateral.amount, coll?.decimals ?? 18), collateralToken: coll?.symbol ?? l.collateral.assetAddress,
+      dueBy: new Date(Number(l.defaultTimestamp) * 1000).toISOString() }) });
   } else if (cmd === "repay") {
     needWallet();
     const id = BigInt(args[0]);
     const l = await loan.getLOAN(id);
     if (Number(l.status) !== 2) throw new Error("loan is not running (status " + l.status + ")");
+    const credit = tok(l.credit.assetAddress), coll = tok(l.collateral.assetAddress);
+    if (!credit || !coll) throw new Error("not a USDC/WHBAR loan");
     // Interest accrues per minute; approve a little extra so a block or two of delay doesn't break it.
-    const due = await loan.loanRepaymentAmount(id), bal = await usdc.balanceOf(wallet.address);
-    if (bal < due) throw new Error(`need ${fmt(due, 6)} USDC to repay (principal + interest), have ${fmt(bal, 6)}`);
-    const margin = due + due / 1000n + 1n, approve = bal < margin ? bal : margin;
-    await send(`approve ${fmt(approve, 6)} USDC`, usdc.approve(D.simpleLoan, approve, { gasLimit: GAS.approveHts }));
+    const due = await loan.loanRepaymentAmount(id), margin = due + due / 1000n + 1n;
+    if (credit.symbol === "WHBAR") await ensureWhbar(margin);
+    const bal = await credit.c.balanceOf(wallet.address);
+    if (bal < due) throw new Error(`need ${fmt(due, credit.decimals)} ${credit.symbol} to repay (principal + interest), have ${fmt(bal, credit.decimals)}`);
+    await approve(credit, bal < margin ? bal : margin);
     await send("repayLOAN", loan.repayLOAN(id, { gasLimit: GAS.repay }));
-    if (!args.includes("--keep-whbar")) await send(`unwrap ${fmt(l.collateral.amount, 8)} WHBAR`, whbar.withdraw(l.collateral.amount, { gasLimit: GAS.withdraw }));
-    done({ loanId: id, repaidUsdc: fmt(due, 6), collateralReturnedWhbar: fmt(l.collateral.amount, 8) });
+    const keep = args.includes("--keep-whbar");
+    if (coll.symbol === "WHBAR" && !keep) await unwrap(l.collateral.amount);
+    if (credit.symbol === "WHBAR" && !keep) { const rest = await whbar.balanceOf(wallet.address); if (rest > 0n) await unwrap(rest); }
+    done({ loanId: id, repaid: fmt(due, credit.decimals), credit: credit.symbol, collateralReturned: fmt(l.collateral.amount, coll.decimals), collateralToken: coll.symbol });
   } else {
-    log("usage: offers | borrow <offerSeq> <usdc> | status <loanId> | repay <loanId> [--keep-whbar]");
+    log("usage: offers | borrow <offerSeq> <amount> [--keep-whbar] | status <loanId> | repay <loanId> [--keep-whbar]");
     process.exitCode = 1;
   }
 } catch (e) {

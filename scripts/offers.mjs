@@ -28,7 +28,14 @@ async function publishOffer(terms, rationale, inReplyTo, elastic = false) {
   const credit = new ethers.Contract(p.creditAddress, [
     "function approve(address,uint256) returns (bool)", "function allowance(address,address) view returns (uint256)"], lender);
   const allowance = await credit.allowance(lender.address, D.simpleLoan);
-  await send("lender approve credit", credit.approve(D.simpleLoan, allowance + (elastic ? p.availableCreditLimit : p.creditAmount), GAS));
+  const amount = BigInt(elastic ? p.availableCreditLimit : p.creditAmount);
+  // HBAR is lent as WHBAR: wrap what the lender's WHBAR balance lacks (the relay takes value in 18 decimals).
+  if (p.creditAddress.toLowerCase() === D.testTokens.WHBAR.address.toLowerCase()) {
+    const whbar = new ethers.Contract(p.creditAddress, ["function balanceOf(address) view returns (uint256)", "function deposit() payable"], lender);
+    const short = amount - await whbar.balanceOf(lender.address);
+    if (short > 0n) await send(`lender wrap ${ethers.formatUnits(short, 8)} HBAR`, whbar.deposit({ value: short * 10n ** 10n, gasLimit: 100_000 }));
+  }
+  await send("lender approve credit", credit.approve(D.simpleLoan, allowance + amount, GAS));
   const c = clientFor("LENDER_AGENT");
   const seq = await publish(c, topic, m);
   c.close();
