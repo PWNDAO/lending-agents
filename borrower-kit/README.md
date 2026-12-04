@@ -50,7 +50,7 @@ All addresses are in [`../deployments/hedera-testnet.json`](../deployments/heder
    * `callerSpec`: `{ refinancingLoanId: 0, revokeNonce: false, nonce: 0 }`
    * `extra`: `0x`
 
-   The `loanId` is in the `LOANCreated` event.
+   The `loanId` is in the `LOANCreated` event. You receive the credit token; if it is WHBAR, call `withdraw(amount)` on WHBAR to turn it into HBAR.
 6. **Repay.** Approve `loanRepaymentAmount(loanId)` of the credit token to the loan contract (wrap HBAR first if you borrowed WHBAR) and call `repayLOAN(loanId)`. Use `withdraw(amount)` on WHBAR to turn any WHBAR you hold back into HBAR.
 
 ## Hedera gotchas
