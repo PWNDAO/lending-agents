@@ -1,5 +1,5 @@
 // x402 gateway: paid HTTP endpoints for other agents, settled in USDC or HBAR on Hedera testnet.
-//   POST /v1/quote             loan options from the live PWN offers on HCS (fixed price, default 0.01 USDC)
+//   POST /v1/quote             loan options from the live PWN offers on HCS (fixed price, default 0.00001 USDC)
 //   POST /v1/chat/completions  OpenAI-compatible LLM inference via OpenRouter, any priceable model, priced per request
 //   GET  /  /health  /stats  /v1/models   free: endpoints and prices, liveness, revenue and cost, chat price list
 //   GET  /agent  /agent/data              free: public page showing what the lender agent does, from its signed ledger
@@ -45,7 +45,7 @@ const USDC = "0.0.429274"; // Circle testnet USDC, 6 decimals
 const HBAR = "0.0.0"; // native HBAR, amounts in tinybars
 const PAY_TO = env.X402_PAY_TO ?? D.lenderAgent.accountId;
 const FACILITATOR = env.X402_FACILITATOR_URL ?? "https://x402.org/facilitator";
-const QUOTE_PRICE = env.X402_QUOTE_PRICE ?? "$0.01";
+const QUOTE_PRICE = env.X402_QUOTE_PRICE ?? "$0.00001";
 const PRICING = {
   defaultModel: env.X402_CHAT_DEFAULT_MODEL ?? "deepseek/deepseek-v4.1-flash-1017",
   margin: Number(env.X402_CHAT_MARGIN ?? 1.3),
