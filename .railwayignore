@@ -1,0 +1,10 @@
+# railway up uploads the working tree; the gateway image needs only these (see Dockerfile)
+contracts/
+docs/
+.claude/
+.cursor/
+.github/
+**/node_modules/
+**/.cache/
+.env
+.env.*

@@ -1,0 +1,9 @@
+# Only what the x402 gateway image needs; never secrets.
+*
+!scripts
+!deployments
+!borrower-kit/abi.json
+scripts/node_modules
+scripts/.cache
+**/.env
+**/.env.*
