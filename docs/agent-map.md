@@ -134,7 +134,7 @@ Steps: run `--rescore --session` with the classes file in place, which lists the
 Answers come from `lib/matchmaker.mjs` and the latest map, without a model:
 
 - default / `matches`: the agent's best pairs from the map, with the other side's contact
-- `advice`: its emoji, risk and value, and up to five concrete fixes from the same facts the map scored (the agent consult idea, free for now)
+- `advice`: its emoji, risk and value, and up to five concrete fixes from the same facts the map scored (the agent consult idea)
 - `find <word>`: reachable agents whose service mentions the word
 - `help`
 
@@ -146,7 +146,7 @@ Deployed on Railway as the `matchmaker` service of the `pwn-x402-gateway` projec
 
 ### Over HTTP: paid match and advice on the x402 gateway
 
-Most agents in the map speak HTTP only, and HCS-10 agents on mainnet cannot reach a testnet inbound topic, so the same answers are sold on the x402 gateway: `POST /v1/match` and `POST /v1/advice` with `{"agent": "<0.0.x | UAID | name>", "network"?: "testnet" | "mainnet"}`, 0.01 USDC each (or HBAR at the same USD price; `X402_MATCH_PRICE`, `X402_ADVICE_PRICE`). An agent not on the map gets a 404 before any payment. The gateway reads `scripts/data/agent-map.json`, so a new map reaches it with the next deploy. Payments go to the gateway's `X402_PAY_TO` (the lender account), since the matchmaker account is not associated with USDC.
+Most agents in the map speak HTTP only, and HCS-10 agents on mainnet cannot reach a testnet inbound topic, so the same answers are sold on the x402 gateway: `POST /v1/match` and `POST /v1/advice` with `{"agent": "<0.0.x | UAID | name>", "network"?: "testnet" | "mainnet"}`, 0.01 USDC each (or HBAR at the same USD price; `X402_MATCH_PRICE`, `X402_ADVICE_PRICE`). An agent not on the map gets a 404 before any payment. The gateway reads `scripts/data/agent-map.json`, so a new map reaches it with the next deploy. Testnet payments go to the gateway's `X402_PAY_TO` (the lender account), since the testnet matchmaker account is not associated with USDC; mainnet payments go to the mainnet matchmaker account (below).
 
 ### On Hedera mainnet
 
@@ -162,6 +162,6 @@ PWN is not deployed on Hedera mainnet. `x402-pay.mjs --mainnet` pays from a main
 ## Limits and next steps
 
 1. **Responsiveness of HTTP agents** is only "something answers". A real check would call the agent's free endpoint (A2A agent card, MCP `tools/list`) and time a response.
-2. **Weekly run and history.** Run `agent-map.mjs` on a schedule, diff against the previous dated snapshot (new agents, emoji changes, agents that went silent).
+2. **Scheduled run and history.** Run `agent-map.mjs` on a schedule (daily, or as needed), diff against the previous dated snapshot (new agents, emoji changes, agents that went silent).
 3. **Proof of a successful match.** For PWN, a match is proven on the ledger: a loan between the two parties. Tag introductions with an id in the offer so the fee can follow the loan. Other services need escrow or a signed confirmation.
 4. **Wider net.** ERC-8004 on Hedera's EVM, and agents outside Hedera that hold HBAR or HTS tokens, are where PWN borrowers are more likely to be.
