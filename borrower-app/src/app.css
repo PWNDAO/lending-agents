@@ -1,134 +1,331 @@
+/* Industry design system (claude.ai/design project "Borrower App", _ds/industry-…/styles.css), followed by the
+   app shell and the few patterns the borrower pages repeat. Tokens and component classes are kept verbatim so the
+   design can be re-synced; app rules come after the "App" banner. */
+@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;700&family=Barlow+Condensed:wght@400;600&display=swap');
+
 :root {
-	color-scheme: light dark;
-	font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-	line-height: 1.5;
+	--color-bg: #f2f2f3;
+	--color-surface: #e9e9ea;
+	--color-text: #1d1f20;
+	--color-accent: #5980a6;
+	--color-accent-2: #728fab;
+	--color-divider: color-mix(in srgb, #1d1f20 16%, transparent);
+
+	--color-neutral-100: #f5f5f8;
+	--color-neutral-200: #e7e7ea;
+	--color-neutral-300: #d4d4d7;
+	--color-neutral-400: #b7b7ba;
+	--color-neutral-500: #98989b;
+	--color-neutral-600: #7a7a7d;
+	--color-neutral-700: #5d5d60;
+	--color-neutral-800: #424244;
+	--color-neutral-900: #2b2b2d;
+
+	--color-accent-100: #eef6ff;
+	--color-accent-200: #d6ebff;
+	--color-accent-300: #b5d9fd;
+	--color-accent-400: #94bce3;
+	--color-accent-500: #749dc4;
+	--color-accent-600: #597ea3;
+	--color-accent-700: #416180;
+	--color-accent-800: #2c455d;
+	--color-accent-900: #1d2d3d;
+
+	--color-accent-2-100: #eef6ff;
+	--color-accent-2-200: #d6ebff;
+	--color-accent-2-300: #bdd8f2;
+	--color-accent-2-400: #9ebbd8;
+	--color-accent-2-500: #7e9cb8;
+	--color-accent-2-600: #627d98;
+	--color-accent-2-700: #486077;
+	--color-accent-2-800: #314457;
+	--color-accent-2-900: #1f2d3a;
+
+	--font-heading: 'Barlow Condensed', system-ui, sans-serif;
+	--font-heading-weight: 600;
+	--font-body: 'Barlow', system-ui, sans-serif;
+
+	--space-1: 3.4px;
+	--space-2: 6.8px;
+	--space-3: 10.2px;
+	--space-4: 13.6px;
+	--space-6: 20.4px;
+	--space-8: 27.2px;
+
+	--radius-sm: 2px;
+	--radius-md: 4px;
+	--radius-lg: 7px;
+
+	--shadow-sm: 0 1px 2px color-mix(in srgb, #2b2b2d 14%, transparent);
+	--shadow-md: 0 3px 10px color-mix(in srgb, #2b2b2d 16%, transparent);
+	--shadow-lg: 0 12px 32px color-mix(in srgb, #2b2b2d 22%, transparent);
 }
 
 body {
-	margin: 0;
-	padding: 0 1rem 3rem;
+	background: var(--color-bg);
+	color: var(--color-text);
+	font-family: var(--font-body);
 }
 
-header,
-main {
-	max-width: 44rem;
-	margin: 0 auto;
+.blueprint {
+	position: relative;
+	border: 1px solid var(--color-divider);
+	border-radius: 0;
 }
-
-header {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 0.75rem 1.5rem;
-	align-items: baseline;
-	padding: 1rem 0;
-	border-bottom: 1px solid currentColor;
+.blueprint > .corner {
+	position: absolute;
+	width: 11px;
+	height: 11px;
+	color: color-mix(in srgb, var(--color-text) 55%, transparent);
 }
-
-header nav {
-	display: flex;
-	gap: 1rem;
+.blueprint > .corner::before,
+.blueprint > .corner::after {
+	content: '';
+	position: absolute;
+	background: currentColor;
 }
+.blueprint > .corner::before { left: 5px; top: 0; width: 1px; height: 100%; }
+.blueprint > .corner::after { top: 5px; left: 0; width: 100%; height: 1px; }
+.blueprint > .corner.tl { top: -6px; left: -6px; }
+.blueprint > .corner.tr { top: -6px; right: -6px; }
+.blueprint > .corner.bl { bottom: -6px; left: -6px; }
+.blueprint > .corner.br { bottom: -6px; right: -6px; }
 
-header .wallet {
-	margin-left: auto;
-	display: flex;
-	gap: 0.5rem;
-	align-items: baseline;
-	font-size: 0.9rem;
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font-size: 15px; line-height: 1.55; font-weight: 400; }
+h1, h2, h3, h4, h5, h6 {
+	font-family: var(--font-heading);
+	font-weight: var(--font-heading-weight);
+	line-height: 1.12;
+	letter-spacing: -0.015em;
+	margin: 0 0 var(--space-2);
 }
+h1 { font-size: 42px; }
+h2 { font-size: 32px; }
+h3 { font-size: 25px; }
+h4 { font-size: 20px; }
+h5 { font-size: 16px; }
+h6 { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
+p { margin: 0 0 var(--space-3); }
+a { color: var(--color-accent); text-underline-offset: 3px; }
+img { display: block; max-width: 100%; }
+.text-muted { color: color-mix(in srgb, var(--color-text) 55%, transparent); }
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+::selection { background: color-mix(in srgb, var(--color-accent) 30%, transparent); }
 
-h1 {
-	font-size: 1.4rem;
-	margin: 1.5rem 0 0.5rem;
-}
-
-h2 {
-	font-size: 1.1rem;
-	margin: 1.5rem 0 0.5rem;
-}
-
-table {
-	width: 100%;
-	border-collapse: collapse;
-	margin: 0.75rem 0;
-}
-
-th,
-td {
-	text-align: left;
-	padding: 0.35rem 0.5rem;
-	border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-	vertical-align: top;
-}
-
-td.num {
-	text-align: right;
-	font-variant-numeric: tabular-nums;
-}
-
-ul.plain {
-	list-style: none;
-	padding: 0;
-}
-
-ul.plain > li {
-	padding: 0.5rem 0;
-	border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-}
-
-button {
-	font: inherit;
-	padding: 0.35rem 0.75rem;
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
 	cursor: pointer;
+	text-decoration: none;
+	font-family: var(--font-heading);
+	font-weight: var(--font-heading-weight);
+	font-size: 14px;
+	line-height: 1.2;
+	color: var(--color-text);
+	background: transparent;
+	border: 1px solid transparent;
+	padding: var(--space-2) calc(var(--space-3) * 1.2);
+	border-radius: var(--radius-md);
+}
+.btn svg { display: block; }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--color-accent); color: var(--color-bg); }
+.btn-primary:hover { background: var(--color-accent-600); }
+.btn-primary:active { background: var(--color-accent-700); }
+.btn-secondary { border-color: var(--color-divider); }
+.btn-secondary:hover { background: color-mix(in srgb, var(--color-text) 7%, transparent); }
+.btn-secondary:active { background: color-mix(in srgb, var(--color-text) 14%, transparent); }
+.btn-ghost { color: var(--color-accent); padding-inline: var(--space-1); }
+.btn-ghost:hover { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
+.btn-icon { width: 36px; height: 36px; padding: 0; }
+
+.seg {
+	display: inline-flex;
+	overflow: hidden;
+	border: 1px solid var(--color-divider);
+	border-radius: var(--radius-md);
 }
 
-button:disabled {
-	cursor: default;
-	opacity: 0.6;
-}
+.card-kicker { font-size: 10px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--color-accent); }
 
-.muted {
-	opacity: 0.7;
-	font-size: 0.9rem;
+.tag {
+	display: inline-flex;
+	align-items: center;
+	font-size: 11px;
+	letter-spacing: 0.02em;
+	padding: 3px 10px;
+	border-radius: calc(var(--radius-md) * 0.75);
 }
+.tag-accent { background: var(--color-accent-100); color: var(--color-accent-800); }
+.tag-accent-2 { background: var(--color-accent-2-100); color: var(--color-accent-2-800); }
+.tag-neutral { background: var(--color-neutral-100); color: var(--color-neutral-800); }
+.tag-outline { border: 1px solid var(--color-accent); color: var(--color-accent); }
 
+.btn, .tag, .seg { border-radius: 0; }
+.btn { border: 1px solid var(--color-divider); }
+.btn-primary { border-color: var(--color-accent); }
+.btn-ghost { border-color: transparent; }
+
+/* ══ App ══════════════════════════════════════════════════════════════════ */
+
+body { -webkit-tap-highlight-color: transparent; }
+a { color: var(--color-accent-700); }
+a:hover { color: var(--color-accent-900); }
+button { font-family: inherit; }
+input[type='range'] { accent-color: var(--color-accent); }
+input[type='checkbox'] { accent-color: var(--color-accent); width: 18px; height: 18px; margin: 0; }
+
+/* A failed step or blocking problem. The palette has no red, so failure is the darkest ink, solid. */
+.tag-failed { background: var(--color-neutral-900); color: var(--color-bg); }
 .error {
-	color: #b00;
+	color: var(--color-accent-800);
+	font-size: 13px;
+	display: flex;
+	gap: 8px;
+	align-items: flex-start;
 }
+.error svg { flex: none; margin-top: 2px; }
 
-dialog {
-	max-width: 32rem;
-	border: 1px solid currentColor;
-	padding: 1rem 1.25rem;
-}
-
-dialog::backdrop {
-	background: rgb(0 0 0 / 0.4);
-}
-
-.wallets {
+.shell {
+	max-width: 520px;
+	margin: 0 auto;
+	min-height: 100vh;
 	display: flex;
 	flex-direction: column;
-	gap: 0.5rem;
-	align-items: flex-start;
-	margin: 0.5rem 0 1rem;
+	position: relative;
+	border-left: 1px solid var(--color-divider);
+	border-right: 1px solid var(--color-divider);
 }
 
-.wallets img {
-	width: 1.25rem;
-	height: 1.25rem;
-	vertical-align: middle;
-	margin-right: 0.5rem;
+.topbar {
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	background: var(--color-bg);
+	border-bottom: 1px solid var(--color-divider);
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 16px;
+	min-height: 56px;
+}
+.topbar .brand {
+	font-family: var(--font-heading);
+	font-weight: 600;
+	font-size: 26px;
+	letter-spacing: -0.01em;
+	color: inherit;
+	text-decoration: none;
+}
+.topbar .title { font-family: var(--font-heading); font-weight: 600; font-size: 22px; letter-spacing: -0.01em; }
+.topbar .back {
+	width: 44px;
+	height: 44px;
+	margin-left: -10px;
+	display: grid;
+	place-items: center;
+	color: var(--color-text);
+}
+.topbar .wallet-chip { margin-left: auto; min-height: 40px; gap: 8px; }
+.topbar .wallet-chip .dot { width: 7px; height: 7px; background: var(--color-accent); }
+.topbar .wallet-chip .id { font-family: var(--font-body); font-weight: 500; }
+
+main { flex: 1; padding: 24px 20px 32px; display: flex; flex-direction: column; }
+main > * { flex: none; }
+
+.tabbar {
+	position: sticky;
+	bottom: 0;
+	z-index: 5;
+	background: var(--color-bg);
+	border-top: 1px solid var(--color-divider);
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	padding-bottom: env(safe-area-inset-bottom);
+}
+.tabbar a {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	min-height: 58px;
+	font-size: 12px;
+	letter-spacing: 0.04em;
+	text-decoration: none;
+	color: color-mix(in srgb, var(--color-text) 55%, transparent);
+}
+.tabbar a[aria-current='page'] { color: var(--color-accent-700); box-shadow: inset 0 2px 0 var(--color-accent); }
+
+/* The detail pages' primary action, pinned to the bottom of the column. Sits at the end of <main>, so it cancels
+   main's side and bottom padding; margin-top: auto pins it to the bottom of a short page. */
+.cta-bar {
+	position: sticky;
+	bottom: 0;
+	z-index: 5;
+	margin: auto -20px -32px;
+	background: var(--color-bg);
+	border-top: 1px solid var(--color-divider);
+	padding: 14px 20px calc(14px + env(safe-area-inset-bottom));
+}
+.btn-big { width: 100%; min-height: 50px; font-size: 17px; }
+
+main > :has(+ .cta-bar) { margin-bottom: 28px; } /* the gap above it when the page is long */
+.lede { font-size: 14px; margin: 0 0 20px; max-width: 38ch; }
+.page-title { font-size: 40px; margin: 0 0 8px; }
+
+/* Offer and loan cards: the whole card is the link. */
+.tile {
+	display: block;
+	width: 100%;
+	padding: 16px;
+	color: inherit;
+	text-decoration: none;
+}
+.tile:hover { color: inherit; background: color-mix(in srgb, var(--color-text) 3%, transparent); }
+.tile-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.figure { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 2px; flex-wrap: wrap; }
+.figure .big {
+	font-family: var(--font-heading);
+	font-weight: 600;
+	font-size: 38px;
+	line-height: 1;
+	letter-spacing: -0.015em;
+	font-variant-numeric: tabular-nums;
+}
+.figure .unit { font-family: var(--font-heading); font-weight: 600; font-size: 20px; color: var(--color-accent-700); }
+.stack { display: flex; flex-direction: column; gap: 22px; }
+
+.label {
+	font-size: 11px;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	color: color-mix(in srgb, var(--color-text) 55%, transparent);
 }
 
-label input[type='text'] {
-	font: inherit;
-	padding: 0.3rem 0.4rem;
-	width: 10rem;
+/* Key/value rows used for terms, loan facts and the wallet sheet. */
+.rows { border-top: 1px solid var(--color-divider); }
+.rows > div {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	gap: 16px;
+	padding: 11px 0;
+	border-bottom: 1px solid var(--color-divider);
 }
+.rows dt { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: color-mix(in srgb, var(--color-text) 55%, transparent); }
+.rows dd { margin: 0; font-size: 15px; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+dl.rows { margin: 0; }
 
-section.notice {
-	border: 1px solid currentColor;
-	padding: 0.75rem 1rem;
-	margin: 1rem 0;
-}
+.bullets { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 14px; }
+.bullets li { display: flex; gap: 10px; }
+.bullets li::before { content: ''; flex: none; width: 5px; height: 5px; margin-top: 9px; background: var(--color-accent); }
+
+/* A framed notice: empty states, "connect a wallet", "no Hedera account". */
+.panel { padding: 20px 18px; }
+.panel h3 { margin: 0 0 6px; }
+.panel p { font-size: 14px; }
