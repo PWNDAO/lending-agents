@@ -76,11 +76,12 @@ async function readOffers() {
 }
 
 // Usable elastic USDC/WHBAR offer -> { seq, p, max, credit, coll, signature }, or null. Mirrors borrower-kit checkOffer,
-// and also requires the lender's allowance, since createLOAN pulls the credit from the lender's wallet.
+// including the credit allowance that createLOAN can draw from the lender.
 async function checkOffer({ seq, body: m }, now) {
   try {
     if (m.chainId !== 296 || m.proposalContract?.toLowerCase() !== D.elasticProposal.toLowerCase()) return null;
     const p = m.proposal, credit = byAddress(p.creditAddress), coll = byAddress(p.collateralAddress);
+    if (!p.isOffer || p.loanContract?.toLowerCase() !== D.simpleLoan.toLowerCase()) return null;
     if (!credit || !coll || credit === coll || BigInt(p.expiration) <= now) return null;
     if ((await elastic.getProposalHash(p)) !== m.proposalHash) return null;
     if (ethers.recoverAddress(m.proposalHash, m.signature).toLowerCase() !== p.proposer.toLowerCase()) return null;

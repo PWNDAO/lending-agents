@@ -175,13 +175,18 @@ export async function signRequestMessage(borrower, { credit, creditAmount, colla
 
 // Returns null if the request is worth answering, otherwise the reason it is not.
 export async function verifyRequest(r) {
+  let expiresAt, collateral, collateralAmount;
   try {
     if (r?.v !== 1 || r.type !== "pwn.request" || r.chainId !== 296) return "unknown format";
     if (ethers.verifyMessage(requestPayload(r), r.signature).toLowerCase() !== r.borrower.toLowerCase()) return "bad signature";
-    if (BigInt(r.expiresAt) <= BigInt((await provider.getBlock("latest")).timestamp)) return "expired";
-    const k = tokenByAddress(r.want.collateral.address), c = tokenByAddress(r.want.credit.address);
-    if (!k || !c) return "unknown token";
-    if ((await k.contract.balanceOf(r.borrower)) < ethers.parseUnits(r.want.collateral.amount, k.decimals)) return "borrower lacks collateral";
-    return null;
+    expiresAt = BigInt(r.expiresAt);
+    collateral = tokenByAddress(r.want.collateral.address);
+    if (!collateral || !tokenByAddress(r.want.credit.address)) return "unknown token";
+    collateralAmount = ethers.parseUnits(r.want.collateral.amount, collateral.decimals);
   } catch (e) { return "invalid: " + (e.shortMessage ?? e.message); }
+
+  // An unavailable RPC must leave the request eligible for the next poll.
+  if (expiresAt <= BigInt((await provider.getBlock("latest")).timestamp)) return "expired";
+  if ((await collateral.contract.balanceOf(r.borrower)) < collateralAmount) return "borrower lacks collateral";
+  return null;
 }

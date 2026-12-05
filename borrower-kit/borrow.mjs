@@ -20,16 +20,18 @@ const RPC = process.env.HEDERA_RPC_URL ?? "https://testnet.hashio.io/api";
 const MIRROR = process.env.HEDERA_MIRROR_URL ?? "https://testnet.mirrornode.hedera.com";
 const USDC = D.testTokens.USDC, WHBAR = D.testTokens.WHBAR;
 
-const provider = new ethers.JsonRpcProvider(RPC, 296);
+const provider = new ethers.JsonRpcProvider(RPC, 296, { batchMaxCount: 1 });
 const wallet = process.env.PRIVATE_KEY ? new ethers.Wallet(process.env.PRIVATE_KEY, provider) : null;
 const runner = wallet ?? provider;
 const loan = new ethers.Contract(D.simpleLoan, ABI.loan, runner);
 const elastic = new ethers.Contract(D.elasticProposal, ABI.elasticProposal, provider);
 const usdc = new ethers.Contract(USDC.address, [
   "function approve(address,uint256) returns (bool)", "function balanceOf(address) view returns (uint256)",
+  "function allowance(address,address) view returns (uint256)",
   "function associate() returns (int64)"], runner); // associate(): HIP-719 facade on every HTS token
 const whbar = new ethers.Contract(WHBAR.address, [
   "function approve(address,uint256) returns (bool)", "function balanceOf(address) view returns (uint256)",
+  "function allowance(address,address) view returns (uint256)",
   "function deposit() payable", "function withdraw(uint256)"], runner);
 const utilized = new ethers.Contract(D.utilizedCredit, ["function utilizedCredit(address,bytes32) view returns (uint256)"], provider);
 const revoked = new ethers.Contract(D.revokedNonce, ["function isNonceUsable(address,uint256,uint256) view returns (bool)"], provider);
@@ -52,7 +54,9 @@ async function send(label, p) {
 async function readTopic() {
   const raw = [];
   for (let url = `${MIRROR}/api/v1/topics/${D.offersTopic}/messages?order=asc&limit=100`; url;) {
-    const j = await (await fetch(url)).json();
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`offers topic returned HTTP ${response.status}`);
+    const j = await response.json();
     raw.push(...j.messages);
     url = j.links?.next ? MIRROR + j.links.next : null;
   }
@@ -85,14 +89,21 @@ async function checkOffer(m) {
   if (m?.type !== "pwn.offer" || m.chainId !== 296) throw new Error("not an offer");
   if (m.proposalContract?.toLowerCase() !== D.elasticProposal.toLowerCase()) throw new Error("not an elastic offer");
   const p = m.proposal, credit = tok(p.creditAddress), coll = tok(p.collateralAddress);
+  if (!p.isOffer || p.loanContract?.toLowerCase() !== D.simpleLoan.toLowerCase()) throw new Error("not a lender offer for this loan contract");
   if (!credit || !coll || credit === coll) throw new Error("not a USDC/WHBAR offer");
   if ((await elastic.getProposalHash(p)) !== m.proposalHash) throw new Error("hash mismatch");
   if (ethers.recoverAddress(m.proposalHash, m.signature).toLowerCase() !== p.proposer.toLowerCase()) throw new Error("bad signature");
   if (BigInt(p.expiration) <= BigInt((await provider.getBlock("latest")).timestamp)) throw new Error("expired");
   if (!(await revoked.isNonceUsable(p.proposer, p.nonceSpace, p.nonce))) throw new Error("revoked");
-  const left = BigInt(p.availableCreditLimit) - await utilized.utilizedCredit(p.proposer, p.utilizedCreditId);
-  const lenderHas = await credit.c.balanceOf(p.proposer);
-  const max = left < lenderHas ? left : lenderHas;
+  const [balance, allowance] = await Promise.all([
+    credit.c.balanceOf(p.proposer), credit.c.allowance(p.proposer, D.simpleLoan),
+  ]);
+  let max = balance < allowance ? balance : allowance;
+  const limit = BigInt(p.availableCreditLimit);
+  if (limit > 0n) {
+    const remaining = limit - await utilized.utilizedCredit(p.proposer, p.utilizedCreditId);
+    if (remaining < max) max = remaining;
+  }
   if (max < BigInt(p.minCreditAmount)) throw new Error("credit used up");
   if (p.allowedAcceptor !== ethers.ZeroAddress && p.allowedAcceptor.toLowerCase() !== wallet?.address.toLowerCase()) throw new Error("reserved for another borrower");
   return { p, max, credit, coll };

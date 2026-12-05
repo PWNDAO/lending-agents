@@ -1,6 +1,6 @@
 // Loan offers and requests over HCS (format: docs/offer-format.md). Amounts are whole units of tUSD (credit) / tCOL (collateral).
 //   node offers.mjs create-topic                                   # once; prints the topic id for deployments/hedera-testnet.json
-//   node offers.mjs request [credit] [collateral] [maxInterest] [durationSec] [note...]
+//   node offers.mjs request [credit] [collateral] [maxInterest] [durationSec] [note...] [--credit SYMBOL] [--collateral SYMBOL]
 //                                                                  # borrower: publish what it wants
 //   node offers.mjs reply <requestSeq> [interest] [rationale...]   # lender: answer a request with an offer for that borrower
 //   node offers.mjs post [credit] [collateral] [interest] [durationSec] [rationale...] [--credit USDC] [--collateral tCOL] [--valid 604800]
@@ -60,12 +60,14 @@ if (cmd === "create-topic") {
   c.close();
 } else if (cmd === "request") {
   needTopic();
-  const [creditAmount = "100", collateralAmount = "1000", maxInterest = "6", durationSec = "600", ...note] = args;
-  const r = await signRequestMessage(wallets.borrower, { credit: "tUSD", creditAmount, collateral: "tCOL", collateralAmount, maxInterest, durationSec, note: note.join(" ") });
+  const [f, pos] = flags(args);
+  const credit = f.credit ?? "tUSD", collateral = f.collateral ?? "tCOL";
+  const [creditAmount = "100", collateralAmount = "1000", maxInterest = "6", durationSec = "600", ...note] = pos;
+  const r = await signRequestMessage(wallets.borrower, { credit, creditAmount, collateral, collateralAmount, maxInterest, durationSec, note: note.join(" ") });
   const c = clientFor("BORROWER_AGENT");
   const seq = await publish(c, topic, r);
   c.close();
-  console.log(`  posted request #${seq}: wants ${creditAmount} tUSD for ${collateralAmount} tCOL, max +${maxInterest}, ${durationSec}s`);
+  console.log(`  posted request #${seq}: wants ${creditAmount} ${credit} for ${collateralAmount} ${collateral}, max +${maxInterest}, ${durationSec}s`);
 } else if (cmd === "reply") {
   needTopic();
   const [seqArg, interest, ...why] = args;
@@ -75,6 +77,7 @@ if (cmd === "create-topic") {
   if (bad) throw new Error("request not usable: " + bad);
   const w = msg.body.want;
   await publishOffer({
+    credit: tokenByAddress(w.credit.address).symbol, collateral: tokenByAddress(w.collateral.address).symbol,
     creditAmount: w.credit.amount, collateralAmount: w.collateral.amount, fixedInterest: interest ?? w.maxInterest,
     durationSec: w.durationSec, acceptor: msg.body.borrower,
   }, why.join(" ") || "Answering request.", msg.seq);

@@ -112,7 +112,7 @@ async function findCreatedLoans(state) {
 const repaidEntry = (rec, extra = {}) => ({ loanId: rec.loanId, requestSeq: rec.requestSeq, borrower: rec.borrower, status: "repaid",
   principal: usdc(rec.principal), realizedCashflow: rec.expectedCashflow, interestEarned: rec.interest ?? null, ...extra });
 
-async function trackLoans(state, price) {
+async function trackLoans(state) {
   for (const [loanId, rec] of Object.entries(state.loans)) {
     if (rec.loanId === undefined || rec.finalized) continue;
     const info = await loan.getLOAN(loanId);
@@ -133,17 +133,18 @@ async function trackLoans(state, price) {
       rec.claimTx = hashscan(tx.hash);
       rec.realizedCashflow = ethers.formatUnits(info.collateral.amount, tokens[policy.collateralSymbol].decimals) + " " + policy.collateralSymbol;
       rec.finalized = true;
-      await recordLedger(state, "lender.loan.defaulted", { ...rec, status: "defaulted", priceUsdAtDecision: price.priceUsd });
+      await recordLedger(state, "lender.loan.defaulted", { ...rec, status: "defaulted", priceUsdAtDecision: rec.valuation?.priceUsd ?? null });
     }
   }
 }
 
-async function processRequest(state, message, price) {
+async function processRequest(state, message, getPrice) {
   const request = message.body;
   if (request.want?.credit?.address?.toLowerCase?.() !== tokens[policy.creditSymbol].address.toLowerCase() ||
       request.want?.collateral?.address?.toLowerCase?.() !== tokens[policy.collateralSymbol].address.toLowerCase()) return { skip: "unsupported token pair" };
   const invalid = await verifyRequest(request);
   if (invalid) return { skip: invalid };
+  const price = await getPrice();
   const baseline = evaluateRequest(request, policy, { priceUsd: price.priceUsd });
   if (!baseline.ok) return { skip: baseline.reason };
   let model = null;
@@ -191,9 +192,11 @@ async function publishPending(state, record, credit, needed) {
 }
 
 async function tick(state) {
-  if (execute) await findCreatedLoans(state);
-  const price = await priceCollateralUsd({ collateralSymbol: policy.collateralSymbol });
-  console.log("WHBAR price: $" + price.priceUsd + " (" + price.source + ")");
+  if (execute) {
+    await findCreatedLoans(state);
+    await trackLoans(state);
+    saveCheckpoint(checkpointFile, state);
+  }
   const messages = await readTopic(offersTopic);
   if (execute) {
     const pending = Object.values(state.loans).filter(rec => rec.loanId === undefined);
@@ -209,9 +212,11 @@ async function tick(state) {
     }
   }
   let offers = 0;
+  let price;
+  const getPrice = () => price ??= priceCollateralUsd({ collateralSymbol: policy.collateralSymbol });
   for (const message of messages) {
     if (state.repliedRequests.has(message.seq) || message.body?.type !== "pwn.request") continue;
-    const result = await processRequest(state, message, price);
+    const result = await processRequest(state, message, getPrice);
     state.repliedRequests.add(message.seq);
     if (result.skip) console.log("  #" + message.seq + ": skip — " + result.skip);
     else {
@@ -220,10 +225,7 @@ async function tick(state) {
     }
     if (offers >= policy.maxOffersPerTick) break;
   }
-  if (execute) {
-    await trackLoans(state, price);
-    saveCheckpoint(checkpointFile, state);
-  }
+  if (execute) saveCheckpoint(checkpointFile, state);
 }
 
 const state = loadCheckpoint(checkpointFile);
