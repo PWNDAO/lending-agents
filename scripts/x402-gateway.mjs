@@ -35,7 +35,7 @@ import dotenv from "dotenv";
 import { paymentMiddleware } from "@x402/express";
 import { HTTPFacilitatorClient, x402ResourceServer } from "@x402/core/server";
 import { ExactHederaScheme } from "@x402/hedera/exact/server";
-import { hbarUsd, parseQuoteRequest, quote } from "./lib/quote.mjs";
+import { hbarUsd, offersView, parseQuoteRequest, quote } from "./lib/quote.mjs";
 import { idempotency } from "./lib/idempotency.mjs";
 import { loadCatalog, priceChat, priceList } from "./lib/llm-pricing.mjs";
 import { agentView } from "./lib/agent-view.mjs";
@@ -208,7 +208,7 @@ app.get("/", (req, res) => res.json({
       defaultModel: PRICING.defaultModel, models: "GET /v1/models", maxTokens: PRICING.maxTokensCap, defaultMaxTokens: 1024,
     },
   },
-  docs: { guide: "/llms.txt", openapi: "/openapi.json", agentAudit: "/agent", usage: "/usage", matchmaker: "/matchmaker" },
+  docs: { guide: "/llms.txt", openapi: "/openapi.json", agentAudit: "/agent", usage: "/usage", matchmaker: "/matchmaker", borrow: "/borrow" },
   howToPay: "x402 v2: call the endpoint, read the 402 PAYMENT-REQUIRED header, sign the Hedera transfer, retry with PAYMENT-SIGNATURE. With @x402/fetch + @x402/hedera: see scripts/x402-pay.mjs in https://github.com/PWNDAO/lending-agents. OpenAI SDK: new OpenAI({ baseURL: '<this url>/v1', apiKey: 'x402', fetch: payingFetch }).",
   lender: { hederaAccount: D.lenderAgent.accountId, hcs10Inbound: D.lenderAgent.inboundTopic, erc8004: D.erc8004?.lender?.agentId, offersTopic: D.offersTopic },
 }));
@@ -282,6 +282,19 @@ app.get("/usage/data", async (req, res) => {
     res.json(await usageView({ payTo: PAY_TO, facilitator: FACILITATOR, network: NETWORK, budget: { dailyLlmUsd: DAILY_LLM_USD, spentTodayUsd: +spentToday().toFixed(6) },
       names: { [D.autoLender?.accountId]: "lender agent", [D.lenderAgent?.accountId]: "lender (payTo)" } }));
   } catch (e) { res.status(502).json({ error: e.message }); }
+});
+// Borrower web app (borrower-app/, a SvelteKit SPA built to borrower-app/build): people take a loan with their own wallet.
+const BORROW_APP = new URL("../borrower-app/build/", import.meta.url).pathname;
+app.get("/borrow/data", async (req, res) => {
+  try { res.json(await offersView()); } catch (e) { res.status(502).json({ error: e.message }); }
+});
+app.use("/borrow", express.static(BORROW_APP, { index: false, redirect: false,
+  setHeaders: (res, file) => { if (file.includes("/_app/immutable/")) res.set("Cache-Control", "public, max-age=31536000, immutable"); } }));
+app.get("/borrow{/*path}", (req, res) => {
+  if (req.path.startsWith("/borrow/_app/")) return res.status(404).json({ error: "not found" });
+  const page = BORROW_APP + "200.html";
+  if (!fs.existsSync(page)) return res.status(404).json({ error: "borrower app not built: cd borrower-app && npm ci && npm run build" });
+  res.set("Cache-Control", "no-cache").sendFile(page);
 });
 app.get("/v1/models", async (req, res) => {
   try {
@@ -429,7 +442,7 @@ app.use(paymentMiddleware(routes, resourceServer));
 // Paid handlers (reached only with a verified payment; settled after a < 400 response).
 app.post("/v1/quote", async (req, res) => {
   try {
-    const out = await quote(req.quote);
+    const out = await quote(req.quote, { appUrl: baseUrl(req) + "/borrow" });
     if (req.quote.explain && out.options.length && env.OPEN_ROUTER_API_KEY && budgetAllows(0.01)) {
       try {
         // Reasoning models spend part of max_tokens on thinking, so keep it low and leave room for the answer.

@@ -1,0 +1,134 @@
+:root {
+	color-scheme: light dark;
+	font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+	line-height: 1.5;
+}
+
+body {
+	margin: 0;
+	padding: 0 1rem 3rem;
+}
+
+header,
+main {
+	max-width: 44rem;
+	margin: 0 auto;
+}
+
+header {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem 1.5rem;
+	align-items: baseline;
+	padding: 1rem 0;
+	border-bottom: 1px solid currentColor;
+}
+
+header nav {
+	display: flex;
+	gap: 1rem;
+}
+
+header .wallet {
+	margin-left: auto;
+	display: flex;
+	gap: 0.5rem;
+	align-items: baseline;
+	font-size: 0.9rem;
+}
+
+h1 {
+	font-size: 1.4rem;
+	margin: 1.5rem 0 0.5rem;
+}
+
+h2 {
+	font-size: 1.1rem;
+	margin: 1.5rem 0 0.5rem;
+}
+
+table {
+	width: 100%;
+	border-collapse: collapse;
+	margin: 0.75rem 0;
+}
+
+th,
+td {
+	text-align: left;
+	padding: 0.35rem 0.5rem;
+	border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+	vertical-align: top;
+}
+
+td.num {
+	text-align: right;
+	font-variant-numeric: tabular-nums;
+}
+
+ul.plain {
+	list-style: none;
+	padding: 0;
+}
+
+ul.plain > li {
+	padding: 0.5rem 0;
+	border-bottom: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+}
+
+button {
+	font: inherit;
+	padding: 0.35rem 0.75rem;
+	cursor: pointer;
+}
+
+button:disabled {
+	cursor: default;
+	opacity: 0.6;
+}
+
+.muted {
+	opacity: 0.7;
+	font-size: 0.9rem;
+}
+
+.error {
+	color: #b00;
+}
+
+dialog {
+	max-width: 32rem;
+	border: 1px solid currentColor;
+	padding: 1rem 1.25rem;
+}
+
+dialog::backdrop {
+	background: rgb(0 0 0 / 0.4);
+}
+
+.wallets {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	align-items: flex-start;
+	margin: 0.5rem 0 1rem;
+}
+
+.wallets img {
+	width: 1.25rem;
+	height: 1.25rem;
+	vertical-align: middle;
+	margin-right: 0.5rem;
+}
+
+label input[type='text'] {
+	font: inherit;
+	padding: 0.3rem 0.4rem;
+	width: 10rem;
+}
+
+section.notice {
+	border: 1px solid currentColor;
+	padding: 0.75rem 1rem;
+	margin: 1rem 0;
+}

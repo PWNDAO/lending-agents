@@ -1,0 +1,53 @@
+import { parseAbi, type Abi } from 'viem';
+import deployments from '../../../deployments/hedera-testnet.json';
+import abis from '../../../borrower-kit/abi.json';
+import type { Hex } from './steps.js';
+
+export const RPC = 'https://testnet.hashio.io/api';
+export const MIRROR = 'https://testnet.mirrornode.hedera.com';
+export const HASHSCAN = 'https://hashscan.io/testnet';
+export const OFFERS_URL = '/borrow/data';
+export const REOWN_PROJECT_ID = '3ebfeca66b0cc48c446ee4816a5c8e69'; // public WalletConnect/Reown project ID
+export const ZERO: Hex = '0x0000000000000000000000000000000000000000';
+
+export const LOAN = {
+	address: deployments.simpleLoan as Hex,
+	id: deployments.simpleLoanContractId
+}; // 0.0.11717026
+export const ELASTIC = deployments.elasticProposal as Hex;
+export const USDC = {
+	address: deployments.testTokens.USDC.address as Hex,
+	id: deployments.testTokens.USDC.tokenId,
+	decimals: 6,
+	symbol: 'USDC',
+	hts: true
+} as const; // 0.0.429274
+export const WHBAR = {
+	address: deployments.testTokens.WHBAR.address as Hex,
+	id: deployments.testTokens.WHBAR.contractId,
+	decimals: 8,
+	symbol: 'WHBAR',
+	hts: false
+} as const; // 0.0.5816542
+
+export const loanAbi = abis.loan as Abi;
+export const elasticAbi = abis.elasticProposal as Abi;
+export const tokenAbi = parseAbi([
+	'function approve(address,uint256) returns (bool)',
+	'function balanceOf(address) view returns (uint256)',
+	'function associate() returns (int64)',
+	'function deposit() payable',
+	'function withdraw(uint256)'
+]);
+
+// Same limits as borrower-kit/borrow.mjs GAS (measured on testnet; Hedera charges at least 80% of the limit).
+export const GAS = {
+	associate: 1_000_000,
+	deposit: 100_000,
+	approveErc20: 100_000,
+	approveHts: 1_000_000,
+	create: 700_000,
+	repay: 1_200_000,
+	withdraw: 100_000
+};
+export const HBAR_FEE_RESERVE = 500_000_000n; // 5 HBAR in tinybars, kept for fees like borrow.mjs

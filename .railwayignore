@@ -8,3 +8,6 @@ docs/
 **/.cache/
 .env
 .env.*
+
+borrower-app/build/
+borrower-app/.svelte-kit/
