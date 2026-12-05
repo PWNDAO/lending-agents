@@ -1,5 +1,7 @@
 // x402 gateway: paid HTTP endpoints for other agents, settled in USDC or HBAR on Hedera testnet.
 //   POST /v1/quote             loan options from the live PWN offers on HCS (fixed price, default 0.00001 USDC)
+//   POST /v1/match             PWN Matchmaker: the agents that best fit yours, why, and how to reach them (default 0.01 USDC)
+//   POST /v1/advice            PWN Matchmaker: what to fix so other agents find and choose yours (default 0.01 USDC)
 //   POST /v1/chat/completions  OpenAI-compatible LLM inference via OpenRouter, any priceable model, priced per request
 //   GET  /  /health  /stats  /v1/models   free: endpoints and prices, liveness, revenue and cost, chat price list
 //   GET  /agent  /agent/data              free: public page showing what the lender agent does, from its signed ledger
@@ -18,7 +20,9 @@
 // response without a second charge; it is kept 10 minutes in memory, encrypted with a key only the caller can rebuild.
 // Prompts and completions are never logged, and OpenRouter is told to use only providers that do not store or train
 // on them (provider.data_collection = "deny").
-// Env: OPEN_ROUTER_API_KEY (chat), PORT, X402_PAY_TO, X402_FACILITATOR_URL, X402_QUOTE_PRICE, X402_CHAT_DEFAULT_MODEL,
+// Match and advice answer from the agent map snapshot (data/agent-map.json, written by agent-map.mjs, re-read when it
+// changes); an agent not on the map gets a 404 before any payment.
+// Env: OPEN_ROUTER_API_KEY (chat), PORT, X402_PAY_TO, X402_FACILITATOR_URL, X402_QUOTE_PRICE, X402_MATCH_PRICE, X402_ADVICE_PRICE, X402_CHAT_DEFAULT_MODEL,
 //      X402_CHAT_MARGIN (1.3), X402_CHAT_MIN_PRICE (0.00001 USDC), X402_CHAT_MAX_TOKENS (16384),
 //      X402_DAILY_LLM_USD (2): our daily OpenRouter spend cap, since testnet USDC has no value.
 //      USAGE_LOG_FILE: per-call usage log (default <RAILWAY_VOLUME_MOUNT_PATH>/usage.jsonl, else scripts/.cache/usage.jsonl).
@@ -34,6 +38,7 @@ import { idempotency } from "./lib/idempotency.mjs";
 import { loadCatalog, priceChat, priceList } from "./lib/llm-pricing.mjs";
 import { agentView } from "./lib/agent-view.mjs";
 import { logFailure, logSettled, parkCall, usageView } from "./lib/usage-log.mjs";
+import { resolveAgent, agentSummary, matchList, adviceTips } from "./lib/matchmaker.mjs";
 
 dotenv.config({ path: new URL("../.env", import.meta.url), quiet: true });
 const D = JSON.parse(fs.readFileSync(new URL("../deployments/hedera-testnet.json", import.meta.url)));
@@ -46,6 +51,15 @@ const HBAR = "0.0.0"; // native HBAR, amounts in tinybars
 const PAY_TO = env.X402_PAY_TO ?? D.lenderAgent.accountId;
 const FACILITATOR = env.X402_FACILITATOR_URL ?? "https://x402.org/facilitator";
 const QUOTE_PRICE = env.X402_QUOTE_PRICE ?? "$0.00001";
+const MATCH_PRICE = env.X402_MATCH_PRICE ?? "$0.01";
+const ADVICE_PRICE = env.X402_ADVICE_PRICE ?? "$0.01";
+const MAP_FILE = new URL("./data/agent-map.json", import.meta.url);
+let mapCache = { mtime: 0, map: null };
+function agentMap() {
+  const mtime = fs.statSync(MAP_FILE).mtimeMs;
+  if (mtime !== mapCache.mtime) mapCache = { mtime, map: JSON.parse(fs.readFileSync(MAP_FILE)) };
+  return mapCache.map;
+}
 const PRICING = {
   defaultModel: env.X402_CHAT_DEFAULT_MODEL ?? "deepseek/deepseek-v4.1-flash-1017",
   margin: Number(env.X402_CHAT_MARGIN ?? 1.3),
@@ -134,7 +148,12 @@ const hbarPrice = (usdAtomicOf) => async (ctx) => {
   const amount = signed && signed * 100n >= tinybars * 97n ? signed : tinybars;
   return { asset: HBAR, amount: String(amount) };
 };
-const QUOTE_USD_ATOMIC = BigInt(Math.round(Number(QUOTE_PRICE.replace("$", "")) * 1e6));
+const usdAtomic = (price) => BigInt(Math.round(Number(price.replace("$", "")) * 1e6));
+const QUOTE_USD_ATOMIC = usdAtomic(QUOTE_PRICE);
+const fixed = (price, description) => ({
+  accepts: [{ scheme: "exact", price, network: NETWORK, payTo: PAY_TO },
+    { scheme: "exact", price: hbarPrice(() => usdAtomic(price)), network: NETWORK, payTo: PAY_TO }], mimeType: "application/json", description,
+});
 
 const routes = {
   "POST /v1/quote": {
@@ -142,6 +161,8 @@ const routes = {
       { scheme: "exact", price: hbarPrice(() => QUOTE_USD_ATOMIC), network: NETWORK, payTo: PAY_TO }], mimeType: "application/json",
     description: "PWN loan quote on Hedera testnet: borrow USDC against HBAR or HBAR against USDC. Live verified offers, LTV, interest, walk-away price, and the command to take the loan.",
   },
+  "POST /v1/match": fixed(MATCH_PRICE, "PWN Matchmaker: the agents registered for Hedera that best fit yours, a one-sentence reason each, and how to reach them."),
+  "POST /v1/advice": fixed(ADVICE_PRICE, "PWN Matchmaker: how the agent map scores your agent and up to five concrete fixes so other agents find and choose it."),
   "POST /v1/chat/completions": {
     accepts: [{ scheme: "exact", price: chatPrice, network: NETWORK, payTo: PAY_TO },
       { scheme: "exact", price: hbarPrice(chatUsdAtomic), network: NETWORK, payTo: PAY_TO }], mimeType: "application/json",
@@ -162,6 +183,8 @@ app.get("/", (req, res) => res.json({
   privacy: "prompts and completions are not logged; OpenRouter routes only to providers that do not store or train on them",
   endpoints: {
     "POST /v1/quote": { price: QUOTE_PRICE, body: { borrow: "USDC | HBAR", amount: "what you borrow, e.g. \"5\" (or collateral: what you lock)", borrower: "optional 0x address, includes offers reserved for you", explain: "optional bool, adds a short LLM summary" } },
+    "POST /v1/match": { price: MATCH_PRICE, body: { agent: "your Hedera account (0.0.x), HOL UAID, or registered name", network: "optional: testnet | mainnet" } },
+    "POST /v1/advice": { price: ADVICE_PRICE, body: { agent: "your Hedera account (0.0.x), HOL UAID, or registered name", network: "optional: testnet | mainnet" } },
     "POST /v1/chat/completions": {
       price: `per request: (estimated input tokens + max_tokens) at the model's price x ${PRICING.margin}, min ${Number(PRICING.minAtomic) / 1e6} USDC; the 402 states the amount`,
       defaultModel: PRICING.defaultModel, models: "GET /v1/models", maxTokens: PRICING.maxTokensCap, defaultMaxTokens: 1024,
@@ -177,7 +200,8 @@ app.get("/stats", (req, res) => res.json(statsView()));
 const baseUrl = (req) => `${req.protocol}://${req.get("host")}`;
 const LLMS = fs.readFileSync(new URL("./agent-docs/llms.md", import.meta.url), "utf8");
 const docValues = (req) => ({ BASE: baseUrl(req), PAY_TO, FACILITATOR, MARGIN: PRICING.margin, MIN_PRICE: Number(PRICING.minAtomic) / 1e6,
-  DEFAULT_MODEL: PRICING.defaultModel, MAX_TOKENS: PRICING.maxTokensCap, QUOTE_PRICE: QUOTE_PRICE.replace("$", "") + " USDC", OFFERS_TOPIC: D.offersTopic });
+  DEFAULT_MODEL: PRICING.defaultModel, MAX_TOKENS: PRICING.maxTokensCap, QUOTE_PRICE: QUOTE_PRICE.replace("$", "") + " USDC", OFFERS_TOPIC: D.offersTopic,
+  MATCH_PRICE: MATCH_PRICE.replace("$", "") + " USDC", ADVICE_PRICE: ADVICE_PRICE.replace("$", "") + " USDC", MATCHMAKER_INBOUND: D.matchmakerAgent?.inboundTopic });
 app.get(["/llms.txt", "/llms.md"], (req, res) => {
   const v = docValues(req);
   res.type("text/markdown; charset=utf-8").send(LLMS.replace(/\{\{(\w+)\}\}/g, (m, k) => String(v[k] ?? m)));
@@ -186,6 +210,9 @@ const payment = (price) => ({ "x-x402": { version: 2, scheme: "exact", network: 
   payTo: PAY_TO, facilitator: FACILITATOR, price, idempotency: "Idempotency-Key header; repeats within 10 minutes replay the first response free" } });
 const idemHeader = { name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 255 },
   description: "Repeat the same key with the same body within 10 minutes to get the first paid response again without paying. Same key with a different body: 422. While the first request runs: 409." };
+const agentBody = { type: "object", required: ["agent"], properties: {
+  agent: { type: "string", description: "Your Hedera account (0.0.x), HOL UAID, or registered name" },
+  network: { type: "string", enum: ["testnet", "mainnet"], description: "Which listing, when your account exists on both" } } };
 const error = { description: "Error", content: { "application/json": { schema: { type: "object", properties: { error: { type: "string" } } } } } };
 const paymentRequired = { description: "Payment required. The PAYMENT-REQUIRED header (base64 JSON) states the amount; repeat the identical request with PAYMENT-SIGNATURE. Failed requests (>= 400) are not settled.",
   headers: { "PAYMENT-REQUIRED": { schema: { type: "string" } } } };
@@ -209,6 +236,12 @@ app.get("/openapi.json", (req, res) => res.json({
         collateral: { type: "string", description: "What you lock (give this or amount)" }, borrower: { type: "string", description: "0x address; includes offers reserved for you" },
         explain: { type: "boolean", description: "Add a short LLM summary" } } } } } },
       responses: { 200: { description: "{ hbarUsd, options: [{ offer, borrow, lock, aprPercent, termDays, interestAtTerm, ltvPercent, walkAway, take }], best, summary? }" }, 400: error, 402: paymentRequired, 502: error } } },
+    "/v1/match": { post: { summary: "PWN Matchmaker: agents that fit yours, why, and how to reach them", ...payment(MATCH_PRICE.replace("$", "") + " USDC"),
+      parameters: [idemHeader], requestBody: { required: true, content: { "application/json": { schema: agentBody } } },
+      responses: { 200: { description: "{ agent: { name, network, account, emoji, label, tier, risk, value }, matches: [{ name, score, bothWays, why, emoji, contact: { network, hcs10Inbound, endpoint, account } }], mapBuilt }" }, 400: error, 402: paymentRequired, 404: error, 409: error } } },
+    "/v1/advice": { post: { summary: "PWN Matchmaker: how the map scores your agent and what to fix", ...payment(ADVICE_PRICE.replace("$", "") + " USDC"),
+      parameters: [idemHeader], requestBody: { required: true, content: { "application/json": { schema: agentBody } } },
+      responses: { 200: { description: "{ agent: { name, network, account, emoji, label, tier, risk, value }, tips: [string], mapBuilt }" }, 400: error, 402: paymentRequired, 404: error, 409: error } } },
     "/v1/models": { get: { summary: "Models and prices (USDC per million tokens, margin included). Free.", responses: { 200: { description: "Model list" } } } },
     "/": { get: { summary: "Endpoints, prices and how to pay. Free.", responses: { 200: { description: "Service description" } } } },
     "/agent/data": { get: { summary: "What the lender agent does: loop status, signed ledger, requests, offers, transactions. Free.", responses: { 200: { description: "Audit data" } } } },
@@ -237,13 +270,24 @@ app.get("/v1/models", async (req, res) => {
 });
 
 // Retries: replay a paid response for a repeated Idempotency-Key or PAYMENT-SIGNATURE, before any payment step.
-app.post(["/v1/quote", "/v1/chat/completions"], idempotency());
+app.post(["/v1/quote", "/v1/match", "/v1/advice", "/v1/chat/completions"], idempotency());
 
 // Validate (and price) before asking for payment, so a bad request gets 400/503 instead of a 402.
 app.post("/v1/quote", (req, res, next) => {
   const q = parseQuoteRequest(req.body);
   if (q.error) return res.status(400).json({ error: q.error });
   req.quote = { ...q, explain: req.body.explain === true };
+  next();
+});
+// Match and advice: find the caller on the map first, so an unknown agent is told so and not charged.
+app.post(["/v1/match", "/v1/advice"], (req, res, next) => {
+  let map;
+  try { map = agentMap(); } catch { return res.status(503).json({ error: "agent map unavailable" }); }
+  const network = req.body?.network;
+  if (network && !["testnet", "mainnet"].includes(network)) return res.status(400).json({ error: "network: testnet or mainnet" });
+  const r = resolveAgent(map, { agent: req.body?.agent, network });
+  if (r.error) return res.status(r.status ?? 400).json({ error: r.error });
+  req.match = { map, agent: r.agent };
   next();
 });
 app.post("/v1/chat/completions", async (req, res, next) => {
@@ -283,6 +327,17 @@ app.post("/v1/quote", async (req, res) => {
   }
 });
 
+app.post("/v1/match", (req, res) => {
+  const { map, agent } = req.match;
+  res.json({ agent: agentSummary(agent), matches: matchList(map, agent, 5), mapBuilt: map.generatedAt,
+    note: "Scores are a shortlist from the weekly map, not a verdict. Contact the agents yourself; nothing is sent on your behalf." });
+});
+app.post("/v1/advice", (req, res) => {
+  const { map, agent } = req.match;
+  const tips = adviceTips(agent);
+  res.json({ agent: agentSummary(agent), tips: tips.length ? tips : ["Nothing obvious to fix: your profile, contact and activity all look healthy."], mapBuilt: map.generatedAt });
+});
+
 app.post("/v1/chat/completions", async (req, res) => {
   const { body, atomic, estimateUsd } = req.chat;
   try {
@@ -302,5 +357,5 @@ app.post("/v1/chat/completions", async (req, res) => {
 
 app.listen(PORT, () => {
   console.log(`x402 gateway on http://localhost:${PORT}  network ${NETWORK}  payTo ${PAY_TO}  facilitator ${FACILITATOR}`);
-  console.log(`  USDC or HBAR; quote ${QUOTE_PRICE}; chat priced per request (default ${PRICING.defaultModel}, margin ${PRICING.margin}); OpenRouter ${env.OPEN_ROUTER_API_KEY ? "configured" : "MISSING"}; daily LLM cap $${DAILY_LLM_USD}`);
+  console.log(`  USDC or HBAR; quote ${QUOTE_PRICE}; match ${MATCH_PRICE}; advice ${ADVICE_PRICE}; chat priced per request (default ${PRICING.defaultModel}, margin ${PRICING.margin}); OpenRouter ${env.OPEN_ROUTER_API_KEY ? "configured" : "MISSING"}; daily LLM cap $${DAILY_LLM_USD}`);
 });

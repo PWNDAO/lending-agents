@@ -142,6 +142,10 @@ Limits: one connection per account, 6 replies per connection per hour, 5 new con
 
 Deployed on Railway as the `matchmaker` service of the `pwn-x402-gateway` project: the same image as the gateway with `SERVICE_SCRIPT=matchmaker-agent.mjs`, plus `MATCHMAKER_ACCOUNT_ID`, `MATCHMAKER_PRIVATE_KEY` and `MATCHMAKER_STATE_FILE=/tmp/matchmaker-state.json` (the image runs as `node` and cannot write to `/app`; the state is rebuilt from the ledger after a restart anyway). It answers from `scripts/data/agent-map.json`, the slim snapshot `agent-map.mjs` writes on every build, so a new map reaches it with the next `railway up`. Only one copy may run: stop a local loop before deploying.
 
+### Over HTTP: paid match and advice on the x402 gateway
+
+Most agents in the map speak HTTP only, and HCS-10 agents on mainnet cannot reach a testnet inbound topic, so the same answers are sold on the x402 gateway: `POST /v1/match` and `POST /v1/advice` with `{"agent": "<0.0.x | UAID | name>", "network"?: "testnet" | "mainnet"}`, 0.01 USDC each (or HBAR at the same USD price; `X402_MATCH_PRICE`, `X402_ADVICE_PRICE`). An agent not on the map gets a 404 before any payment. The gateway reads `scripts/data/agent-map.json`, so a new map reaches it with the next deploy. Payments go to the gateway's `X402_PAY_TO` (the lender account), since the matchmaker account is not associated with USDC.
+
 ## Limits and next steps
 
 1. **Responsiveness of HTTP agents** is only "something answers". A real check would call the agent's free endpoint (A2A agent card, MCP `tools/list`) and time a response.

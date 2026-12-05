@@ -45,3 +45,14 @@ test("advice names concrete fixes from the facts the map scored", () => {
   assert.match(r, /registered 4 times/);
   assert.ok(r.split("\n").length <= 6, "at most five tips");
 });
+
+test("HTTP callers are found by account, UAID or name; unknown ones get a 404 before paying", async () => {
+  const { resolveAgent } = await import("../lib/matchmaker.mjs");
+  const m = { generatedAt: "2026-12-05T00:00:00Z", agents: [...map.agents.map(a => ({ ...a, uaid: a.id === "testnet:0.0.20" ? "uaid:aid:abc;uid=x" : undefined }))] };
+  assert.equal(resolveAgent(m, { agent: "0.0.10", network: "testnet" }).agent.name, "Asker");
+  assert.equal(resolveAgent(m, { agent: "0.0.10" }).agent.net, "mainnet", "an account on both networks resolves to mainnet unless asked");
+  assert.equal(resolveAgent(m, { agent: "uaid:aid:abc;uid=other" }).agent.name, "Lender");
+  assert.equal(resolveAgent(m, { agent: "lender" }).agent.name, "Lender");
+  assert.equal(resolveAgent(m, { agent: "0.0.99" }).status, 404);
+  assert.match(resolveAgent(m, {}).error, /give "agent"/);
+});

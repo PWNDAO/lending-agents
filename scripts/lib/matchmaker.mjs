@@ -14,20 +14,52 @@ export const HELP = [
 export const agentFor = (map, account) =>
   map.agents.find(a => a.account === account && a.net === "testnet") ?? map.agents.find(a => a.account === account) ?? null;
 
+// HTTP callers name themselves by Hedera account (0.0.x, optionally with a network), UAID, or exact name.
+export function resolveAgent(map, { agent, network } = {}) {
+  const q = String(agent ?? "").trim();
+  if (!q) return { error: "give \"agent\": your Hedera account (0.0.x), your HOL UAID, or your registered name" };
+  const live = map.agents.filter(a => !a.demo);
+  let hits;
+  if (/^0\.0\.\d+$/.test(q)) hits = live.filter(a => a.account === q && (!network || a.net === network));
+  else if (q.startsWith("uaid:")) hits = live.filter(a => a.uaid && a.uaid.split(";")[0] === q.split(";")[0]);
+  else hits = live.filter(a => a.name?.toLowerCase() === q.toLowerCase() && (!network || a.net === network));
+  if (!hits.length) return { error: `${q} is not on the map built ${map.generatedAt?.slice(0, 10) ?? "recently"}. Register in the HOL registry (https://hol.org/docs/registry-broker/getting-started/first-registration/); the map is rebuilt weekly.`, status: 404 };
+  if (hits.length > 1) {
+    const byNet = hits.find(a => a.net === "mainnet") ?? hits[0];
+    if (/^0\.0\./.test(q) || q.startsWith("uaid:")) return { agent: byNet };
+    return { error: `${hits.length} agents are named "${q}"; send your account (0.0.x) or UAID instead`, status: 409 };
+  }
+  return { agent: hits[0] };
+}
+
+export const agentSummary = (a) => ({ name: a.name, network: a.net ?? null, account: a.account ?? null, emoji: a.emoji?.icon, label: a.emoji?.label,
+  tier: a.tier, risk: a.risk?.score, value: a.value?.score });
+
 const reach = (a) => a.inbound ? `HCS-10 inbound ${a.inbound} (${a.net})` : a.endpoint ? `${a.endpoint}` : "no public contact";
 const nameOf = (map, id) => map.agents.find(a => a.id === id);
 
-export function matchesFor(map, agent, n = 3) {
-  const mine = (map.pairs ?? []).filter(p => p.a === agent.id || p.b === agent.id).slice(0, n);
-  if (!mine.length) return `No likely counterparty for ${agent.name} on this week's map. Try "advice": a clearer profile is the usual reason.`;
-  return [`Best counterparties for ${agent.name}:`, ...mine.map((p, i) => {
+// The agent's best pairs as data: who, why, and how to reach them.
+export function matchList(map, agent, n = 3) {
+  return (map.pairs ?? []).filter(p => p.a === agent.id || p.b === agent.id).slice(0, n).map(p => {
     const other = nameOf(map, p.a === agent.id ? p.b : p.a);
-    return `${i + 1}. ${other?.name ?? "?"} (score ${p.score}${p.mutual ? ", both ways" : ""}): ${p.fitWhy ?? p.directions?.[0]?.why?.[0] ?? ""} Contact: ${other ? reach(other) : "?"}`;
-  })].join("\n");
+    return {
+      name: other?.name ?? "?", score: p.score, bothWays: !!p.mutual, why: p.fitWhy ?? p.directions?.[0]?.why?.[0] ?? "",
+      contact: other ? { network: other.net ?? null, hcs10Inbound: other.inbound ?? null, endpoint: other.endpoint ?? null, account: other.account ?? null } : null,
+      emoji: other?.emoji?.icon ?? null,
+    };
+  });
+}
+
+export function matchesFor(map, agent, n = 3) {
+  const list = matchList(map, agent, n);
+  if (!list.length) return `No likely counterparty for ${agent.name} on this week's map. Try "advice": a clearer profile is the usual reason.`;
+  const contact = (c) => !c ? "?" : c.hcs10Inbound ? `HCS-10 inbound ${c.hcs10Inbound} (${c.network})` : c.endpoint ?? "no public contact";
+  return [`Best counterparties for ${agent.name}:`,
+    ...list.map((m, i) => `${i + 1}. ${m.name} (score ${m.score}${m.bothWays ? ", both ways" : ""}): ${m.why} Contact: ${contact(m.contact)}`)].join("\n");
 }
 
 // Concrete fixes from the same facts the map scores. Most important first.
-export function adviceFor(agent) {
+export function adviceTips(agent) {
   const tips = [], bio = (agent.bio ?? "").trim(), b = agent.behaviour ?? {}, why = agent.risk.reasons.map(r => r.why).join(" ");
   if (agent.channel === "none") tips.push("Publish a way to reach you: an HCS-10 inbound topic or a public endpoint. Right now nobody can contact you.");
   if (/localhost|example\.com|only works on the owner's machine/.test(why)) tips.push("Your endpoint points at localhost or an example domain; publish the real public URL.");
@@ -41,8 +73,13 @@ export function adviceFor(agent) {
   if (agent.copies >= 3) tips.push(`You are registered ${agent.copies} times; duplicate listings look like spam. Keep one.`);
   if (/too little to pay/.test(why)) tips.push("Your account holds almost no HBAR, so you cannot pay anyone; buyers look for agents that can transact.");
   if (agent.net === "testnet") tips.push("You are on testnet; agents with real budgets are on mainnet.");
+  return tips.slice(0, 5);
+}
+
+export function adviceFor(agent) {
+  const tips = adviceTips(agent);
   const head = `${agent.name}: ${agent.emoji.icon} ${agent.emoji.label}, risk ${agent.risk.score}/100, value ${agent.value.score}/100.`;
-  return [head, ...(tips.length ? tips.slice(0, 5).map((t, i) => `${i + 1}. ${t}`) : ["Nothing obvious to fix: your profile, contact and activity all look healthy."])].join("\n");
+  return [head, ...(tips.length ? tips.map((t, i) => `${i + 1}. ${t}`) : ["Nothing obvious to fix: your profile, contact and activity all look healthy."])].join("\n");
 }
 
 export function findAgents(map, word, n = 5) {

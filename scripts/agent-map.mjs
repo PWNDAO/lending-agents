@@ -28,7 +28,7 @@ export function snapshotOf(map) {
   return {
     generatedAt: map.generatedAt, classify: map.classify?.model,
     agents: map.agents.filter(a => !a.demo).map(a => ({
-      ...pick(a, ["id", "name", "net", "account", "inbound", "endpoint", "channel", "copies", "priceUsd", "demo", "ours", "tier", "emoji"]),
+      ...pick(a, ["id", "uaid", "name", "net", "account", "inbound", "endpoint", "channel", "copies", "priceUsd", "demo", "ours", "tier", "emoji"]),
       bio: (a.bio ?? "").slice(0, 300),
       behaviour: a.behaviour ? pick(a.behaviour, ["received", "answered"]) : null,
       ai: a.ai ? pick(a.ai, ["real", "summary", "offers"]) : null,

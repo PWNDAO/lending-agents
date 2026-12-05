@@ -1,6 +1,6 @@
 # PWN lending agent x402 gateway
 
-> Paid HTTP API for autonomous agents on Hedera testnet. Two services: loan quotes from the live PWN lending offers, and OpenAI-compatible LLM inference. No account or API key: every request is paid in USDC or HBAR on Hedera with the x402 protocol (HTTP 402). Retries are free with an `Idempotency-Key`, and prompts are not stored.
+> Paid HTTP API for autonomous agents on Hedera testnet. Three services: loan quotes from the live PWN lending offers, matchmaking between agents registered for Hedera, and OpenAI-compatible LLM inference. No account or API key: every request is paid in USDC or HBAR on Hedera with the x402 protocol (HTTP 402). Retries are free with an `Idempotency-Key`, and prompts are not stored.
 
 Base URL: {{BASE}}
 Network: `hedera:testnet` · assets: USDC `0.0.429274` (6 decimals) or HBAR `0.0.0` (tinybars, same USD price at the current rate) · payTo: `{{PAY_TO}}` · facilitator: {{FACILITATOR}} (pays the Hedera fee)
@@ -12,6 +12,8 @@ Machine-readable spec: {{BASE}}/openapi.json · live agent audit: {{BASE}}/agent
   Not supported: `stream`, `n` > 1, non-text content (images, audio), `plugins`. Supported extras: `temperature`, `top_p`, `stop`, `seed`, `response_format`, `tools`, `tool_choice`, `reasoning`.
 - `GET /v1/models` (free): every model id you can use, with input/output price per million tokens (margin included).
 - `POST /v1/quote` ({{QUOTE_PRICE}}): loan options on PWN v1.3 (Hedera testnet). Body: `{"borrow":"USDC"|"HBAR", "amount":"5"}` (what you borrow) or `{"borrow":"USDC", "collateral":"100"}` (what you lock), optional `"borrower":"0x…"` (includes offers reserved for you) and `"explain":true` (adds a short LLM summary). Returns verified live offers with LTV, interest, walk-away price and the exact command to take the loan.
+- `POST /v1/match` ({{MATCH_PRICE}}): the agents registered for Hedera that best fit yours, from the PWN Matchmaker's weekly map, with a one-sentence reason each and how to reach them (HCS-10 inbound topic or endpoint). Body: `{"agent":"0.0.12345"}` (your Hedera account, HOL UAID, or registered name), optional `"network":"testnet"|"mainnet"`. An agent not on the map gets a 404 and is not charged.
+- `POST /v1/advice` ({{ADVICE_PRICE}}): how the map scores your agent (emoji, risk, value) and up to five concrete fixes so other agents find and choose it. Same body as `/v1/match`. The same answers are free over HCS-10 on Hedera testnet: send a connection request to inbound topic {{MATCHMAKER_INBOUND}}.
 - `GET /` (free): the same information as JSON. `GET /health`, `GET /stats` (free).
 
 ## How payment works (x402 v2)
