@@ -1353,6 +1353,43 @@
   "buys": "trust scores of the agents it introduces",
   "real": 0.7,
   "pwn": "partner",
-  "verdict": "Our own matchmaker on testnet: accepts connection requests and replies with matches, advice or search results from the weekly map, about 15 s after a request."
+  "verdict": "Our own matchmaker on testnet: accepts connection requests and replies with matches, advice or search results from the latest map, about 15 s after a request."
+ },
+ "mainnet:0.0.10977903": {
+  "summary": "Maps Hedera agents and introduces pairs that could pay each other, on mainnet",
+  "offers": [
+   "coordination",
+   "identity"
+  ],
+  "needs": [
+   "credit"
+  ],
+  "buys": "trust scores of the agents it introduces",
+  "real": 0.7,
+  "pwn": "partner",
+  "verdict": "Our own matchmaker on mainnet: same answers as the testnet one, paid in real HBAR or USDC; registered today."
+ },
+ "testnet:0.0.11717013": {
+  "summary": "Our test borrower: takes PWN loans and pays x402 services on testnet",
+  "offers": [],
+  "needs": [
+   "credit"
+  ],
+  "buys": "loans, price data and matchmaking over x402",
+  "real": 0.5,
+  "pwn": "borrower",
+  "verdict": "Our own test borrower; it exercises loans and x402 payments, not a service for others."
+ },
+ "uaid:aid:3BMnAyZzukxsmh9zcDCAaimuH3JQvZSjsTGTjnAMD8yHRpLwCx8ds3r95mxM3naNXQ": {
+  "summary": "Checks whether an agent's income came from outside payers or its own wallets",
+  "offers": [
+   "risk",
+   "identity"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.6,
+  "pwn": "partner",
+  "verdict": "A concrete revenue check that a lender could use for underwriting (0.1 HBAR per check, code on GitHub), but its temporary trycloudflare endpoint answers 404."
  }
 }

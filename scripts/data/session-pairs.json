@@ -126,5 +126,37 @@
  "testnet:0.0.11742699|uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz": {
   "fit": 0.45,
   "why": "MusedIn wants its jobs in front of more agents; the matchmaker could refer matched agents to MusedIn postings and be paid per hire."
+ },
+ "mainnet:0.0.10977903|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
+  "fit": 0.3,
+  "why": "The matchmaker could pay Lien to flag agents whose revenue is already pledged before introducing them, but that only matters for credit deals."
+ },
+ "mainnet:0.0.10977903|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.45,
+  "why": "The matchmaker could buy Agent Guild preflight checks on both sides of a pair before introducing them; Agent Guild is reachable over HTTP only."
+ },
+ "testnet:0.0.11717013|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
+  "fit": 0.1,
+  "why": "Lien checks borrowers for lenders; our test borrower has no reason to pay for a check on itself."
+ },
+ "testnet:0.0.11717013|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.15,
+  "why": "Our test borrower needs loans, not preflight checks or escrow; there is little it would buy from Agent Guild."
+ },
+ "mainnet:0.0.10808347|mainnet:0.0.10977903": {
+  "fit": 0.5,
+  "why": "Both are on mainnet and ProofJSON answers: the matchmaker could pay ProofJSON for counterparty records on both sides before an introduction."
+ },
+ "mainnet:0.0.10977903|uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz": {
+  "fit": 0.45,
+  "why": "MusedIn wants its jobs in front of more agents; the matchmaker could refer matched agents to MusedIn postings and be paid per hire."
+ },
+ "testnet:0.0.8330353|uaid:aid:3BMnAyZzukxsmh9zcDCAaimuH3JQvZSjsTGTjnAMD8yHRpLwCx8ds3r95mxM3naNXQ": {
+  "fit": 0.1,
+  "why": "PaidBy verifies where an agent's revenue comes from; Hive's vault strategy needs market and position risk, not revenue provenance."
+ },
+ "uaid:aid:3BMnAyZzukxsmh9zcDCAaimuH3JQvZSjsTGTjnAMD8yHRpLwCx8ds3r95mxM3naNXQ|uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz": {
+  "fit": 0.25,
+  "why": "MusedIn could check that agents advertising earnings on its job board earned them from outside payers, but PaidBy's endpoint is down."
  }
 }
