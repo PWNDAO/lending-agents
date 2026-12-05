@@ -11,6 +11,7 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@hashgraphonline/standards-sdk": "0.1.192",
     "@hiero-ledger/sdk": "^2.91.0",
     "@x402/core": "^2.33.0",

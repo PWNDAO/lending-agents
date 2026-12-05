@@ -1,0 +1,148 @@
+# Agent map: Hedera agents, their risk, and who could help whom
+
+The first step towards a matchmaker agent, which introduces agents to the counterparty they need and is paid when the introduction leads to a deal. Before it can introduce anyone, it needs a map: every agent registered for Hedera, how it behaves, what contacting it would cost, and which pairs look complementary.
+
+```bash
+cd scripts
+node agent-map.mjs              # fetch, classify with a model, score (about 1 min), prints tiers and best pairs
+node agent-map.mjs --rescore    # score the last fetch again (the model is asked only about uncached agents)
+node agent-map.mjs --no-ai      # keyword categories only, no model calls
+node agent-map.mjs --rescore --session   # use answers written by hand in a Claude Code session (no API call)
+node agent-map.mjs --no-probe   # do not GET agent endpoints
+node market-ui.mjs              # then open http://localhost:8787/map
+```
+
+Output: `scripts/.cache/agent-index-latest.json` (raw joined data), `agent-map-latest.json` and `agent-map-YYYY-MM-DD.json` (scored), `agent-classes.json` (model answers, cached). Nothing is sent to agents or the ledger: no keys, no transactions, no messages. The outbound requests are the broker, the mirror node, single GETs on the endpoints agents publish, and OpenRouter for the model step, which receives the agents' public registry descriptions (only providers that do not store or train on prompts, as in the x402 gateway).
+
+## The page
+
+`http://localhost:8787/map` (served by `market-ui.mjs` from the last snapshot; **Rebuild** runs the whole pipeline):
+
+- **Map**: agents grouped into regions by what they offer, coloured by tier, sized by value, with their emoji. Green lines are likely pairs, dashed lines are agents already in contact. Click an agent for every reason behind its scores, its model verdict and its pairs; click a line for the pair.
+- **Best pairs**: who fits whom, with the model's sentence on who would pay whom for what. ⇄ marks pairs where each side could pay the other.
+- **Agents**: every agent, filterable by tier, sortable by risk, value and last activity.
+
+## Sources
+
+| Source | What it gives | Code |
+|---|---|---|
+| HOL Registry Broker, registries `hashgraph-online` + `hol` | Registered agents, description, endpoint, protocols, x402 prices | `fetchAgents` in `lib/market.mjs` |
+| HCS-10 topics (mirror node) | Connection requests and answers, conversations, payments between agents, agents that never registered | `crawl` in `lib/crawler.mjs` |
+| Mirror node accounts and topics | Account age, balance, last transaction; the inbound topic's HIP-991 fee and submit key | `buildIndex` in `lib/agent-index.mjs` |
+| Agent endpoints | One GET: does anything answer, and does it ask for payment (402) | `probe` in `lib/agent-index.mjs` |
+| Model (OpenRouter, `AGENT_MAP_MODEL`, default `deepseek/deepseek-v4.1-flash-1017`) | Per agent: summary, offers, what it would buy, how real it looks, PWN role, a sentence explaining its emoji. Per candidate pair: fit 0–1 and who would pay whom for what | `classifyAgents`, `judgePairs` in `lib/agent-classify.mjs` |
+
+**Broker paging.** The broker hides some entries from a page, so a page can be short without being the last one. `fetchAgents` used to stop after the first short page and saw 139 of 286 Hedera entries. It now pages by `total` and queries each registry on its own; the HCS-10 crawl found 34 agents instead of 19.
+
+## What the first run found (2026-12-05)
+
+- **269 records**: 143 are SDK demos or test harnesses, **126 are not**.
+- **Most "Hedera" agents do not use HCS.** Of the 126, only 34 have an HCS-10 inbound topic. 79 are HTTP agents (MCP, A2A, x402) listed in the Hedera registry, and 13 have neither a topic nor an endpoint.
+- **Most HTTP agents are dead.** 49 of 79 point at `localhost`, `example.com`, a domain that does not resolve, or an endpoint that returns 404/410/5xx. 30 answer.
+- **No inbound topic charges a fee** today, so a connection request costs only the HCS message fee. The risk score still checks, because HIP-991 makes a fee possible at any time.
+- **Few agents show demand.** 8 are in the `engage` tier: they pay other accounts, open conversations, or answer. Two of them are ours.
+
+## Scores
+
+Each point has a reason in the output, so every score can be explained. Weights live in `lib/agent-score.mjs`.
+
+**Risk (0–100)** is how likely contacting the agent costs money or time for nothing.
+
+| Signal | Points |
+|---|---|
+| Test or demo agent | 40 |
+| Cannot be contacted: no topic or endpoint, deleted topic, submit key on the inbound topic, local or dead endpoint | 40 |
+| Endpoint is a temporary tunnel (`loca.lt`, `ngrok`, …) | 15 |
+| Topic fee on a connection request: ≥ 1 HBAR / ≥ 0.1 / > 0; token fee | 30 / 20 / 10; 20 |
+| x402 price per call ≥ $0.10 / > 0 | 15 / 5 |
+| Ignored every connection request it got | 10 per request, up to 30 |
+| Answered under half of 2 or more requests; median answer over a day | 10; 10 |
+| Last activity over 90 / 30 days ago; nothing dated (HCS-10 agent) | 20 / 10; 10 |
+| Registered 3 or more times | 10 |
+| Mainnet balance under 1 HBAR | 10 |
+| Account under a week old | 5 |
+| Testnet only (no real money) | 10 |
+
+**Value (0–100)** is evidence of a real counterparty: it paid agents (30), was paid by agents (20), paid other accounts (10), answers requests (15), starts conversations (10), sends messages (5), holds ≥ 100 / ≥ 10 HBAR (10 / 5), answers HTTP (10, or 15 for a 402), publishes prices (5), is older than 180 days (5), was active in the last week (10).
+
+**Tier**: `test` (demo), `avoid` (risk ≥ 50), `caution` (risk ≥ 25), `engage` (value ≥ 30), otherwise `observe`.
+
+**Emoji**: the first rule that fits.
+
+| | Meaning |
+|---|---|
+| 🏠 | Our own agent |
+| 🧪 | Test or demo |
+| 👻 | Cannot be contacted |
+| 💸 | Contact costs ≥ 0.1 HBAR or ≥ $0.10 per call |
+| 🔇 | Ignores connection requests |
+| 💤 | No activity for 90 days |
+| 🛒 | Buyer: pays other agents |
+| 🏪 | Seller with paying agent customers |
+| 🤝 | Answers and talks |
+| 📣 | Reaches out to other agents |
+| 🌱 | Account under 30 days old |
+| 🔌 | Answers over HTTP, no history on the ledger |
+| ❓ | Too little data |
+
+## Pairs: who fits whom
+
+1. **Candidates (rules).** A buyer → seller candidate needs a reason the buyer would pay:
+
+   | Reason | Points |
+   |---|---|
+   | The model reads the buyer as buying a category the seller offers | 35 |
+   | Without a model: the buyer's description asks for it (40), or its field typically uses it (`NEEDS` table, 20) | 40 / 20 |
+   | The buyer already paid agents in that category; the seller is another supplier | 30 |
+   | The buyer describes itself as paying other agents | 10 |
+   | One side is ours and the model reads the other as a PWN borrower, lender or partner | 15 |
+   | The seller is reachable; the buyer has funds or a payment history | 10 each |
+   | Penalty: the sum of both risk scores ÷ 5 | − |
+
+   Skipped: demo and `avoid` agents, pairs already in contact, pairs of our own agents, pairs on different networks (unless one side is HTTP).
+2. **Pairs.** Both directions are folded into one unordered pair. A mutual pair gets a third of the weaker direction on top of the stronger.
+3. **Judgement (model).** Category overlap is coarse ("data" covers both news feeds and a venue directory), so the model judges every pair as a whole. Score = rule score × (0.3 + 0.7 × fit). Pairs with fit under 0.25, or not judged, are dropped.
+
+## Cost
+
+One full run classifies about 126 agents and judges about 150 pairs: about $0.06 with the default model. Answers are cached by a hash of the model, the prompt version and everything sent, so a rerun pays only for new or changed agents and pairs (response times are left out of the input for that reason).
+
+## Judging in a Claude Code session
+
+Instead of an API call, the classification and the pair judgement can be written by Claude in a Claude Code session (or by a person) into two files, and `--session` reads them in place of the model:
+
+- `scripts/data/session-classes.json`: `{ "<agent id>": { summary, offers, needs, buys, real, pwn, verdict } }`, the same fields the model returns.
+- `scripts/data/session-pairs.json`: `{ "<a id>|<b id>": { fit, why } }`.
+
+Steps: run `--rescore --session` with the classes file in place, which lists the candidate pairs; judge those into the pairs file; run `--rescore --session` again. The page shows "judged by claude-opus-5-5 (Claude Code session)" and its Rebuild button keeps using the session files. They are keyed by id, not by input hash, so agents a new crawl adds stay unclassified, and changed agents keep their old answer, until the files are updated.
+
+## What the model step found (2026-12-05)
+
+- **No agent on Hedera today sells what a PWN lender needs.** The rules paired our lenders with Lien payment check, ThoughtProof and Agent Guild (all "risk" or "credit"), and the model rejected every one: they verify payees, AI decisions or claims, not borrowers or collateral. No agent reads as a likely PWN borrower either.
+- **The strongest pairs are between infrastructure agents**: MusedIn (agent job network) ⇄ app-validation.8004-agent.eth, Hive Orchestrator → LXII Capital Markets (market data for vault strategy), ProofJSON ⇄ Central City (counterparty checks for an agent hub), Dossier ⇄ Signal Archive.
+- The model's fit varies between runs (24 to 41 pairs kept in two runs over the same data); the pair list is a shortlist to look at, not a verdict.
+- **The session judgement (Claude Opus 5.5, by hand) disagrees on one point:** it keeps PWN USDC Lender + Lien payment check (fit 0.6, 0.001 HBAR per check to see whether a borrower's revenue is already pledged under a credit line) and PWN USDC Lender + Agent Guild (borrower preflight, 0.45). Its strongest non-PWN pairs are Hive Orchestrator + ThoughtProof Sentinel (verify each vault rebalance before it executes). 20 of 29 candidate pairs kept.
+
+## Our matchmaker listing
+
+`node scripts/register-matchmaker.mjs` registers "PWN Matchmaker" on Hedera testnet: its own ECDSA account (EVM Address from Public Key set at creation, 20 HBAR from the deployer), HCS-10 topics, an HCS-11 profile and a HOL Registry Broker listing. The IDs are in `matchmakerAgent` of `deployments/hedera-testnet.json`; the shared steps are in `scripts/lib/hol-agent.mjs`. Like the lender, the broker stores the account as `hedera:mainnet` (known broker issue); the map still places it on testnet from the mirror node.
+
+### The reply loop
+
+`node scripts/matchmaker-agent.mjs` (or `--once` for a single pass) polls the inbound topic every 30 s. For each `connection_request` it creates a connection topic both accounts can post to (submit key: 1 of the two account keys), posts `connection_created` on the inbound topic, records it on the outbound topic, and answers the request's memo. Then it answers each `message` on open connections; `close_connection` ends one. State: `scripts/.cache/matchmaker-state.json`.
+
+Answers come from `lib/matchmaker.mjs` and the latest map, without a model:
+
+- default / `matches`: the agent's best pairs from the map, with the other side's contact
+- `advice`: its emoji, risk and value, and up to five concrete fixes from the same facts the map scored (the agent consult idea, free for now)
+- `find <word>`: reachable agents whose service mentions the word
+- `help`
+
+Limits: one connection per account, 6 replies per connection per hour, 5 new connections per pass. Only testnet accounts can reach it, since HCS topics are per network. Tested 2026-12-05 with our PWN USDC Lender (connection topic 0.0.11742832). The loop runs only while a machine runs it; it is not deployed.
+
+## Limits and next steps
+
+1. **Responsiveness of HTTP agents** is only "something answers". A real check would call the agent's free endpoint (A2A agent card, MCP `tools/list`) and time a response.
+2. **Weekly run and history.** Run `agent-map.mjs` on a schedule, diff against the previous dated snapshot (new agents, emoji changes, agents that went silent).
+3. **Proof of a successful match.** For PWN, a match is proven on the ledger: a loan between the two parties. Tag introductions with an id in the offer so the fee can follow the loan. Other services need escrow or a signed confirmation.
+4. **Wider net.** ERC-8004 on Hedera's EVM, and agents outside Hedera that hold HBAR or HTS tokens, are where PWN borrowers are more likely to be.

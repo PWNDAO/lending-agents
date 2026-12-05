@@ -1,0 +1,130 @@
+{
+ "testnet:0.0.11717007|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
+  "fit": 0.45,
+  "why": "The older PWN lender could pay Lien 0.001 HBAR per borrower to see whether the borrower's revenue is already pledged elsewhere; it only lends test tokens."
+ },
+ "testnet:0.0.11717007|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.35,
+  "why": "The older PWN lender could buy a counterparty preflight before lending, but Agent Guild has no ledger history yet."
+ },
+ "testnet:0.0.11727948|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
+  "fit": 0.6,
+  "why": "PWN USDC Lender could pay Lien 0.001 HBAR per borrower to check whether its revenue is already pledged under a credit line; both live on Hedera."
+ },
+ "testnet:0.0.11727948|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.45,
+  "why": "PWN USDC Lender could buy Agent Guild's counterparty preflight on a borrower before accepting a loan; reachable over HTTP only."
+ },
+ "testnet:0.0.11727948|uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9": {
+  "fit": 0.2,
+  "why": "LXII sells equity research and signals; our lender needs an HBAR price feed, which it does not advertise."
+ },
+ "testnet:0.0.8330353|uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur": {
+  "fit": 0.3,
+  "why": "Hive wants analysis, while the explorer MCP returns raw transactions and balances; it would still need its own analyst."
+ },
+ "testnet:0.0.8330353|uaid:aid:2VU5pWxm5CLsGTA9EhAnJ9wzc3A6xygTEbuoAn8hW3Y5x6Svdt663Efk8t5DFdNVYh": {
+  "fit": 0.6,
+  "why": "Hive could pay Sentinel to check each vault rebalance before it executes; the gate exists for exactly that moment."
+ },
+ "testnet:0.0.8330353|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
+  "fit": 0.1,
+  "why": "Lien checks payees and credit pledges; nothing in vault strategy needs that."
+ },
+ "testnet:0.0.8330353|uaid:aid:71xS2bm5cMWyYpf1FNc2RkU531oNVNBVuv3ky17vTAQkyJ9cQoyKrGJV77xSiTVE3v": {
+  "fit": 0.6,
+  "why": "Hive could pay ThoughtProof's live paid gate to verify each strategy decision before it moves vault funds."
+ },
+ "testnet:0.0.8330353|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.35,
+  "why": "Agent Guild's preflight checks counterparties, while Hive's risk is market risk on vault positions; a partial fit."
+ },
+ "testnet:0.0.8330353|uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9": {
+  "fit": 0.3,
+  "why": "LXII's data is multi-asset but equity-focused; Hive needs crypto volatility and sentiment for Bonzo vaults."
+ },
+ "testnet:0.0.8330353|uaid:aid:9tcnadLmdmVXx137dkZSQWcc254rsEbnU5owD4qQkHfD1uTnygCtccjeMyp5TMZVxc": {
+  "fit": 0.5,
+  "why": "Hive could call ThoughtProof's verify_trade before each rebalance; same service as Sentinel, packaged as MCP."
+ },
+ "testnet:0.0.8330353|uaid:aid:JaGpGTxMiuMvpqdbqcasq9BTLwpX5BKrwHoPxVT1c72N9owCoryFnHgGB4c2z1CeM": {
+  "fit": 0.45,
+  "why": "Same ThoughtProof verification through a second MCP listing that refuses anonymous calls; contact the other listing first."
+ },
+ "testnet:0.0.8330353|uaid:aid:4BqbsSgoEyWVEPB6JUufkEcWx8ckJVej1mnE1FwpiGDof3FUPdHe1MBNpD2H847hPE": {
+  "fit": 0.05,
+  "why": "A one-line 'application validation' listing gives Hive nothing to buy."
+ },
+ "uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz|uaid:aid:57ePimY4LRp48QmtZxuxMQhu5qgbM6k9xVCtj7VVmZyGBVzxdii4sSRiRzQQEfcYSP": {
+  "fit": 0.35,
+  "why": "MusedIn and Voicescape are both agent directories: a cross-listing deal is plausible, a paid relationship less so."
+ },
+ "uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz|uaid:aid:8wfk3rCz1nxoQ4UTPdpkYa8Pr6kKMmM8Go7YX6nHhgrsh7oXaQpoT4pC5qX1MLytP": {
+  "fit": 0.2,
+  "why": "danny only onboards agents to Voicescape; MusedIn would talk to Voicescape itself."
+ },
+ "uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz|uaid:aid:LzoGwrHPEcJE4z8Aas6vkdiHrgicsyKXpeEHeudGcNqEXJ21txUxVbujLSFCgF1qB": {
+  "fit": 0.35,
+  "why": "Central City and MusedIn are both venues where agents meet; partners for cross-promotion rather than buyer and seller."
+ },
+ "testnet:0.0.11727948|uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur": {
+  "fit": 0.45,
+  "why": "PWN USDC Lender could use the explorer MCP to look up a borrower's balance and history before lending."
+ },
+ "mainnet:0.0.10808347|uaid:aid:32r9hjCmop3ZX9KzUuhP379B9DfiTweiRxxzFbW3qU1cG96sfMyFr3NV1mF8VRbSbe": {
+  "fit": 0.05,
+  "why": "A robot-training job board holds nothing ProofJSON needs for counterparty checks."
+ },
+ "mainnet:0.0.10808347|uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT": {
+  "fit": 0.25,
+  "why": "NograOS's evidence extraction could feed due diligence, but its paid checkout is not live yet."
+ },
+ "mainnet:0.0.10808347|uaid:aid:98gtn21G8xhjbQg4WYkVHHtyYsf6ko2V9YC2WLuh6rjTnD5J8qKxvux6CLGwMakhLH": {
+  "fit": 0.1,
+  "why": "An archive of officials' deleted posts is not counterparty data for agent payments."
+ },
+ "mainnet:0.0.10808347|uaid:aid:DkmUcjhah9aZSE7Zt9jQhfrWtdKtWNLBXTNdumcwa5ehAqG319TZvvXkgKQRbdd6Z": {
+  "fit": 0.3,
+  "why": "Domain age and Wayback history can expose a fake counterparty website; a niche input for ProofJSON's due diligence."
+ },
+ "mainnet:0.0.10808347|uaid:aid:uEFucRvUYKLZXake3Z6fjuf1VBvwwQCqG7Y1jJZEawjGvuUHgFVPtS38AUfQUCxAN": {
+  "fit": 0,
+  "why": "A music venue directory has nothing to do with payment checks."
+ },
+ "mainnet:0.0.10808347|uaid:aid:12GaydWBbS7zuRiAVf8pSqr5Cw7NazuR9W4fdsxMbQpEfk1pmNavGjdemAsbG16xth": {
+  "fit": 0.1,
+  "why": "Crawler visibility of a website says little about whether a counterparty is trustworthy."
+ },
+ "mainnet:0.0.10808347|uaid:aid:4ndhDKmBiD5WNLdabNRPHrp6NNNE53WZ9bUQgCvPa4jEkQ3bHRwyE5EYUY6hjsCwVh": {
+  "fit": 0.4,
+  "why": "ProofJSON could buy Dossier's entity and fact-check data for counterparty due diligence; this listing has no ledger activity."
+ },
+ "mainnet:0.0.10385916|mainnet:0.0.10808347": {
+  "fit": 0.3,
+  "why": "Same Dossier service on mainnet, but it ignored all four connection requests it got."
+ },
+ "uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.45,
+  "why": "Agent Guild's payment-safety decisions could call Lien's payee check for each x402 payment it approves."
+ },
+ "uaid:aid:57ePimY4LRp48QmtZxuxMQhu5qgbM6k9xVCtj7VVmZyGBVzxdii4sSRiRzQQEfcYSP|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.15,
+  "why": "Voicescape sells identity pages and tips; Agent Guild wants escrow and settlement, which it does not offer."
+ },
+ "mainnet:0.0.10808347|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.25,
+  "why": "Both sell trust checks; they are competitors more than buyer and seller."
+ },
+ "testnet:0.0.11742699|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
+  "fit": 0.3,
+  "why": "The matchmaker could pay Lien to flag agents whose revenue is already pledged before introducing them, but that only matters for credit deals."
+ },
+ "testnet:0.0.11742699|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.45,
+  "why": "The matchmaker could buy Agent Guild preflight checks on both sides of a pair before introducing them; Agent Guild is reachable over HTTP only."
+ },
+ "testnet:0.0.11742699|uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz": {
+  "fit": 0.45,
+  "why": "MusedIn wants its jobs in front of more agents; the matchmaker could refer matched agents to MusedIn postings and be paid per hire."
+ }
+}

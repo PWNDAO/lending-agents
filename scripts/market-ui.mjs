@@ -1,6 +1,6 @@
 // Local web UI for the agent market: who registers, who looks for whom, live loan requests and offers.
 //   node market-ui.mjs [--port 8787] [--broker-interval 60] [--topic-interval 15] [--crawl-interval 60 (minutes)]
-//   then open http://localhost:8787
+//   then open http://localhost:8787 (agent map: http://localhost:8787/map, data from agent-map.mjs)
 // Read-only: it polls the HOL Registry Broker and the Hedera mirror node and streams events to the page (SSE).
 // Shared logic: lib/market.mjs. CLI with the same data: agent-market.mjs.
 import http from "http";
@@ -8,6 +8,7 @@ import fs from "fs";
 import { D, MIRROR, CATEGORIES, PROSPECTS, OUR_ACCOUNTS, OUR_TOPICS, fetchAgents, topicMessagesAfter, tsToIso, describePwn } from "./lib/market.mjs";
 import { readTopic } from "./lib/hcs.mjs";
 import { crawl } from "./lib/crawler.mjs";
+import { buildMap } from "./agent-map.mjs";
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const PORT = Number(arg("port", 8787));
@@ -16,6 +17,21 @@ const TOPIC_MS = Number(arg("topic-interval", 15)) * 1000;
 const PAGE = new URL("./market-ui/index.html", import.meta.url);
 const CRAWL_MS = Number(arg("crawl-interval", 60)) * 60 * 1000; // minutes
 const CRAWL_FILE = new URL("./.cache/crawl-latest.json", import.meta.url);
+const MAP_PAGE = new URL("./market-ui/map.html", import.meta.url);
+const MAP_FILE = new URL("./.cache/agent-map-latest.json", import.meta.url);
+// Agent map (agent-map.mjs): served from its last snapshot; rebuilt only on request (it calls a model).
+const mapState = { running: false, progress: null, error: null, startedAt: null };
+async function rebuildMap() {
+  if (mapState.running) return;
+  Object.assign(mapState, { running: true, progress: null, error: null, startedAt: new Date().toISOString() });
+  // A map classified by hand in a Claude Code session is rebuilt from the same session files, not by an API call;
+  // agents the crawl adds stay unclassified until the session files are updated.
+  let session = false;
+  try { session = /Claude Code session/.test(JSON.parse(fs.readFileSync(MAP_FILE)).classify?.model ?? ""); } catch {}
+  try { await buildMap({ session, log: (m) => { mapState.progress = m; } }); }
+  catch (e) { mapState.error = e.message; noteError("agent map", e); }
+  mapState.running = false;
+}
 
 // ---- state
 let agents = [];                  // latest snapshot from the broker
@@ -191,6 +207,17 @@ const server = http.createServer((req, res) => {
       prospects: PROSPECTS.map(({ id, label, pitch }) => ({ id, label, pitch })),
       config: { offersTopic: D.offersTopic, lender: D.lenderAgent ?? null, brokerSec: BROKER_MS / 1000, topicSec: TOPIC_MS / 1000 },
     });
+  if (url.pathname === "/map") {
+    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+    return fs.createReadStream(MAP_PAGE).pipe(res);
+  }
+  if (url.pathname === "/api/agent-map") {
+    if (!fs.existsSync(MAP_FILE)) { res.writeHead(404, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: "no map yet: run node agent-map.mjs" })); }
+    res.writeHead(200, { "content-type": "application/json" });
+    return fs.createReadStream(MAP_FILE).pipe(res);
+  }
+  if (url.pathname === "/api/agent-map/status") return json(res, mapState);
+  if (url.pathname === "/api/agent-map/rebuild" && req.method === "POST") { rebuildMap(); return json(res, { started: true }); }
   if (url.pathname === "/api/behaviour") return json(res, { behaviour, crawl: crawlState });
   if (url.pathname === "/api/crawl" && req.method === "POST") { runCrawl(); return json(res, { started: true }); }
   if (url.pathname === "/api/stream") {

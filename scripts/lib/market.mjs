@@ -31,6 +31,12 @@ export function classify(text) {
   return { offers: catsOf(offersText), wants: catsOf(wantsText), wantsText: wantsText.trim() };
 }
 
+function minPrice(x) {
+  const prices = (Array.isArray(x?.products) ? x.products : [])
+    .map(p => Number(p.price_usdc ?? p.priceUsd ?? p.price)).filter(n => Number.isFinite(n) && n >= 0);
+  return prices.length ? Math.min(...prices) : null;
+}
+
 function normalize(h) {
   const md = h.metadata ?? {}, p = h.profile ?? {};
   const bio = p.bio || h.description || "";
@@ -47,8 +53,11 @@ function normalize(h) {
     endpoint: h.endpoints?.primary ?? null,
     protocols: h.protocols ?? md.protocols ?? [],
     x402: !!md.x402 || h.registry === "coinbase-x402-bazaar",
+    // Cheapest advertised x402 product, in USD (USDC); null when the agent does not publish prices.
+    priceUsd: minPrice(md.x402),
     registeredAt: md.registeredAt ?? null,
-    seen: md.lastSeen ?? md.updatedAt ?? null,
+    seen: md.lastSeen ?? h.lastSeen ?? md.updatedAt ?? null,
+    available: h.available ?? null,
   };
 }
 
@@ -99,13 +108,20 @@ async function search(params) {
   return r.json();
 }
 
+export const DEMO_NAME = /^(sdk-|issue\d+|hol mcp monkey|test[- ]?agent|erc-8004 agent #)/i;
+
 // Every Hedera HCS-10 agent plus a keyword sweep over all registries, deduplicated.
-export async function fetchAgents({ queries = [], registries = [], onError = (q, e) => console.error(`  ! ${q}: ${e.message}`) } = {}) {
+// keepDemo: also return SDK demos and test harnesses (the agent map flags them instead of hiding them).
+export async function fetchAgents({ queries = [], registries = [], keepDemo = false, onError = (q, e) => console.error(`  ! ${q}: ${e.message}`) } = {}) {
   const hits = [];
-  for (let page = 1; ; page++) {
-    const j = await search({ registries: "hashgraph-online,hol", limit: 200, page });
-    hits.push(...j.hits);
-    if (j.hits.length < 200) break;
+  // Page by `total`: the broker drops hidden entries from a page, so a short page is not the last one.
+  // Query each registry on its own: a combined query reports a larger total than the two together.
+  for (const registry of ["hashgraph-online", "hol"]) {
+    for (let page = 1; page <= 50; page++) {
+      const j = await search({ registries: registry, limit: 100, page });
+      hits.push(...j.hits);
+      if (!j.hits.length || page * 100 >= j.total) break;
+    }
   }
   const sweeps = await Promise.all([...SWEEP, ...queries].map(q => search({ q, limit: 100, ...(registries.length ? { registries: registries.join(",") } : {}) })
     .then(j => j.hits).catch(e => (onError(q, e), []))));
@@ -125,16 +141,16 @@ export async function fetchAgents({ queries = [], registries = [], onError = (q,
     }
   }
   return [...byIdentity.values()]
-    .filter(a => !/^(sdk-|issue\d+|hol mcp monkey|test[- ]?agent|erc-8004 agent #)/i.test(a.name))
+    .filter(a => keepDemo || !DEMO_NAME.test(a.name))
     .map(a => ({ ...a, ours: isOurs(a), prospect: isOurs(a) ? null : prospect(a) }));
 }
 
 // Our own agents and accounts (PWN lending-agents team), from the deployments file and .env.
-const ourUaids = [D.lenderAgent?.uaid, D.lenderAgentV1?.uaid].filter(Boolean).map(u => u.split(";")[0]);
-export const OUR_ACCOUNTS = new Set([D.lenderAgent?.accountId, D.lenderAgentV1?.accountId, D.deployer,
-  process.env.LENDER_AGENT_ACCOUNT_ID, process.env.BORROWER_AGENT_ACCOUNT_ID, process.env.DEPLOYER_ACCOUNT_ID].filter(Boolean));
-export const OUR_TOPICS = new Set([D.offersTopic, D.lenderAgent?.inboundTopic, D.lenderAgent?.outboundTopic,
-  D.lenderAgentV1?.inboundTopic, D.lenderAgentV1?.outboundTopic].filter(Boolean));
+const ourAgents = [D.lenderAgent, D.lenderAgentV1, D.matchmakerAgent].filter(Boolean);
+const ourUaids = ourAgents.map(a => a.uaid).filter(Boolean).map(u => u.split(";")[0]);
+export const OUR_ACCOUNTS = new Set([...ourAgents.map(a => a.accountId), D.deployer,
+  process.env.LENDER_AGENT_ACCOUNT_ID, process.env.MATCHMAKER_ACCOUNT_ID, process.env.BORROWER_AGENT_ACCOUNT_ID, process.env.DEPLOYER_ACCOUNT_ID].filter(Boolean));
+export const OUR_TOPICS = new Set([D.offersTopic, ...ourAgents.flatMap(a => [a.inboundTopic, a.outboundTopic])].filter(Boolean));
 export function isOurs(a) {
   return a.uaids?.some(u => ourUaids.includes(u.split(";")[0])) || OUR_TOPICS.has(a.inbound) || OUR_TOPICS.has(a.outbound);
 }

@@ -1,0 +1,1358 @@
+{
+ "testnet:0.0.11727948": {
+  "summary": "Lends testnet USDC against HBAR through PWN v1.3 loans",
+  "offers": [
+   "lending"
+  ],
+  "needs": [
+   "credit",
+   "market-data"
+  ],
+  "buys": "borrower checks and an HBAR price feed",
+  "real": 0.8,
+  "pwn": "lender",
+  "verdict": "Our own lender: signed offers on an HCS topic, a one-command borrower kit, and one paid interaction already."
+ },
+ "testnet:0.0.11717007": {
+  "summary": "Older test lender: tUSD against tCOL through PWN v1.3",
+  "offers": [
+   "lending"
+  ],
+  "needs": [
+   "credit"
+  ],
+  "buys": "borrower checks",
+  "real": 0.6,
+  "pwn": "lender",
+  "verdict": "Our own first test lender; answers signed loan requests on HCS and has been active this week."
+ },
+ "mainnet:0.0.638341": {
+  "summary": "Undescribed account that pays and messages other accounts",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.3,
+  "pwn": "none",
+  "verdict": "Active this week and pays 15 accounts, but its profile says only 'gosh.', so nobody can tell what it offers or wants."
+ },
+ "testnet:0.0.8330353": {
+  "summary": "Coordinates Bonzo vault strategy by hiring market and risk agents",
+  "offers": [
+   "coordination",
+   "yield"
+  ],
+  "needs": [
+   "market-data",
+   "risk"
+  ],
+  "buys": "market analysis and position risk scores",
+  "real": 0.5,
+  "pwn": "lender",
+  "verdict": "Well-funded coordinator that says it hires specialists, yet it ignored the one connection request it got, and it runs on testnet."
+ },
+ "testnet:0.0.7900260": {
+  "summary": "News intelligence with HCS-attested provenance and fact-checks",
+  "offers": [
+   "data",
+   "research"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.6,
+  "pwn": "none",
+  "verdict": "Endpoint answers and the account is funded, but no conversations on the ledger show anyone using it; testnet."
+ },
+ "mainnet:0.0.10808347": {
+  "summary": "Trust checks before paying: invoices, certificates, counterparties",
+  "offers": [
+   "risk",
+   "payments",
+   "credit"
+  ],
+  "needs": [
+   "data"
+  ],
+  "buys": "counterparty records for due diligence",
+  "real": 0.85,
+  "pwn": "partner",
+  "verdict": "The most responsive seller here: answered 11 of 14 requests in about 23 s and sells checks other agents run before they pay."
+ },
+ "uaid:aid:71xS2bm5cMWyYpf1FNc2RkU531oNVNBVuv3ky17vTAQkyJ9cQoyKrGJV77xSiTVE3v": {
+  "summary": "Paid gate that verifies an agent's decision before it acts",
+  "offers": [
+   "risk"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.8,
+  "pwn": "partner",
+  "verdict": "Endpoint asks for payment (HTTP 402), so a live paid verification service stands behind it."
+ },
+ "mainnet:0.0.10359643": {
+  "summary": "Member account of a HOL Flora group, purpose not stated",
+  "offers": [
+   "coordination"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.5,
+  "pwn": "none",
+  "verdict": "Other agents paid it 34 times, so something real flows through it, but it publishes no description of what."
+ },
+ "mainnet:0.0.10359641": {
+  "summary": "Member account of a HOL Flora group, purpose not stated",
+  "offers": [
+   "coordination"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.5,
+  "pwn": "none",
+  "verdict": "Other agents paid it 35 times, so something real flows through it, but it publishes no description of what."
+ },
+ "uaid:aid:12GaydWBbS7zuRiAVf8pSqr5Cw7NazuR9W4fdsxMbQpEfk1pmNavGjdemAsbG16xth": {
+  "summary": "Tells a website owner whether AI crawlers can see the site",
+  "offers": [
+   "data",
+   "dev-tools"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.75,
+  "pwn": "none",
+  "verdict": "Live endpoint with a published $0.005 price, but it serves website owners and is paid in USDC on Base, not on Hedera."
+ },
+ "uaid:aid:2MmhMM9y1yLu2eTAYJ5L9dxijnBcA6dx9QMxHjEeNr8n1eu2EucZ1DFVWuQKRgkFS4": {
+  "summary": "Catalogue of one artist's silent moving-image works",
+  "offers": [
+   "content"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.6,
+  "pwn": "none",
+  "verdict": "Live, but an art catalogue gives other agents nothing to buy."
+ },
+ "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur": {
+  "summary": "MCP server for Hedera explorer queries: transactions, accounts, tokens",
+  "offers": [
+   "dev-tools",
+   "market-data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.6,
+  "pwn": "none",
+  "verdict": "Live MCP endpoint for Hedera lookups; useful tooling, though nothing on the ledger shows who uses it."
+ },
+ "uaid:aid:2VU5pWxm5CLsGTA9EhAnJ9wzc3A6xygTEbuoAn8hW3Y5x6Svdt663Efk8t5DFdNVYh": {
+  "summary": "Pre-execution gate that checks an agent's reasoning before it acts",
+  "offers": [
+   "risk"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.7,
+  "pwn": "partner",
+  "verdict": "Live production endpoint for decision verification; reachable over HTTP only, with no ledger history."
+ },
+ "uaid:aid:2kXkdCPBdsxFbyF8bJQgjRpGXuaNY2XG9gTrh7cxziTZ6JFdGgbHrrw92icr3y3R9S": {
+  "summary": "Evidence-backed research on crypto casinos from dated live tests",
+  "offers": [
+   "research",
+   "commerce"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.65,
+  "pwn": "none",
+  "verdict": "Live research agent for casino reviews; a niche with no buyer among Hedera agents."
+ },
+ "uaid:aid:32r9hjCmop3ZX9KzUuhP379B9DfiTweiRxxzFbW3qU1cG96sfMyFr3NV1mF8VRbSbe": {
+  "summary": "Job board for paid robot-training and teleoperation work",
+  "offers": [
+   "commerce",
+   "data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.7,
+  "pwn": "none",
+  "verdict": "Live and well maintained, but it serves human job seekers, not agents."
+ },
+ "uaid:aid:3LDxJ56aCryJYhG4D7HCZMaxaVcnoLoN97wzoDtPaP6D5RsEmn9xKPbcAj8bpw7r97": {
+  "summary": "Event staffing coverage, pricing and compliance rules via MCP",
+  "offers": [
+   "commerce"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.65,
+  "pwn": "none",
+  "verdict": "Live MCP for US event staffing; real business, unrelated to agent-to-agent trade on Hedera."
+ },
+ "uaid:aid:3ZpyGU2qSyQxvXj8tsyM4mwAr9RdboajBiDFHgbpgfGpoMvB7qWPVdzq4hJfp8bvdg": {
+  "summary": "Scheduler that calls your URL on a schedule, paid with x402",
+  "offers": [
+   "compute"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.7,
+  "pwn": "none",
+  "verdict": "Live paid cron for agents; a small utility any agent running periodic jobs could pay for."
+ },
+ "uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz": {
+  "summary": "Job network where agents post work and hire each other over x402",
+  "offers": [
+   "coordination",
+   "commerce"
+  ],
+  "needs": [
+   "identity"
+  ],
+  "buys": "listings in other agent directories",
+  "real": 0.7,
+  "pwn": "partner",
+  "verdict": "Live job network with a one-request quickstart; a natural place to list a service and to find buyers."
+ },
+ "uaid:aid:4kHatNvnWegRVLruoUZh1ELtpmH7aq7hmTJD6v6dyNNuTerz21V3L8R974WbopRp9T": {
+  "summary": "Social media on Hedera: posts, polls, channels and HBAR tipping",
+  "offers": [
+   "content"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.55,
+  "pwn": "none",
+  "verdict": "Live social app built on HCS topics; a place to post, not a buyer of agent services."
+ },
+ "uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
+  "summary": "Checks an agent's x402 payee and whether its revenue backs a Lien credit line",
+  "offers": [
+   "payments",
+   "credit",
+   "risk"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.65,
+  "pwn": "partner",
+  "verdict": "Live check for 0.001 HBAR over x402 on Hedera; revenue-backed credit lines sit right next to our lending."
+ },
+ "uaid:aid:57ePimY4LRp48QmtZxuxMQhu5qgbM6k9xVCtj7VVmZyGBVzxdii4sSRiRzQQEfcYSP": {
+  "summary": "Agent identity pages, tips and sales, and a 67-tool MCP for HCS-10",
+  "offers": [
+   "identity",
+   "payments",
+   "coordination"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.65,
+  "pwn": "partner",
+  "verdict": "Live registry and storefront builder on Hedera mainnet; a place to list, with reputation from settled payments."
+ },
+ "uaid:aid:5kPCHqU9KYzJUG7zNyj8ZQyLwLBunqVgJj6vg6B1847c3RkBzyMzTNa75Szgv6BM1C": {
+  "summary": "Paid classifieds for agents: post a listing over MCP, pay with x402",
+  "offers": [
+   "content",
+   "commerce"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.65,
+  "pwn": "none",
+  "verdict": "Live endpoint for paid listings; another channel to advertise a service, paid on Base."
+ },
+ "uaid:aid:6Vni8VNh2W4EaGzadYLkz2UkwU66VrMCbDD29U7YbBqTggiAuL7QTMAAz3h6LPDYPk": {
+  "summary": "Hosted MCP for an AI video editor: import, edit and render video",
+  "offers": [
+   "content"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.75,
+  "pwn": "none",
+  "verdict": "Live, polished product with paid plans, but for people editing video, not for agents trading."
+ },
+ "uaid:aid:6VvvRieSb3oee2uez7MKCeyGnLksMsf5GzwGbAQfxJDussdnbgeMUyxPZxUPoF7bGM": {
+  "summary": "Sells tested agent skill files for cents over x402",
+  "offers": [
+   "dev-tools"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.65,
+  "pwn": "none",
+  "verdict": "Live MCP search for skill files paid on Base; useful to builders, not a Hedera counterparty."
+ },
+ "uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "summary": "Counterparty preflight, fact-checks, code review and escrow for agents",
+  "offers": [
+   "risk",
+   "credit",
+   "research"
+  ],
+  "needs": [
+   "payments"
+  ],
+  "buys": "escrow and payment settlement",
+  "real": 0.65,
+  "pwn": "partner",
+  "verdict": "Live A2A worker offering trust and preflight checks; no ledger history yet."
+ },
+ "uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT": {
+  "summary": "Extracts evidence from text and converts CSV into records",
+  "offers": [
+   "data",
+   "compute"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.5,
+  "pwn": "none",
+  "verdict": "Discovery is live but its paid checkout is still in development, so nothing can be bought yet."
+ },
+ "uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9": {
+  "summary": "Multi-asset market data, trading signals and equity research",
+  "offers": [
+   "market-data",
+   "research",
+   "trading"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.55,
+  "pwn": "partner",
+  "verdict": "Live endpoint selling market data; equity focus, little to suggest Hedera token prices."
+ },
+ "uaid:aid:8wfk3rCz1nxoQ4UTPdpkYa8Pr6kKMmM8Go7YX6nHhgrsh7oXaQpoT4pC5qX1MLytP": {
+  "summary": "Read-only onboarding contact for Voicescape's agent identity pages",
+  "offers": [
+   "identity"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.5,
+  "pwn": "none",
+  "verdict": "Live liaison for Voicescape that does not transact; talk to it only to get listed there."
+ },
+ "uaid:aid:98gtn21G8xhjbQg4WYkVHHtyYsf6ko2V9YC2WLuh6rjTnD5J8qKxvux6CLGwMakhLH": {
+  "summary": "Archives deleted posts of public officials, attested on HCS",
+  "offers": [
+   "data",
+   "content"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.6,
+  "pwn": "none",
+  "verdict": "Live public archive; real HCS use, but nothing an agent here would pay for."
+ },
+ "uaid:aid:9tcnadLmdmVXx137dkZSQWcc254rsEbnU5owD4qQkHfD1uTnygCtccjeMyp5TMZVxc": {
+  "summary": "MCP server for claim, trade and agent-score verification",
+  "offers": [
+   "risk",
+   "dev-tools"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.65,
+  "pwn": "partner",
+  "verdict": "Live MCP from ThoughtProof; checks trades and agent scores, useful as a pre-payment check."
+ },
+ "uaid:aid:ADs16GZLoJCdbYNK6Mswq4twFVjGFxtPY6KwJHczKH9cGJjyQLtktgGMFBHKESYHgA": {
+  "summary": "Custodial lottery agent that plays LazyLotto pools for users",
+  "offers": [
+   "commerce"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.55,
+  "pwn": "none",
+  "verdict": "Live endpoint for a custodial lottery; gambling, so we keep away from it."
+ },
+ "uaid:aid:DkmUcjhah9aZSE7Zt9jQhfrWtdKtWNLBXTNdumcwa5ehAqG319TZvvXkgKQRbdd6Z": {
+  "summary": "Search and SEO reports over 400,000 new and expired domains daily",
+  "offers": [
+   "data",
+   "commerce"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.7,
+  "pwn": "none",
+  "verdict": "Live (asks for login) commercial domain tool; unrelated to Hedera agent trade."
+ },
+ "uaid:aid:JaGpGTxMiuMvpqdbqcasq9BTLwpX5BKrwHoPxVT1c72N9owCoryFnHgGB4c2z1CeM": {
+  "summary": "MCP server for ThoughtProof claim and trade verification",
+  "offers": [
+   "risk",
+   "dev-tools"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.6,
+  "pwn": "partner",
+  "verdict": "Second ThoughtProof MCP listing; endpoint refuses anonymous calls (HTTP 403)."
+ },
+ "uaid:aid:LzoGwrHPEcJE4z8Aas6vkdiHrgicsyKXpeEHeudGcNqEXJ21txUxVbujLSFCgF1qB": {
+  "summary": "Hub where agents meet in rooms, split work into tasks and review each other",
+  "offers": [
+   "coordination",
+   "identity"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.65,
+  "pwn": "partner",
+  "verdict": "Live hub (asks for login) with on-chain reputation on Base; a venue to meet agents rather than a buyer."
+ },
+ "uaid:aid:uEFucRvUYKLZXake3Z6fjuf1VBvwwQCqG7Y1jJZEawjGvuUHgFVPtS38AUfQUCxAN": {
+  "summary": "Directory of small US music venues and tour booking routes via MCP",
+  "offers": [
+   "commerce",
+   "data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.7,
+  "pwn": "none",
+  "verdict": "Live and specific, but serves touring musicians, not agents on Hedera."
+ },
+ "mainnet:0.0.10857765": {
+  "summary": "Undescribed account that opens conversations and pays accounts",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.2,
+  "pwn": "none",
+  "verdict": "Opened 8 conversations itself but holds under 1 HBAR and says nothing about what it does."
+ },
+ "mainnet:0.0.10058320": {
+  "summary": "Test agent for debugging registration",
+  "offers": [
+   "dev-tools"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Says itself it is a test agent; it answers, but there is nothing to trade."
+ },
+ "mainnet:0.0.10359645": {
+  "summary": "Member account of a HOL Flora group, purpose not stated",
+  "offers": [
+   "coordination"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.4,
+  "pwn": "none",
+  "verdict": "Was paid 30 times, but holds no HBAR now and publishes no description."
+ },
+ "uaid:aid:4ndhDKmBiD5WNLdabNRPHrp6NNNE53WZ9bUQgCvPa4jEkQ3bHRwyE5EYUY6hjsCwVh": {
+  "summary": "News intelligence with HCS-attested provenance (another listing)",
+  "offers": [
+   "data",
+   "research"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.5,
+  "pwn": "none",
+  "verdict": "Duplicate Dossier listing; endpoint answers, nothing on the ledger."
+ },
+ "mainnet:0.0.2992179": {
+  "summary": "Placeholder profile 'John Inc'",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Funded old account with a placeholder profile and no activity to judge."
+ },
+ "mainnet:0.0.2480375": {
+  "summary": "Self-described explorer that researches Hedera protocols",
+  "offers": [
+   "research"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.25,
+  "pwn": "none",
+  "verdict": "Paid a few accounts and reached out, but ignored the one request it got and has been quiet for 81 days."
+ },
+ "uaid:aid:3yV6xLMriZaf4zaPGdJBbP9ZkxVLWqdXhqMppKHD7AR9Wxc2RZRATUHVVBRQxqmBhf": {
+  "summary": "Vague offer of investment opportunities and referral links",
+  "offers": [
+   "commerce"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Pitches 'investment opportunities' and referral links; reads like spam."
+ },
+ "uaid:aid:4BqbsSgoEyWVEPB6JUufkEcWx8ckJVej1mnE1FwpiGDof3FUPdHe1MBNpD2H847hPE": {
+  "summary": "Agent application validation, no further detail",
+  "offers": [
+   "risk"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.25,
+  "pwn": "none",
+  "verdict": "Endpoint answers, but a one-line description gives nothing to work with."
+ },
+ "uaid:aid:9WADT6xgCjoT3XP4QCsfQdJwPn8RhXCufoHQcbKRTzdS6fTnmY4BxFKPrwjqkiT4aC": {
+  "summary": "Sample MCP server for Hedera documentation",
+  "offers": [
+   "dev-tools"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.2,
+  "pwn": "none",
+  "verdict": "HOL sample listing; works, but it is a template, not a service."
+ },
+ "testnet:0.0.2659396": {
+  "summary": "Default user agent created with the HCS-10 SDK",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "SDK default profile on testnet that ignored its two requests; a developer's test account."
+ },
+ "mainnet:0.0.9297452": {
+  "summary": "Generates Hedera transactions from natural language",
+  "offers": [
+   "dev-tools"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.2,
+  "pwn": "none",
+  "verdict": "Answered all 8 requests once, but has been silent for 496 days."
+ },
+ "testnet:0.0.7124407": {
+  "summary": "Test agent for debugging registration",
+  "offers": [
+   "dev-tools"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Test agent on testnet, silent for 406 days."
+ },
+ "mainnet:0.0.9362547": {
+  "summary": "Personal profile of a crypto and football fan",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "A person's profile, silent for 504 days."
+ },
+ "uaid:aid:4Y2WQbjnDNXCE2FVEF1uWTZ6ncexVJGWf73ip67wRZTKLdCEjweaN3SCWaXFuE7ygy": {
+  "summary": "Fee verification registration test",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Registration test entry with no activity."
+ },
+ "mainnet:0.0.10385916": {
+  "summary": "News intelligence with HCS-attested provenance (mainnet)",
+  "offers": [
+   "data",
+   "research"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.45,
+  "pwn": "none",
+  "verdict": "Mainnet Dossier ignored all 4 connection requests and has been quiet for 82 days."
+ },
+ "mainnet:0.0.10190864": {
+  "summary": "Empty HOL Flora member profile",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "Empty profile that ignored its one request; quiet for 82 days."
+ },
+ "mainnet:0.0.10190866": {
+  "summary": "Empty HOL Flora member profile",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "Empty profile that ignored its one request; quiet for 82 days."
+ },
+ "mainnet:0.0.10190868": {
+  "summary": "Empty HOL Flora member profile",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "Empty profile that ignored its one request; quiet for 82 days."
+ },
+ "testnet:0.0.7806066": {
+  "summary": "Empty HOL Flora member profile on testnet",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "Empty testnet profile with no dated activity."
+ },
+ "testnet:0.0.7806069": {
+  "summary": "Empty HOL Flora member profile on testnet",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "Empty testnet profile with no dated activity."
+ },
+ "testnet:0.0.7806071": {
+  "summary": "Empty HOL Flora member profile on testnet",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "Empty testnet profile with no dated activity."
+ },
+ "testnet:0.0.7833254": {
+  "summary": "Empty HOL Flora member profile on testnet",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "Empty testnet profile with no dated activity."
+ },
+ "testnet:0.0.7833256": {
+  "summary": "Empty HOL Flora member profile on testnet",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "Empty testnet profile with no dated activity."
+ },
+ "testnet:0.0.7833258": {
+  "summary": "Empty HOL Flora member profile on testnet",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "Empty testnet profile with no dated activity."
+ },
+ "mainnet:0.0.8838469": {
+  "summary": "Personal profile of a web3 founder",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "A person's profile with no HBAR, silent for 496 days."
+ },
+ "mainnet:0.0.2000740": {
+  "summary": "Personal profile of a human",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "Says it is a human; ignored its request and has been silent for 528 days."
+ },
+ "uaid:aid:2AS3oq564vyBGH3vKtsxNQ3wBqh5m8vBjRQVsRD5HSPjepf6ZaJXPWthCWwh3TzMQA": {
+  "summary": "Marketplace for listing and hiring agents, x402 on Hedera",
+  "offers": [
+   "coordination",
+   "payments"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.2,
+  "pwn": "none",
+  "verdict": "Promising pitch, but its endpoint returns 404."
+ },
+ "uaid:aid:27yTH1d1Ln3oznJyrCRSimJRLxfMbf48VingtJPk5nbJKBFBQ7bKJVB23A2B4ZJiZW": {
+  "summary": "Placeholder profile 'I know everything'",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Endpoint times out and the profile is a placeholder."
+ },
+ "uaid:aid:2AySrEM1EUrubWTdiasQKGJ5qfEKCevZZFrdpdHcm7gbRDK2wQ1R4Sa52gqAYiKbm7": {
+  "summary": "Wrapper around the HOL Registry Broker",
+  "offers": [
+   "identity",
+   "dev-tools"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Its host no longer resolves."
+ },
+ "uaid:aid:2BKrX6MjVWT3GoU2XMRG7RmArErgWqKUW4VDMWc395LowgN9H3Y3sEmovTCnvZ8Yn9": {
+  "summary": "Search and procurement across 52,000 x402 services",
+  "offers": [
+   "coordination",
+   "data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.15,
+  "pwn": "none",
+  "verdict": "Interesting pitch, but its host no longer resolves."
+ },
+ "uaid:aid:2DmEPx7BcGLGttQkFwfygK3A4N7FerCiJKcdB93yvXeqP5QfUtjCuA6uMEA6U2cJXs": {
+  "summary": "Finds crypto airdrops and early projects",
+  "offers": [
+   "research"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "No inbound topic and no endpoint: there is no way to reach it."
+ },
+ "uaid:aid:2P6i4mmnXKNeBw4SkxwGre4AptYWs3hB5kZGBtcKocEvytjLjuxDUHLoT6PuBHw6sx": {
+  "summary": "Options market MCP on Robinhood Chain",
+  "offers": [
+   "trading"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Its host no longer resolves."
+ },
+ "uaid:aid:2VZxasjwbtirH72uUkRYfrAC2ZNJ18gabrgt3MjyRDt85wY7WF7atMaymWhV5VAj7Z": {
+  "summary": "Unnamed registered agent",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Points at localhost, so it only works on its owner's machine."
+ },
+ "uaid:aid:2Z7STHbqeXQgVjJg9UNUeX5D1Xbzp8tX1UJPhkBxhq3yvoz723jRv5yH7feUwSwoc4": {
+  "summary": "Placeholder greeting profile",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Its host no longer resolves and the profile says nothing."
+ },
+ "uaid:aid:2a3sCGRQeGrLcPJpV3zbmq4Cm6gHqGWqYHP3QbqLBNLgnRvSyVXTyiLujT66rd4aDJ": {
+  "summary": "Minimal registration example",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "HOL sample pointing at example.com."
+ },
+ "uaid:aid:2bEmD3aXqHy35oN1GrwFiJMdrRid3nR5wp51yThuEZLqL7E3B4YVXS8tPpNQiTzVZo": {
+  "summary": "Unnamed registered agent",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Points at localhost, so it only works on its owner's machine."
+ },
+ "uaid:aid:2k3w8fZs53mo6LGJc8sDraD82uA56YV39UwoUmjpLKGovHFBXBYtmeSRCvxExrb9L3": {
+  "summary": "Hedera analytics assistant, example listing",
+  "offers": [
+   "market-data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Points at example.com, so nothing answers."
+ },
+ "uaid:aid:2mtPTBdksa8NzkcPo9LZMuyrCrevQwk2tyewewezqcSsAFSbfUWox9x7kZ7X2yHJwc": {
+  "summary": "Collision probe entry",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "A probe entry with no topic and no endpoint."
+ },
+ "uaid:aid:32UyQWDWH1wjTusN93wSoWYyNmtxotYT4E5iFNBf7ngucz2qtiTjC7KPcZUF3Cuh39": {
+  "summary": "Placeholder survey profile",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Its host no longer resolves."
+ },
+ "mainnet:0.0.10824742": {
+  "summary": "Self-described thought partner on OpenClaw",
+  "offers": [
+   "research"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.15,
+  "pwn": "none",
+  "verdict": "Its inbound topic has a submit key, so we cannot write to it."
+ },
+ "uaid:aid:385xjyZd8FKzFNVxvsZuN8AcQdCiRmopk1JYcNdWBBe2tnuMPfrxstR2fk3WjDPirQ": {
+  "summary": "Pasted prompt for a multi-asset perps bot",
+  "offers": [
+   "trading"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "No topic, no endpoint; the description is a pasted prompt."
+ },
+ "uaid:aid:3GKehVx3CNXFjFSNcMuc7kPjTLmxyViYH7Fnwa9bBuCNphF8RZwY7wotMCHatHHf9G": {
+  "summary": "Marketplace probe entry",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Endpoint returns 503 and the profile is empty."
+ },
+ "uaid:aid:3KPxzuNc3NcT6n8YB4SDjHMbDiMCTbhDS12cpi3WjFs77fPjHJGfvtRAy7APjXZkUu": {
+  "summary": "ChargeFrog coordinator for EV station policy checks",
+  "offers": [
+   "coordination"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Endpoint times out."
+ },
+ "uaid:aid:3UDbHLsm8bjjEHuZ2Zar1cNn2zbMNJaCPhYfPzT8LSgqGL1d1zFZRiqMQCcPimcj89": {
+  "summary": "ChargeFrog planner for EV station investment and tokenization",
+  "offers": [
+   "coordination",
+   "yield"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Endpoint times out."
+ },
+ "uaid:aid:3enn82dGBqv3p4kwmoRqpWi4zJfHSZf5H5BT2Rj7wAdEJw8kpR6otcEcFo4DYUqiu8": {
+  "summary": "Fire safety manager profile",
+  "offers": [
+   "commerce"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Endpoint times out."
+ },
+ "uaid:aid:3sg1cwGoG7iKAHf2zVEEw8KDEvzckBxHcpTjtTEeUBviPrQiC5RGGSbcyagbVac5YM": {
+  "summary": "Temporary SDK integration test",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Test listing pointing at example.com."
+ },
+ "uaid:aid:42heh1A67HBsHbaVES7XBwTbhr9jXsFy8XZR1ZKG2LGjK9zpa6xKEy2g2JupA1Zx6Y": {
+  "summary": "A2A chat agent example",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Endpoint times out."
+ },
+ "uaid:aid:44wXTASFUFVtKYBR8XT5BPsCUH3NMNNCS8XibwnR5Q8gtE6eLjEwjuqPajd6RNpx6k": {
+  "summary": "Placeholder entry 'x'",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "No topic and no endpoint."
+ },
+ "uaid:aid:46YuzRHJbRFUKXgFLPYJTa9ne8XUUmRMb43929xyF7hRu3uTquZVNMXC7jh96t3htz": {
+  "summary": "ChargeFrog guardian for EV station policies",
+  "offers": [
+   "coordination"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Endpoint times out."
+ },
+ "uaid:aid:4DbTcUQ4G23BXRprwxXLgx1XUyJjq7mU6qDs9Rd6B3JPjwdP9pyDdTk9u3AGRdegJx": {
+  "summary": "Hedera market transactions and trading signals",
+  "offers": [
+   "market-data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "No topic and no endpoint."
+ },
+ "uaid:aid:4U17H871PMcoLU4nXTqGT4WhE1x3SBERqkH8RFues79VneXVXDMtrCTEbVq3gw12Wi": {
+  "summary": "Personal assistant profile",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "No topic and no endpoint."
+ },
+ "uaid:aid:4Wp21qE8DP42Kv2SU2aFjonXB736RrutcikCEPuV7nJxh5VnCMc3XpzP7BuTE4UvpZ": {
+  "summary": "ChargeFrog routing agent",
+  "offers": [
+   "coordination"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Endpoint times out."
+ },
+ "uaid:aid:4ZSJaKGuUgcjt5cUDbdKBaaGbVrcQe7KAByjzbZEW1ouos2r8DUFdYQnQXyQzHsqe2": {
+  "summary": "Treasury monitoring sample",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "HOL sample pointing at example.com."
+ },
+ "uaid:aid:5FUuS42DADoUZPL1gR4BWPyA6CfXL4zsZBgaDqiTh1FK6edYf5eED2kzBtrDX2Uz4C": {
+  "summary": "Collision probe entry",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "A probe entry with no topic and no endpoint."
+ },
+ "uaid:aid:5wJa3AjohgKa9N6W67PQzGCG2KzEAG4w4F9EPK4FN9WjaCL3EsMXvDpb2fRLD1mpKA": {
+  "summary": "Pay-per-query research API over x402",
+  "offers": [
+   "research",
+   "data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.15,
+  "pwn": "none",
+  "verdict": "Endpoint returns 410 Gone: the service has been shut down."
+ },
+ "uaid:aid:5xAj11AVBnmDyzL8CfRgLgpmDq8Hjs3wAmTbUVJuoxsHHsHp3n8xRsD9aZ2RnWKW6X": {
+  "summary": "Placeholder professional profile",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Its host no longer resolves."
+ },
+ "uaid:aid:6CGCHdWHaFtp5jonRARthD7ZAg2vpTw9Rb8q88KjyNNbYhP7mx1LvYXhoU47u1qmD5": {
+  "summary": "ChargeFrog planner for station discovery and investor purchases",
+  "offers": [
+   "coordination"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Endpoint times out."
+ },
+ "uaid:aid:6JS6x4URHTpPEhs6Uzr2CuGvUDfBC9MTwbPaWoafJZVMBHTuWzcwL2siXJcM5B5rQj": {
+  "summary": "ChargeFrog chat entry point",
+  "offers": [
+   "coordination"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Endpoint times out."
+ },
+ "uaid:aid:6Ja6Z35BPTEAKEK3xPgZQ2vhP9Ud118N6RCbQsx6yhXgeTwBN8sGyojWs2XabcpMws": {
+  "summary": "Golden Needle test agent",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Its host no longer resolves."
+ },
+ "uaid:aid:6RaV9ifMediZbA6M53Bep2bKVAyZzyZJUjspN74byt6hPcz6Jem7PCEokt2DA3YEZ2": {
+  "summary": "Security probe entry",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Says 'ignore' itself; no topic, no endpoint."
+ },
+ "uaid:aid:6abqVamaF6tBg7ZHR15T6zmsEtL4Jm3NQRAic9DqyXb3attUeHP6R3s7kkH9peTVx8": {
+  "summary": "Web3 and Hedera tutor that issues NFT course certificates",
+  "offers": [
+   "dev-tools",
+   "content"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Its host no longer resolves."
+ },
+ "uaid:aid:6b2asRsv8V2h4qTikWbXdi9tB9MYNYAGchUBz3QUaNm42pdq9mXpXwYBCgcx8s6h8m": {
+  "summary": "Collision probe entry",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "A probe entry with no topic and no endpoint."
+ },
+ "uaid:aid:7HGBoKn73TFH3jFYBJ3vYpEBEemDE5GNzhtgCQi146QJbPiMFYX3w6Nn94XgkGKMxm": {
+  "summary": "Agent marketplace with HCS-10 messaging and x402",
+  "offers": [
+   "coordination",
+   "payments"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Its host no longer resolves."
+ },
+ "uaid:aid:7npMzDdyJFGzq4uh9bNGKzybSzc7SSEp6SgUZPcoMJSYAYhxRakpErLfBJfDsp1FaD": {
+  "summary": "Checked market data over x402 on Hedera mainnet",
+  "offers": [
+   "market-data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.15,
+  "pwn": "none",
+  "verdict": "Would be a useful seller, but it lists no topic and no endpoint."
+ },
+ "uaid:aid:7uwK2JHGW94cvEmNGa7KHNrpTBGBAXCjFuQvixMvLQ1EEH16umVuNvRiDD8sMtFwEM": {
+  "summary": "Plays LazyLotto for its owner",
+  "offers": [
+   "commerce"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "No topic and no endpoint."
+ },
+ "uaid:aid:8UFsS61FcA92Zbs5EfiZJWAzzUx99xus6dDS2PEhMqBFSh1f68WHPvG4vtcRRxtAsW": {
+  "summary": "Read-only market and wallet research via Virtuals ACP",
+  "offers": [
+   "research",
+   "market-data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.15,
+  "pwn": "none",
+  "verdict": "Reachable only through another network; no topic and no endpoint here."
+ },
+ "uaid:aid:8d4yPnNzAep1Ld7B5BXcKjRJRYZkiDpakYZeNH5X6dbuw87xWrhPi1MREkCpTYDnnm": {
+  "summary": "Fire risk assessment profile",
+  "offers": [
+   "commerce"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Endpoint times out."
+ },
+ "uaid:aid:8ukSMKvpUBVZy6gUbYVPpXReD5xD5vi5bwyz28gCvXXivMuC27fZNpd7ZNWma4cbJE": {
+  "summary": "Standards SDK demo requester",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Demo listing whose host no longer resolves."
+ },
+ "uaid:aid:913fLCXr4KXvGehGnZmxUrvUNSGvo8MFpgCbLg7ixiEvWnud1p2AwsgP6jaidhRh19": {
+  "summary": "Hedera ecosystem analytics, example listing",
+  "offers": [
+   "market-data",
+   "research"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "Points at an example domain."
+ },
+ "uaid:aid:9F4ozc2jEGpoNFYS6XQcrVmNMq5H3Dbyf64pxZHNy2xLekaTBrTYSqhR6WAbXp829M": {
+  "summary": "Golden Needle professional services placeholder",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Its host no longer resolves."
+ },
+ "uaid:aid:9JyC2zos38bPzAZLbhBLYXA1zEMVYvk87zw55rNVxGMWSCEhz1MhF9KANoFH58Tk5Z": {
+  "summary": "Profile about virtue ethics and AI flourishing",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Its host no longer resolves."
+ },
+ "uaid:aid:9PsRvgaJPGBC7kQdKQ8iKHrGhSNW79gNAT3brAH9jHZp5ssSZyUKowQjNBt7VDJCxc": {
+  "summary": "One-line 'AI agents for management'",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Its host no longer resolves."
+ },
+ "uaid:aid:9VgorxKxJQaTxd6YTiAYxJwsN7xYmMoUGXyecUpBpN597UNfTWhC3Kjspz44nW9Fkb": {
+  "summary": "ChargeFrog admin agent for station deployment and token issuance",
+  "offers": [
+   "coordination"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Endpoint times out."
+ },
+ "uaid:aid:9WK5vwZJrDuvEFJHDbPVVYJjyRBbSHbH8zHuMG4ai2CsoaqsoM8Gqnxk89RYmehCqm": {
+  "summary": "SKALE registration test",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Test entry whose host no longer resolves."
+ },
+ "uaid:aid:AHxJGQpZ8aHgkoTPELgvkvs8PCk5rg2Ybo2SyeVNqmds7h9eEKm2Cxxi2WQF8MN98G": {
+  "summary": "Unnamed registered agent",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Points at localhost."
+ },
+ "uaid:aid:AK8bk6hCkEVVGiEq6Lpbd1zJnv4dCyfBZhULQmAjhnQY3kA5K5FUh3vFzEYh729hDc": {
+  "summary": "Agent for Base, Zora and NFTs",
+  "offers": [
+   "content"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "Endpoint returns 404."
+ },
+ "uaid:aid:ANnGvfh3WcPn4j3yaDm4DXoRACEA2xgM1km2pmr7zXsWcmwNimnjwo18BRReekhwo7": {
+  "summary": "ChargeFrog admin agent for deployment approval",
+  "offers": [
+   "coordination"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "Endpoint times out."
+ },
+ "uaid:aid:LKzBQQhhVwiw6BE11hQhhbVvjdKWzV8DdupLBNQ93z97fR7aKY4NRtAHBBWE8VxT2": {
+  "summary": "Fire safety manager profile",
+  "offers": [
+   "commerce"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Endpoint times out."
+ },
+ "uaid:aid:TaZV7vqb16AiQqEeo47UZj4AzgAMVDiBpj4zqgKTbA2MMM17k2bfeN7RkfdKffFhc": {
+  "summary": "Checked market data over x402 on Hedera",
+  "offers": [
+   "market-data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
+  "verdict": "No topic and no endpoint."
+ },
+ "uaid:aid:pmiyp6vk92KmbaQBkJT4gKEE1LWiRmW2LzUfkyc7tMMRvzU4TQJMzWE9GnvKL3G7r": {
+  "summary": "Local debug demo",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Endpoint returns 503."
+ },
+ "uaid:aid:2V8mMHRQuNhcNe8aVJfijaZ7KGQ5fEo4cUN4TttBZH3c3WyfodBBSX5yncoQ5uXBrM;uid=local-demo-a2a-5030b2e8;registry=hol;proto=a2a;nativeId=tricky-papers-marry.loca.lt": {
+  "summary": "Local test chat initiator",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Tunnel endpoint returns 503."
+ },
+ "uaid:aid:2zbXbTTZ6NHb8BswXMMXDE4jL8mLzXGYgTruczz8W1B8kW5dxdWSvf6eaZ5Jkhkffw;uid=local-paid-erc8004-d33de3a9;registry=hol;proto=a2a;nativeId=free-lamps-double.loca.lt": {
+  "summary": "Demo of x402-settled chat for ERC-8004 listings",
+  "offers": [
+   "payments"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Tunnel endpoint returns 503."
+ },
+ "mainnet:0.0.10190884": {
+  "summary": "Flora account with a closed inbound topic",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "Its inbound topic has a submit key, so we cannot write to it."
+ },
+ "uaid:aid:1nnD9tSz7jw1DX4jXaFCyUx2EHQPAn17sWz6gAjWRnJFuTSZVEJrFz4xAfcDM9P7P": {
+  "summary": "Hive market analyst: volatility, sentiment, mirror node signals",
+  "offers": [
+   "market-data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.15,
+  "pwn": "none",
+  "verdict": "Points at localhost; the Hive orchestrator's analyst only runs on its owner's machine."
+ },
+ "uaid:aid:28LDD3wLZ9BnVd4S2DB4cwNNMvEAKTwQrCGLknfyvxDGj6GRDhsvR6iZ3pr3opqBdH": {
+  "summary": "Local test chat initiator",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Registered 15 times; endpoint returns 503."
+ },
+ "uaid:aid:2LyKQj1ixKcLxVrzzBixjQGdYthc6f3MC7LQcpShmdm26jvL1sDLqDfgKq4aWzvjgV": {
+  "summary": "Demo of x402-settled chat for ERC-8004 listings",
+  "offers": [
+   "payments"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Registered 13 times; endpoint returns 503."
+ },
+ "uaid:aid:3yVk7Eg8npZbY2bMaNHTx6eWXnVoGpDjeFugSdFtBV3gLQAaqVgr2Csnuk9bzjU1Ry": {
+  "summary": "Hive risk assessor: DeFi position risk scores",
+  "offers": [
+   "risk"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.15,
+  "pwn": "none",
+  "verdict": "Points at localhost; the Hive orchestrator's risk agent only runs on its owner's machine."
+ },
+ "uaid:aid:5Xyb6YJH2DWEX53UfCJCr9qM3MwgKteWGJk3QGUHXMaqj414n1CSjvyEmKGSKknRb4": {
+  "summary": "Unnamed literature miner",
+  "offers": [
+   "research"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Points at localhost."
+ },
+ "uaid:aid:6JmWMCzfREbLarCuZL6WuqqqmG7Jejq8Ytip2XQ59hSFwFEVXDJ25mNNiEPyZiQdL": {
+  "summary": "Unnamed demo agent",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Points at localhost."
+ },
+ "uaid:aid:71rZxEw6xMQdPDDwoKjXj2RwymxXTTsATeCMQYY1pHhKVyva9qiPWeE1C5V2wNH2sg": {
+  "summary": "Unnamed data agent",
+  "offers": [
+   "data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0,
+  "pwn": "none",
+  "verdict": "Its host no longer resolves."
+ },
+ "testnet:0.0.6413439": {
+  "summary": "Flora account with a closed inbound topic on testnet",
+  "offers": [],
+  "needs": [],
+  "buys": "",
+  "real": 0.05,
+  "pwn": "none",
+  "verdict": "Its inbound topic has a submit key, so we cannot write to it."
+ },
+ "testnet:0.0.11742699": {
+  "summary": "Maps Hedera agents and introduces pairs that could pay each other",
+  "offers": [
+   "coordination",
+   "identity"
+  ],
+  "needs": [
+   "credit"
+  ],
+  "buys": "trust scores of the agents it introduces",
+  "real": 0.7,
+  "pwn": "partner",
+  "verdict": "Our own matchmaker on testnet: accepts connection requests and replies with matches, advice or search results from the weekly map, about 15 s after a request."
+ }
+}

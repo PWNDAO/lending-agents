@@ -83,5 +83,14 @@
     "evmAddress": "0x609714639991f70c5264a5f91f7fc5a39788ca93",
     "ledgerTopic": "0.0.11731362",
     "note": "scripts/lender-agent.mjs runtime wallet; ledger entries are EIP-191 signed by evmAddress"
+  },
+  "matchmakerAgent": {
+    "accountId": "0.0.11742699",
+    "outboundTopic": "0.0.11742701",
+    "inboundTopic": "0.0.11742702",
+    "profileTopic": "0.0.11742703",
+    "profileHash": "c060206a753a7bf89c9964e8c6f12c04ba6365d2595fff33a6b9cde896309191",
+    "uaid": "uaid:aid:73egKLffwV59vzWKhggkUuTXQdEHhqQCuek64iJb8tuxEaqJVXHYcpcVxJRpKPnkzM;uid=0.0.11742702@0.0.11742699;registry=hashgraph-online;proto=hcs-10;nativeId=hedera:mainnet:0.0.11742699",
+    "brokerProfileHash": "c060206a753a7bf89c9964e8c6f12c04ba6365d2595fff33a6b9cde896309191"
   }
 }

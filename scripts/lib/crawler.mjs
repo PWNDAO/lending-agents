@@ -13,7 +13,7 @@ import zlib from "zlib";
 import { D, MIRROR, fetchAgents } from "./market.mjs";
 
 const NETS = ["mainnet", "testnet"];
-const api = (net) => `${MIRROR[net]}/api/v1`;
+export const api = (net) => `${MIRROR[net]}/api/v1`;
 
 // ---- small fetch helpers with a concurrency cap (public mirror nodes rate-limit)
 let active = 0; const waiters = [];
@@ -22,7 +22,7 @@ async function slot(fn) {
   active++;
   try { return await fn(); } finally { active--; waiters.shift()?.(); }
 }
-async function get(url, tries = 3) {
+export async function get(url, tries = 3) {
   return slot(async () => {
     for (let i = 0; i < tries; i++) {
       const r = await fetch(url).catch(() => null);
@@ -72,7 +72,8 @@ const TEXT_TAGS = {
 const tagsOf = (t) => Object.entries(TEXT_TAGS).filter(([, re]) => re.test(t)).map(([k]) => k);
 
 // ---- the crawl
-export async function crawl({ maxTopics = 600, txPages = 2, log = () => {} } = {}) {
+// broker: the HOL Registry Broker list from fetchAgents(), when the caller already has it.
+export async function crawl({ maxTopics = 600, txPages = 2, broker: given = null, log = () => {} } = {}) {
   const started = Date.now();
   const agents = new Map();         // "net:account" -> agent
   const topicOwner = new Map();     // "net:topic" -> "net:account"
@@ -107,6 +108,7 @@ export async function crawl({ maxTopics = 600, txPages = 2, log = () => {} } = {
     if (!info) return a;
     a.balance = (info.balance?.balance ?? 0) / 1e8;
     a.evm = info.evm_address;
+    a.created = info.created_timestamp ? isoOf(info.created_timestamp) : null;
     const m = String(info.memo ?? "").match(/^hcs-11:hcs:\/\/1\/(0\.0\.\d+)/);
     if (!m) { a.memo = info.memo || null; return a; }
     a.profileTopic = m[1];
@@ -134,7 +136,7 @@ export async function crawl({ maxTopics = 600, txPages = 2, log = () => {} } = {
 
   // ---- 1. seeds: HOL broker (Hedera registries) + our own agents
   log("seeds: HOL Registry Broker");
-  const broker = await fetchAgents({ onError: () => {} }).catch(e => (notes.push(`broker: ${e.message}`), []));
+  const broker = given ?? await fetchAgents({ onError: () => {} }).catch(e => (notes.push(`broker: ${e.message}`), []));
   const seeds = [];
   for (const b of broker.filter(a => a.registry === "hashgraph-online" || a.registry === "hol")) {
     const idStr = (b.uaids ?? []).join(" ");
@@ -178,7 +180,9 @@ export async function crawl({ maxTopics = 600, txPages = 2, log = () => {} } = {
         if (kind === "inbound") {
           if (b.op === "connection_request" && op) {
             requests.push({ net, inbound: topic, to: owner, from: keyA(net, op.account), fromInbound: op.topic, seq: m.seq, ts: isoOf(m.ts), memo: b.m ?? "", payer: m.payer });
-            await resolveAccount(net, op.account, "request");
+            const from = await resolveAccount(net, op.account, "request");
+            // operator_id names the requester's own inbound topic: that is where it can be answered.
+            if (!from.inbound && op.topic) { from.inbound = op.topic; enqueueTopic(net, op.topic, "inbound", from.key); }
           } else if (b.op === "connection_created") {
             created.push({ net, inbound: topic, to: owner, connectionTopic: b.connection_topic_id, requestSeq: Number(b.connection_id), connected: b.connected_account_id ? keyA(net, b.connected_account_id) : null, ts: isoOf(m.ts), memo: b.m ?? "" });
             if (b.connected_account_id) await resolveAccount(net, b.connected_account_id, "connection");
@@ -283,7 +287,8 @@ function analyse({ agents, requests, created, outboundRecords, connections, paym
     if (!sent.length && !recv.length && !paid.length && !got.length && !spending.some(p => p.from === a.key)) roles.push("no activity");
     return {
       key: a.key, net: a.net, account: a.account, name: a.name ?? a.account, bio: a.bio ?? "", inbound: a.inbound, outbound: a.outbound,
-      profileTopic: a.profileTopic, registered: !!a.registered, balance: a.balance, evm: a.evm ?? null,
+      profileTopic: a.profileTopic, registered: !!a.registered, balance: a.balance, evm: a.evm ?? null, created: a.created ?? null,
+      answerSec: recv.filter(r => r.answered).map(r => r.answerSec).sort((x, y) => x - y)[Math.floor(answered / 2)] ?? null,
       sent: sent.length, received: recv.length, answered, conversations: myConv.length, messagesSent: said.length,
       paidAgents: paid.length, paidAgentsHbar: paid.filter(p => p.asset === "HBAR").reduce((s, p) => s + p.amount, 0),
       paidByAgents: got.length, paidOthers: spent.length, paidOthersHbar: spent.filter(p => p.asset === "HBAR").reduce((s, p) => s + p.amount, 0),

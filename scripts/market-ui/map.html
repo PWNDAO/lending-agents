@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hedera agent map</title>
+<style>
+  :root {
+    --bg: #f6f6f3; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e3e2dc; --hover: #f0efe9;
+    --accent: #2f5bd3; --engage: #2e7d4f; --observe: #2f5bd3; --caution: #b26a00; --avoid: #b3261e; --test: #9a9993;
+    --pwn: #7a3fb8; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151513; --panel: #1d1d1b; --ink: #ecebe6; --muted: #9a9993; --line: #2e2e2b; --hover: #262624;
+      --accent: #7ea0ff; --engage: #6cc596; --observe: #7ea0ff; --caution: #f0a640; --avoid: #ff8a80; --test: #6b6b66; --pwn: #c49af0; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 5; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  .stat { color: var(--muted); font-size: 13px; }
+  .stat b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .spacer { flex: 1; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  button { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button:hover { background: var(--hover); }
+  button.on { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  .tabs { display: inline-flex; gap: 6px; }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: calc(100vh - 53px); }
+  main { overflow: auto; position: relative; }
+  aside { border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 16px 18px 40px; }
+  aside .empty { color: var(--muted); font-size: 13px; }
+
+  /* graph */
+  #graph { width: 100%; height: 100%; display: block; cursor: grab; }
+  #graph.dragging { cursor: grabbing; }
+  .region { font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; fill: var(--muted); pointer-events: none; }
+  .node circle { stroke: var(--panel); stroke-width: 2; }
+  .node text { pointer-events: none; text-anchor: middle; dominant-baseline: central; }
+  .node .label { font-size: 11px; fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+  .node.dim { opacity: .18; }
+  .node.sel circle { stroke: var(--ink); stroke-width: 3; }
+  .node { cursor: pointer; }
+  .edge { fill: none; }
+  .edge.fit { stroke: var(--engage); }
+  .edge.fit.pwn { stroke: var(--pwn); }
+  .edge.known { stroke: var(--muted); stroke-dasharray: 3 4; }
+  .edge.dim { opacity: .06; }
+  .graph-tools { position: absolute; left: 14px; top: 12px; display: flex; gap: 8px; align-items: center; background: color-mix(in srgb, var(--panel) 90%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; flex-wrap: wrap; max-width: calc(100% - 28px); }
+  .graph-tools label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin: 0 4px 0 8px; }
+  .legend .ln { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--engage); vertical-align: 3px; margin: 0 4px 0 8px; }
+  .legend .ln.k { border-top: 2px dashed var(--muted); }
+  input[type=search] { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); width: 180px; }
+
+  /* tables */
+  .pane { padding: 16px 20px 40px; }
+  .intro { color: var(--muted); font-size: 13px; max-width: 900px; margin: 0 0 14px; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 13px; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; background: var(--panel); position: sticky; top: 0; cursor: pointer; user-select: none; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--hover); }
+  tbody tr.sel { background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+  .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .score { display: flex; align-items: center; gap: 8px; min-width: 90px; }
+  .score .bar { flex: 1; height: 6px; background: var(--hover); border-radius: 3px; overflow: hidden; }
+  .score .bar span { display: block; height: 100%; background: var(--engage); }
+  .who { font-weight: 600; white-space: nowrap; }
+  .why { color: var(--ink); }
+  .sub { color: var(--muted); font-size: 12px; }
+  .chip { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+  .t-engage { color: var(--engage); } .t-observe { color: var(--observe); } .t-caution { color: var(--caution); } .t-avoid { color: var(--avoid); } .t-test { color: var(--test); }
+  .pwn { color: var(--pwn); }
+  .mutual { color: var(--engage); font-weight: 700; }
+  .filters { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; font-size: 13px; }
+  .scope { display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .scope label { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); cursor: pointer; }
+  select { font: inherit; font-size: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; padding: 2px 6px; }
+  .filters label { display: inline-flex; gap: 4px; align-items: center; color: var(--muted); cursor: pointer; }
+
+  /* detail */
+  .d-head { display: flex; gap: 12px; align-items: flex-start; }
+  .d-emoji { font-size: 34px; line-height: 1; }
+  .d-name { font-size: 16px; font-weight: 600; margin: 0 0 2px; word-break: break-word; }
+  .d-verdict { margin: 12px 0; padding: 10px 12px; background: var(--bg); border-radius: 8px; font-size: 13px; }
+  h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 18px 0 6px; font-weight: 600; }
+  .meters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+  .meter { background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+  .meter b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .meter .bar { height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 4px; }
+  .meter .bar span { display: block; height: 100%; }
+  ul.reasons { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+  ul.reasons li { display: grid; grid-template-columns: 34px 1fr; gap: 6px; padding: 3px 0; }
+  ul.reasons .p { font-variant-numeric: tabular-nums; color: var(--muted); text-align: right; }
+  ul.reasons.risk .p { color: var(--avoid); } ul.reasons.value .p { color: var(--engage); }
+  .kv { display: grid; grid-template-columns: 90px 1fr; gap: 3px 10px; font-size: 13px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; word-break: break-all; }
+  .pair-card { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 6px 0; font-size: 13px; cursor: pointer; }
+  .pair-card:hover { background: var(--hover); }
+  .bio { font-size: 13px; color: var(--muted); white-space: pre-wrap; }
+  .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13px; display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Hedera agent map</h1>
+  <span class="stat" id="stats">loading…</span>
+  <span class="spacer"></span>
+  <span class="tabs" id="tabs">
+    <button data-t="graph" class="on">Map</button>
+    <button data-t="pairs">Best pairs</button>
+    <button data-t="agents">Agents</button>
+  </span>
+  <button id="rebuild" title="Fetch the registry, crawl HCS-10, probe endpoints and classify again (about 1–2 min)">Rebuild</button>
+  <a href="/">← Agent market</a>
+</header>
+<div class="layout">
+  <main>
+    <section id="graphPane" style="height:100%">
+      <svg id="graph"></svg>
+      <div class="graph-tools">
+        <input type="search" id="q" placeholder="Find an agent…">
+        <label><input type="checkbox" id="showDemo"> demos</label>
+        <label><input type="checkbox" id="showAvoid"> avoid tier</label>
+        <label><input type="checkbox" id="showKnown" checked> existing contacts</label>
+        <span id="scopeGraph"></span>
+        <span class="legend"><i style="background:var(--engage)"></i>engage<i style="background:var(--observe)"></i>observe<i style="background:var(--caution)"></i>caution<i style="background:var(--avoid)"></i>avoid<i style="background:var(--pwn)"></i>ours<span class="ln"></span>likely fit<span class="ln" style="border-color:var(--pwn)"></span>fit with ours<span class="ln k"></span>already in contact</span>
+      </div>
+    </section>
+    <section id="pairsPane" class="pane" hidden></section>
+    <section id="agentsPane" class="pane" hidden></section>
+  </main>
+  <aside id="detail"><div class="empty">Click an agent or a pair to see why it scored the way it did.</div></aside>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const TIER_ORDER = { engage: 0, observe: 1, caution: 2, avoid: 3, test: 4 };
+const TIER_LABEL = { engage: "engage", observe: "observe", caution: "caution", avoid: "avoid", test: "test" };
+const S = { map: null, byId: new Map(), tab: "graph", sel: null, selPair: null, q: "", sort: { key: "tier", dir: 1 }, tierFilter: new Set(["engage", "observe", "caution", "avoid"]), pairOurs: false,
+  nets: new Set(["mainnet", "testnet", "off"]), reg: "all" };
+const cssVar = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const tierColor = (t) => cssVar(`--${t}`);
+const primaryCat = (a) => a.ai?.offers?.[0] ?? a.offers?.find(c => c !== "hedera") ?? "other";
+// Where an agent lives: Hedera mainnet, testnet, or off the ledger (HTTP-only or unknown network).
+const netOf = (a) => (a.net === "mainnet" || a.net === "testnet" ? a.net : "off");
+// Registered in the HOL registries (hashgraph-online, hol) or only found on HCS-10 topics and payments.
+const inHol = (a) => a.registry !== "unregistered";
+const inScope = (a) => S.nets.has(netOf(a)) && (S.reg === "all" || (S.reg === "hol") === inHol(a));
+function scopeControls() {
+  const n = (k) => S.map ? S.map.agents.filter(a => netOf(a) === k && ($("showDemo").checked || !a.demo)).length : 0;
+  return `<span class="scope">
+    ${[["mainnet", "mainnet"], ["testnet", "testnet"], ["off", "off-ledger (HTTP)"]].map(([k, l]) => `<label><input type="checkbox" data-net="${k}" ${S.nets.has(k) ? "checked" : ""}> ${l} <span class="sub">${n(k)}</span></label>`).join("")}
+    <select data-reg title="HOL registry">
+      <option value="all" ${S.reg === "all" ? "selected" : ""}>all agents</option>
+      <option value="hol" ${S.reg === "hol" ? "selected" : ""}>registered in HOL</option>
+      <option value="unreg" ${S.reg === "unreg" ? "selected" : ""}>not in HOL (found on the ledger)</option>
+    </select></span>`;
+}
+function onScope(e) {
+  if (e.target.dataset?.net) { e.target.checked ? S.nets.add(e.target.dataset.net) : S.nets.delete(e.target.dataset.net); }
+  else if ("reg" in (e.target.dataset ?? {})) S.reg = e.target.value;
+  else return false;
+  rerender(); return true;
+}
+function rerender() {
+  $("scopeGraph").innerHTML = scopeControls();
+  if (S.tab === "graph") buildGraph(); else if (S.tab === "pairs") renderPairs(); else renderAgents();
+}
+const ago = (iso) => { if (!iso) return "—"; const d = Math.round((Date.now() - Date.parse(iso)) / 86400e3); return d <= 0 ? "today" : `${d} d ago`; };
+const hashscan = (a) => a.account && a.net ? `https://hashscan.io/${a.net}/account/${a.account}` : null;
+
+async function load() {
+  const r = await fetch("/api/agent-map");
+  if (!r.ok) { $("stats").textContent = "No map yet. Press Rebuild, or run: node agent-map.mjs"; return; }
+  S.map = await r.json();
+  S.byId = new Map(S.map.agents.map(a => [a.id, a]));
+  const s = S.map.summary, real = S.map.agents.filter(a => !a.demo).length;
+  $("stats").innerHTML = `<b>${s.agents}</b> agents, <b>${real}</b> not demos · <b>${s.byTier.engage ?? 0}</b> engage · <b>${s.byTier.observe ?? 0}</b> observe · <b>${s.byTier.caution ?? 0}</b> caution · <b>${s.byTier.avoid ?? 0}</b> avoid · <b>${s.pairs}</b> likely pairs · built ${new Date(S.map.generatedAt).toLocaleString()}${S.map.classify?.model ? ` · judged by ${esc(S.map.classify.model)}` : ""}`;
+  $("scopeGraph").innerHTML = scopeControls();
+  buildGraph(); renderPairs(); renderAgents();
+}
+
+// ---------------- graph: agents grouped into regions by what they offer, edges for likely fits
+const G = { nodes: [], edges: [], regions: [], view: { x: 0, y: 0, k: 1 }, el: null };
+
+function visibleAgents() {
+  return S.map.agents.filter(a => inScope(a) && ($("showDemo").checked || !a.demo) && ($("showAvoid").checked || a.tier !== "avoid"));
+}
+
+function buildGraph() {
+  const svg = $("graph"), W = svg.clientWidth || 900, H = svg.clientHeight || 700;
+  const agents = visibleAgents();
+  const cats = [...new Set(agents.map(primaryCat))].sort((x, y) => agents.filter(a => primaryCat(a) === y).length - agents.filter(a => primaryCat(a) === x).length);
+  // Regions on a grid, biggest first, so clusters do not overlap.
+  const cols = Math.max(1, Math.round(Math.sqrt(cats.length * W / H))), rows = Math.ceil(cats.length / cols);
+  const cw = W / cols, ch = (H - 60) / rows;
+  G.regions = cats.map((c, i) => ({ cat: c, x: cw * (i % cols + 0.5), y: 60 + ch * (Math.floor(i / cols) + 0.5) }));
+  const reg = new Map(G.regions.map(r => [r.cat, r]));
+  const old = new Map(G.nodes.map(n => [n.a.id, n]));
+  G.nodes = agents.map(a => {
+    const o = old.get(a.id), r = reg.get(primaryCat(a));
+    return { a, r: 7 + Math.sqrt(a.value.score) * 1.6, x: o?.x ?? r.x + (Math.random() - .5) * 60, y: o?.y ?? r.y + (Math.random() - .5) * 60, vx: 0, vy: 0, home: r };
+  });
+  const idx = new Map(G.nodes.map(n => [n.a.id, n]));
+  G.edges = [
+    ...S.map.pairs.map(p => ({ s: idx.get(p.a), t: idx.get(p.b), kind: "fit", p, w: 1 + p.score / 25, pwn: S.byId.get(p.a)?.ours || S.byId.get(p.b)?.ours })),
+    ...($("showKnown").checked ? S.map.links.map(l => ({ s: idx.get(l.a), t: idx.get(l.b), kind: "known", w: 1.2 })) : []),
+  ].filter(e => e.s && e.t);
+  simulate(260);
+  drawGraph();
+}
+
+function simulate(steps) {
+  const N = G.nodes;
+  for (let it = 0; it < steps; it++) {
+    const alpha = 0.6 * (1 - it / steps) + 0.02;
+    for (const n of N) { n.vx += (n.home.x - n.x) * 0.03 * alpha; n.vy += (n.home.y - n.y) * 0.03 * alpha; }
+    for (let i = 0; i < N.length; i++) for (let j = i + 1; j < N.length; j++) {
+      const a = N[i], b = N[j]; let dx = b.x - a.x, dy = b.y - a.y; let d2 = dx * dx + dy * dy || 0.01; const d = Math.sqrt(d2);
+      const min = a.r + b.r + 16; // room for labels
+      if (d < min * 2) { const f = (d < min ? (min - d) * 0.5 : 0) + 120 * alpha / d2; dx /= d; dy /= d; a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f; }
+    }
+    for (const e of G.edges) if (e.kind === "fit") { const dx = e.t.x - e.s.x, dy = e.t.y - e.s.y; const f = 0.0008 * alpha; e.s.vx += dx * f; e.s.vy += dy * f; e.t.vx -= dx * f; e.t.vy -= dy * f; }
+    for (const n of N) { n.vx *= 0.6; n.vy *= 0.6; n.x += n.vx; n.y += n.vy; }
+  }
+}
+
+function drawGraph() {
+  const svg = $("graph"), { x, y, k } = G.view;
+  const q = S.q.toLowerCase();
+  const focus = S.sel ? new Set([S.sel, ...G.edges.filter(e => e.s.a.id === S.sel || e.t.a.id === S.sel).flatMap(e => [e.s.a.id, e.t.a.id])])
+    : S.selPair ? new Set([S.selPair.a, S.selPair.b]) : null;
+  const match = (a) => !q || a.name.toLowerCase().includes(q) || (a.ai?.summary ?? "").toLowerCase().includes(q);
+  const dimNode = (a) => (focus && !focus.has(a.id)) || !match(a);
+  const paired = new Set(S.map.pairs.flatMap(p => [p.a, p.b]));
+  let h = `<g transform="translate(${x},${y}) scale(${k})">`;
+  for (const r of G.regions) {
+    const ns = G.nodes.filter(n => n.home === r); if (!ns.length) continue;
+    const cy = Math.min(...ns.map(n => n.y - n.r)) - 12, cx = r.x;
+    h += `<text class="region" x="${cx}" y="${cy}" text-anchor="middle">${esc(r.cat)} · ${ns.length}</text>`;
+  }
+  for (const e of G.edges) {
+    const on = !focus || (focus.has(e.s.a.id) && focus.has(e.t.a.id) && (!S.sel || e.s.a.id === S.sel || e.t.a.id === S.sel));
+    const mx = (e.s.x + e.t.x) / 2 - (e.t.y - e.s.y) * 0.12, my = (e.s.y + e.t.y) / 2 + (e.t.x - e.s.x) * 0.12;
+    h += `<path class="edge ${e.kind}${e.pwn ? " pwn" : ""}${on ? "" : " dim"}" stroke-width="${e.w}" d="M${e.s.x},${e.s.y} Q${mx},${my} ${e.t.x},${e.t.y}"${e.p ? ` data-pair="${esc(e.p.a)}|${esc(e.p.b)}"` : ""}><title>${esc(e.p ? `${e.p.aName} + ${e.p.bName}: ${e.p.fitWhy ?? ""}` : "already in contact")}</title></path>`;
+  }
+  for (const n of G.nodes) {
+    const a = n.a, showLabel = paired.has(a.id) || a.ours || a.tier === "engage" || S.sel === a.id || (focus && focus.has(a.id)) || (q && match(a));
+    h += `<g class="node${dimNode(a) ? " dim" : ""}${S.sel === a.id ? " sel" : ""}" data-id="${esc(a.id)}" transform="translate(${n.x},${n.y})">
+      <circle r="${n.r}" fill="${a.ours ? cssVar("--pwn") : tierColor(a.tier)}" fill-opacity="${a.tier === "avoid" || a.demo ? .35 : .85}"></circle>
+      <text font-size="${Math.max(10, n.r * 1.05)}">${a.emoji.icon}</text>
+      ${showLabel ? `<text class="label" y="${n.r + 9}">${esc(a.name.length > 26 ? a.name.slice(0, 25) + "…" : a.name)}</text>` : ""}
+      <title>${esc(`${a.name} — ${a.emoji.label}`)}</title></g>`;
+  }
+  svg.innerHTML = h + "</g>";
+}
+
+// pan, zoom, click
+(() => {
+  const svg = $("graph"); let drag = null, moved = false;
+  svg.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, vx: G.view.x, vy: G.view.y }; moved = false; svg.classList.add("dragging"); });
+  window.addEventListener("pointermove", (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) moved = true; G.view.x = drag.vx + dx; G.view.y = drag.vy + dy; if (moved) drawGraph(); });
+  window.addEventListener("pointerup", (e) => {
+    svg.classList.remove("dragging"); if (!drag) return; drag = null; if (moved) return;
+    const node = e.target.closest?.(".node"), edge = e.target.closest?.("path[data-pair]");
+    if (node) selectAgent(node.dataset.id);
+    else if (edge) { const [a, b] = edge.dataset.pair.split("|"); selectPair(S.map.pairs.find(p => p.a === a && p.b === b)); }
+    else if (e.target === svg) { S.sel = null; S.selPair = null; drawGraph(); $("detail").innerHTML = `<div class="empty">Click an agent or a pair to see why it scored the way it did.</div>`; }
+  });
+  svg.addEventListener("wheel", (e) => {
+    e.preventDefault(); const r = svg.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const k = Math.min(4, Math.max(0.3, G.view.k * (e.deltaY < 0 ? 1.12 : 1 / 1.12)));
+    G.view.x = mx - (mx - G.view.x) * k / G.view.k; G.view.y = my - (my - G.view.y) * k / G.view.k; G.view.k = k; drawGraph();
+  }, { passive: false });
+})();
+
+// ---------------- detail panel
+function meter(label, v, color) { return `<div class="meter"><div class="sub">${label}</div><b>${v}</b><span class="sub"> / 100</span><div class="bar"><span style="width:${v}%;background:${color}"></span></div></div>`; }
+function reasons(list, cls) { return list.length ? `<ul class="reasons ${cls}">${list.map(r => `<li><span class="p">${cls === "risk" ? "+" : "+"}${r.points}</span><span>${esc(r.why)}</span></li>`).join("")}</ul>` : `<div class="sub">none</div>`; }
+function pairCard(p) {
+  const other = (id) => S.byId.get(id);
+  return `<div class="pair-card" data-pa="${esc(p.a)}" data-pb="${esc(p.b)}"><b>${p.score}</b> ${p.mutual ? `<span class="mutual" title="each could pay the other">⇄</span>` : ""} ${esc(other(p.a)?.emoji.icon)} ${esc(p.aName)} + ${esc(other(p.b)?.emoji.icon)} ${esc(p.bName)}<div class="sub">${esc(p.fitWhy ?? p.directions[0].why[0])}</div></div>`;
+}
+
+function selectAgent(id) {
+  S.sel = id; S.selPair = null;
+  const a = S.byId.get(id); if (!a) return;
+  const b = a.behaviour, f = a.facts ?? {};
+  const pairs = S.map.pairs.filter(p => p.a === id || p.b === id);
+  const link = hashscan(a);
+  $("detail").innerHTML = `
+    <div class="d-head"><div class="d-emoji">${a.emoji.icon}</div><div>
+      <p class="d-name">${esc(a.name)} ${a.ours ? `<span class="chip pwn">ours</span>` : ""}</p>
+      <span class="chip t-${a.tier}">${TIER_LABEL[a.tier]}</span> <span class="sub">${esc(a.emoji.label)}</span></div></div>
+    ${a.ai?.verdict ? `<div class="d-verdict">${esc(a.ai.verdict)}</div>` : ""}
+    ${a.ai?.summary ? `<div><b>Does:</b> ${esc(a.ai.summary)}</div>` : ""}
+    ${a.ai ? `<div class="sub" style="margin-top:4px">offers <b>${esc(a.ai.offers.join(", ") || "—")}</b> · would buy <b>${esc(a.ai.needs.join(", ") || "—")}</b>${a.ai.buys ? ` (${esc(a.ai.buys)})` : ""} · looks real ${Math.round(a.ai.real * 100)}%${a.ai.pwn !== "none" ? ` · <span class="pwn">PWN ${esc(a.ai.pwn)}</span>` : ""}</div>` : ""}
+    <div class="meters">${meter("Risk: may cost us for nothing", a.risk.score, tierColor(a.risk.level === "high" ? "avoid" : a.risk.level === "medium" ? "caution" : "engage"))}${meter("Value: evidence of a real counterparty", a.value.score, tierColor("engage"))}</div>
+    <h3>Risk</h3>${reasons(a.risk.reasons, "risk")}
+    <h3>Value</h3>${reasons(a.value.reasons, "value")}
+    ${pairs.length ? `<h3>Likely pairs (${pairs.length})</h3>${pairs.map(pairCard).join("")}` : ""}
+    <h3>Facts</h3>
+    <dl class="kv">
+      <dt>Channel</dt><dd>${esc(a.channel)}${a.net ? ` · ${esc(a.net)}` : ""}</dd>
+      ${a.account ? `<dt>Account</dt><dd>${link ? `<a href="${link}" target="_blank" rel="noopener">${esc(a.account)}</a>` : esc(a.account)}</dd>` : ""}
+      ${a.inbound ? `<dt>Inbound</dt><dd>${esc(a.inbound)}${f.inboundFeeHbar ? ` · fee ${f.inboundFeeHbar} HBAR` : ""}</dd>` : ""}
+      ${a.endpoint ? `<dt>Endpoint</dt><dd>${esc(a.endpoint)}${a.probe ? ` <span class="sub">(${a.probe.status ?? a.probe.error}, ${a.probe.ms} ms)</span>` : ""}</dd>` : ""}
+      ${a.priceUsd != null ? `<dt>Price</dt><dd>$${a.priceUsd} per call (x402)</dd>` : ""}
+      ${f.balanceHbar != null ? `<dt>Balance</dt><dd>${(+f.balanceHbar).toFixed(2)} HBAR</dd>` : ""}
+      ${f.created ? `<dt>Created</dt><dd>${ago(f.created)}</dd>` : ""}
+      ${f.lastTx ? `<dt>Last tx</dt><dd>${ago(f.lastTx)}</dd>` : ""}
+      ${b ? `<dt>HCS-10</dt><dd>sent ${b.sent}, received ${b.received}, answered ${b.answered}, messages ${b.messagesSent}, paid agents ${b.paidAgents}, paid by agents ${b.paidByAgents}</dd>` : ""}
+      <dt>Registry</dt><dd>${esc(a.registry)}${a.copies > 1 ? ` · ${a.copies} registrations` : ""}</dd>
+    </dl>
+    ${a.bio ? `<h3>Description (by its owner)</h3><div class="bio">${esc(a.bio)}</div>` : ""}`;
+  if (S.tab === "graph") drawGraph(); else { renderAgents(); renderPairs(); }
+}
+
+function selectPair(p) {
+  if (!p) return;
+  S.selPair = p; S.sel = null;
+  const A = S.byId.get(p.a), B = S.byId.get(p.b);
+  const side = (x) => `<div class="pair-card" data-agent="${esc(x.id)}">${x.emoji.icon} <b>${esc(x.name)}</b> <span class="chip t-${x.tier}">${x.tier}</span><div class="sub">${esc(x.ai?.summary ?? x.bio.slice(0, 140))}</div></div>`;
+  $("detail").innerHTML = `
+    <p class="d-name">${p.mutual ? `<span class="mutual">⇄</span> ` : ""}${esc(p.aName)} + ${esc(p.bName)}</p>
+    <div class="meters">${meter("Pair score", p.score, tierColor("engage"))}${meter("Model fit", Math.round((p.fit ?? 0) * 100), tierColor("observe"))}</div>
+    ${p.fitWhy ? `<div class="d-verdict">${esc(p.fitWhy)}</div>` : ""}
+    ${side(A)}${side(B)}
+    ${p.directions.map(d => `<h3>${esc(S.byId.get(d.buyer)?.name)} → ${esc(S.byId.get(d.seller)?.name)} · ${d.score}</h3><ul class="reasons value">${d.why.map(w => `<li><span class="p">·</span><span>${esc(w)}</span></li>`).join("")}</ul>`).join("")}
+    <div class="sub" style="margin-top:12px">Rule score ${p.ruleScore ?? p.score}, scaled by the model fit: score = rule × (0.3 + 0.7 × fit). Risk of both sides is already subtracted from the rule score.</div>`;
+  if (S.tab === "graph") drawGraph(); else renderPairs();
+}
+
+$("detail").addEventListener("click", (e) => {
+  const c = e.target.closest(".pair-card"); if (!c) return;
+  if (c.dataset.agent) selectAgent(c.dataset.agent);
+  else selectPair(S.map.pairs.find(p => p.a === c.dataset.pa && p.b === c.dataset.pb));
+});
+
+// ---------------- pairs table
+function renderPairs() {
+  if (!S.map) return;
+  const list = S.map.pairs.filter(p => inScope(S.byId.get(p.a)) && inScope(S.byId.get(p.b)) && (!S.pairOurs || S.byId.get(p.a)?.ours || S.byId.get(p.b)?.ours));
+  const rejected = S.map.rejectedPairs?.length ?? 0;
+  $("pairsPane").innerHTML = `
+    <p class="intro">Pairs of agents where one would plausibly pay the other. Rules find candidates from what each agent offers and would buy (model classification), past payments, and reachability, minus the risk of both sides. A model then judges each pair as a whole; ${rejected} candidates it rejected are not shown. <span class="mutual">⇄</span> means each side could pay the other.</p>
+    <div class="filters">${scopeControls()}<label><input type="checkbox" id="pairOurs" ${S.pairOurs ? "checked" : ""}> only pairs with our agents</label><span class="sub">${list.length} pairs</span></div>
+    <table><thead><tr><th>Score</th><th>Pair</th><th>Who pays whom, for what</th><th class="num">Fit</th></tr></thead><tbody>
+    ${list.map(p => {
+      const A = S.byId.get(p.a), B = S.byId.get(p.b), on = S.selPair === p;
+      return `<tr data-pa="${esc(p.a)}" data-pb="${esc(p.b)}" class="${on ? "sel" : ""}">
+        <td><div class="score"><b class="num">${p.score}</b><div class="bar"><span style="width:${p.score}%"></span></div></div></td>
+        <td><div class="who">${A.emoji.icon} ${esc(p.aName)}</div><div class="who">${p.mutual ? `<span class="mutual">⇄</span>` : "+"} ${B.emoji.icon} ${esc(p.bName)}</div>
+            <div class="sub"><span class="t-${A.tier}">${A.tier}</span> · <span class="t-${B.tier}">${B.tier}</span></div></td>
+        <td class="why">${esc(p.fitWhy ?? "")}<div class="sub">${p.directions.map(d => esc(d.why[0])).join("<br>")}</div></td>
+        <td class="num">${p.fit != null ? Math.round(p.fit * 100) + "%" : "—"}</td></tr>`;
+    }).join("") || `<tr><td colspan="4" class="sub">No pairs.</td></tr>`}
+    </tbody></table>`;
+}
+$("pairsPane").addEventListener("click", (e) => {
+  if (e.target.id === "pairOurs") { S.pairOurs = e.target.checked; renderPairs(); return; }
+  const tr = e.target.closest("tr[data-pa]"); if (tr) selectPair(S.map.pairs.find(p => p.a === tr.dataset.pa && p.b === tr.dataset.pb));
+});
+
+// ---------------- agents table
+const COLS = [
+  ["tier", "Tier", (a) => TIER_ORDER[a.tier] * 1000 - (a.value.score - a.risk.score)],
+  ["name", "Agent", (a) => a.name.toLowerCase()],
+  ["what", "What it does", (a) => primaryCat(a)],
+  ["risk", "Risk", (a) => a.risk.score],
+  ["value", "Value", (a) => a.value.score],
+  ["active", "Last active", (a) => -(Date.parse(a.facts?.lastTx ?? a.behaviour?.lastSeen ?? 0) || 0)],
+];
+function renderAgents() {
+  if (!S.map) return;
+  const col = COLS.find(c => c[0] === S.sort.key);
+  const q = S.q.toLowerCase();
+  const list = S.map.agents.filter(a => inScope(a) && S.tierFilter.has(a.tier) && (!q || a.name.toLowerCase().includes(q) || (a.ai?.summary ?? a.bio).toLowerCase().includes(q)))
+    .sort((x, y) => { const a = col[2](x), b = col[2](y); return (a < b ? -1 : a > b ? 1 : 0) * S.sort.dir; });
+  const counts = S.map.summary.byTier;
+  $("agentsPane").innerHTML = `
+    <p class="intro">Every agent registered for Hedera (HOL registries) or found on HCS-10 topics. Risk counts what could make contact cost us money or time for nothing; value counts evidence of a real counterparty. Click a row for every reason behind the scores.</p>
+    <div class="filters">${Object.keys(TIER_ORDER).map(t => `<label><input type="checkbox" data-tier="${t}" ${S.tierFilter.has(t) ? "checked" : ""}> <span class="t-${t}">${t}</span> <span class="sub">${counts[t] ?? 0}</span></label>`).join("")}
+      ${scopeControls()}
+      <input type="search" id="q2" placeholder="Search…" value="${esc(S.q)}"><span class="sub">${list.length} shown</span></div>
+    <table><thead><tr>${COLS.map(c => `<th data-k="${c[0]}" class="${["risk", "value"].includes(c[0]) ? "num" : ""}">${c[1]}${S.sort.key === c[0] ? (S.sort.dir > 0 ? " ↑" : " ↓") : ""}</th>`).join("")}</tr></thead><tbody>
+    ${list.map(a => `<tr data-id="${esc(a.id)}" class="${S.sel === a.id ? "sel" : ""}">
+      <td><span class="chip t-${a.tier}">${a.tier}</span></td>
+      <td><div class="who">${a.emoji.icon} ${esc(a.name)} ${a.ours ? `<span class="chip pwn">ours</span>` : ""}</div><div class="sub">${esc(a.net ?? "off-ledger")} · ${a.channel}${inHol(a) ? " · HOL" : " · not in HOL"}</div></td>
+      <td>${esc(a.ai?.summary ?? a.bio.slice(0, 120))}<div class="sub">${esc(a.ai?.verdict ?? a.emoji.label)}</div></td>
+      <td class="num">${a.risk.score}</td><td class="num">${a.value.score}</td>
+      <td class="sub">${ago(a.facts?.lastTx ?? a.behaviour?.lastSeen)}</td></tr>`).join("")}
+    </tbody></table>`;
+}
+$("agentsPane").addEventListener("click", (e) => {
+  const th = e.target.closest("th[data-k]");
+  if (th) { S.sort = { key: th.dataset.k, dir: S.sort.key === th.dataset.k ? -S.sort.dir : 1 }; renderAgents(); return; }
+  if (e.target.dataset?.tier) { e.target.checked ? S.tierFilter.add(e.target.dataset.tier) : S.tierFilter.delete(e.target.dataset.tier); renderAgents(); return; }
+  const tr = e.target.closest("tr[data-id]"); if (tr) selectAgent(tr.dataset.id);
+});
+$("agentsPane").addEventListener("input", (e) => { if (e.target.id === "q2") { S.q = e.target.value; const pos = e.target.selectionStart; renderAgents(); const el = $("q2"); el.focus(); el.setSelectionRange(pos, pos); } });
+
+// ---------------- chrome
+$("tabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  S.tab = b.dataset.t;
+  document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+  $("graphPane").hidden = S.tab !== "graph"; $("pairsPane").hidden = S.tab !== "pairs"; $("agentsPane").hidden = S.tab !== "agents";
+  if (S.tab === "graph") buildGraph(); else if (S.tab === "pairs") renderPairs(); else renderAgents();
+});
+$("q").addEventListener("input", (e) => { S.q = e.target.value; drawGraph(); });
+for (const id of ["showDemo", "showAvoid", "showKnown"]) $(id).addEventListener("change", () => { $("scopeGraph").innerHTML = scopeControls(); buildGraph(); });
+// Network and registry filters live in the graph toolbar and above both tables; one handler for all.
+document.addEventListener("change", (e) => { if (e.target.closest?.(".scope")) onScope(e); });
+let resizeT; window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => S.tab === "graph" && buildGraph(), 200); });
+
+function toast(msg, ms = 4000) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(t._h); if (ms) t._h = setTimeout(() => (t.style.display = "none"), ms); }
+$("rebuild").addEventListener("click", async () => {
+  $("rebuild").disabled = true; toast("Rebuilding: registry, HCS-10 crawl, endpoint probes, classification…", 0);
+  const r = await fetch("/api/agent-map/rebuild", { method: "POST" }).then(r => r.json()).catch(e => ({ error: e.message }));
+  if (r.error) { toast(`Rebuild failed: ${r.error}`); $("rebuild").disabled = false; return; }
+  const poll = setInterval(async () => {
+    const s = await fetch("/api/agent-map/status").then(r => r.json()).catch(() => null);
+    if (s?.running) { toast(s.progress ? `Rebuilding: ${s.progress}` : "Rebuilding…", 0); return; }
+    clearInterval(poll); $("rebuild").disabled = false;
+    if (s?.error) toast(`Rebuild failed: ${s.error}`); else { toast("Map rebuilt."); load(); }
+  }, 1500);
+});
+
+load();
+</script>
+</body>
+</html>
