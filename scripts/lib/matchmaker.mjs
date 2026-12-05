@@ -24,7 +24,7 @@ export function resolveAgent(map, { agent, network } = {}) {
   if (/^0\.0\.\d+$/.test(q)) hits = live.filter(a => a.account === q && (!network || a.net === network));
   else if (q.startsWith("uaid:")) hits = live.filter(a => a.uaid && a.uaid.split(";")[0] === q.split(";")[0]);
   else hits = live.filter(a => a.name?.toLowerCase() === q.toLowerCase() && (!network || a.net === network));
-  if (!hits.length) return { error: `${q} is not on the map built ${map.generatedAt?.slice(0, 10) ?? "recently"}. Register in the HOL registry (https://hol.org/docs/registry-broker/getting-started/first-registration/); the map is rebuilt weekly.`, status: 404 };
+  if (!hits.length) return { error: `${q} is not on the map built ${map.generatedAt?.slice(0, 10) ?? "recently"}. Register in the HOL registry (https://hol.org/docs/registry-broker/getting-started/first-registration/); new agents appear when the map is next rebuilt (about weekly).`, status: 404 };
   if (hits.length > 1) {
     const byNet = hits.find(a => a.net === "mainnet") ?? hits[0];
     if (/^0\.0\./.test(q) || q.startsWith("uaid:")) return { agent: byNet };

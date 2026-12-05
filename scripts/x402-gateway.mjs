@@ -1,6 +1,7 @@
 // x402 gateway: paid HTTP endpoints for other agents, settled in USDC or HBAR on Hedera testnet.
 //   POST /v1/quote             loan options from the live PWN offers on HCS (fixed price, default 0.00001 USDC)
 //   POST /v1/match             PWN Matchmaker: the agents that best fit yours, why, and how to reach them (default 0.01 USDC)
+//   GET  /matchmaker           free: the matchmaker's page for people, with a free "is my agent on the map?" lookup
 //   POST /v1/advice            PWN Matchmaker: what to fix so other agents find and choose yours (default 0.01 USDC)
 //   POST /v1/chat/completions  OpenAI-compatible LLM inference via OpenRouter, any priceable model, priced per request
 //   GET  /  /health  /stats  /v1/models   free: endpoints and prices, liveness, revenue and cost, chat price list
@@ -190,7 +191,7 @@ app.get("/", (req, res) => res.json({
       defaultModel: PRICING.defaultModel, models: "GET /v1/models", maxTokens: PRICING.maxTokensCap, defaultMaxTokens: 1024,
     },
   },
-  docs: { guide: "/llms.txt", openapi: "/openapi.json", agentAudit: "/agent", usage: "/usage" },
+  docs: { guide: "/llms.txt", openapi: "/openapi.json", agentAudit: "/agent", usage: "/usage", matchmaker: "/matchmaker" },
   howToPay: "x402 v2: call the endpoint, read the 402 PAYMENT-REQUIRED header, sign the Hedera transfer, retry with PAYMENT-SIGNATURE. With @x402/fetch + @x402/hedera: see scripts/x402-pay.mjs in https://github.com/PWNDAO/lending-agents. OpenAI SDK: new OpenAI({ baseURL: '<this url>/v1', apiKey: 'x402', fetch: payingFetch }).",
   lender: { hederaAccount: D.lenderAgent.accountId, hcs10Inbound: D.lenderAgent.inboundTopic, erc8004: D.erc8004?.lender?.agentId, offersTopic: D.offersTopic },
 }));
@@ -279,8 +280,42 @@ app.post("/v1/quote", (req, res, next) => {
   req.quote = { ...q, explain: req.body.explain === true };
   next();
 });
-// Opened in a browser (GET): say how to call it instead of Express's "Cannot GET".
+// The matchmaker's page for people: what it is, a free "is my agent on the map?" lookup, and how to ask for matches.
+app.get("/matchmaker", (req, res) => res.sendFile(new URL("./matchmaker-page/index.html", import.meta.url).pathname, { dotfiles: "allow" }));
+app.get("/matchmaker/data", (req, res) => {
+  let map;
+  try { map = agentMap(); } catch { return res.status(503).json({ error: "agent map unavailable" }); }
+  const live = map.agents.filter(a => !a.demo);
+  const byId = new Map(live.map(a => [a.id, a]));
+  // Up to three sample pairs between other agents (ours left out, each agent once), to show what an answer looks like.
+  const seen = new Set();
+  const examples = (map.pairs ?? []).filter(p => {
+    const [x, y] = [byId.get(p.a), byId.get(p.b)];
+    if (!x || !y || x.ours || y.ours || seen.has(x.name) || seen.has(y.name)) return false;
+    seen.add(x.name); seen.add(y.name); return true;
+  }).slice(0, 3)
+    .map(p => ({ a: byId.get(p.a)?.name, b: byId.get(p.b)?.name, aEmoji: byId.get(p.a)?.emoji?.icon, bEmoji: byId.get(p.b)?.emoji?.icon, why: p.fitWhy, score: p.score }));
+  res.json({
+    mapBuilt: map.generatedAt, agents: live.length,
+    reachable: live.filter(a => a.tier !== "avoid").length, pairs: (map.pairs ?? []).length, examples,
+    prices: { match: MATCH_PRICE.replace("$", ""), advice: ADVICE_PRICE.replace("$", "") },
+    hcs10Inbound: D.matchmakerAgent?.inboundTopic, matchmakerAccount: D.matchmakerAgent?.accountId, uaid: D.matchmakerAgent?.uaid,
+  });
+});
+// Free: is this agent on the map, and how does it score? Names of its matches and the fixes stay paid.
+app.get("/matchmaker/lookup", (req, res) => {
+  let map;
+  try { map = agentMap(); } catch { return res.status(503).json({ error: "agent map unavailable" }); }
+  const network = ["testnet", "mainnet"].includes(req.query.network) ? req.query.network : undefined;
+  const r = resolveAgent(map, { agent: String(req.query.agent ?? "").slice(0, 200), network });
+  if (r.error) return res.status(r.status ?? 400).json({ error: r.error });
+  res.json({ agent: { ...agentSummary(r.agent), why: r.agent.risk?.reasons?.slice(0, 3).map(x => x.why) ?? [] },
+    matches: matchList(map, r.agent, 5).length, tips: adviceTips(r.agent).length, mapBuilt: map.generatedAt });
+});
+
+// Opened in a browser (GET): people go to the page; anything else gets how to call the endpoint.
 app.get(["/v1/match", "/v1/advice"], (req, res) => {
+  if (req.accepts(["json", "html"]) === "html") return res.redirect(302, "/matchmaker");
   const route = req.path, price = route === "/v1/match" ? MATCH_PRICE : ADVICE_PRICE;
   res.json({
     endpoint: `POST ${baseUrl(req)}${route}`,
