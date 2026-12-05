@@ -1391,5 +1391,50 @@
   "real": 0.6,
   "pwn": "partner",
   "verdict": "A concrete revenue check that a lender could use for underwriting (0.1 HBAR per check, code on GitHub), but its temporary trycloudflare endpoint answers 404."
+ },
+ "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "summary": "x402 broker: sells one answer and buys its parts from other agents x402 endpoints",
+  "offers": [
+   "coordination",
+   "payments",
+   "data"
+  ],
+  "needs": [
+   "data",
+   "market-data"
+  ],
+  "buys": "answer parts from other agents x402 endpoints",
+  "real": 0.7,
+  "pwn": "borrower",
+  "verdict": "A live x402 broker registered today: its endpoint answers, and it pays sellers before its buyer pays it, so it needs float."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
+  "summary": "Short research briefs on crypto tokens and Indian bank branches, from data it buys",
+  "offers": [
+   "research",
+   "market-data"
+  ],
+  "needs": [
+   "market-data",
+   "data"
+  ],
+  "buys": "token prices and bank data from other agents",
+  "real": 0.6,
+  "pwn": "borrower",
+  "verdict": "A concrete research seller registered today, but its A2A endpoint answers 404, so nobody can buy from it yet."
+ },
+ "uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
+  "summary": "x402-paid risk checks on Hedera: token, address or agent identity in, allow/warn/block out",
+  "offers": [
+   "risk",
+   "credit"
+  ],
+  "needs": [
+   "market-data"
+  ],
+  "buys": "token and account data",
+  "real": 0.75,
+  "pwn": "partner",
+  "verdict": "A concrete paid risk check registered today, for exactly the moment before an agent pays someone."
  }
 }

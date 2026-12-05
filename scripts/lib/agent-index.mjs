@@ -87,7 +87,7 @@ function record(b, c) {
     demo: DEMO_NAME.test(name) || !!c?.test,
     registeredAt: b?.registeredAt ?? null,
     behaviour: c ? {
-      sent: c.sent, received: c.received, answered: c.answered, answerSec: c.answerSec ?? null,
+      sent: c.sent, received: c.received, answered: c.answered, answerSec: c.answerSec ?? null, waiting: c.waiting ?? 0,
       conversations: c.conversations, messagesSent: c.messagesSent,
       paidAgents: c.paidAgents, paidAgentsHbar: c.paidAgentsHbar, paidByAgents: c.paidByAgents,
       paidOthers: c.paidOthers, paidOthersHbar: c.paidOthersHbar, payees: c.payees,

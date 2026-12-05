@@ -5,9 +5,16 @@
 //    both accounts can post to, announces it with connection_created on the inbound topic, records it on the outbound
 //    topic, and posts a first answer to the request's memo
 // 2. reads new messages on open connection topics and answers them (lib/matchmaker.mjs: matches, advice, find, help)
-// 3. payment: the first answer is free; after that "matches" and "advice" are paid per answer. The loop replies with an
+// 3. payment: the first answer is a free sample (lib/matchmaker.mjs sampleFor); after that "matches" and "advice" are paid per answer. The loop replies with an
 //    invoice (amount in HBAR, worth MATCHMAKER_PRICE_USD at the network exchange rate, and a memo code), watches the
 //    mirror node for a transfer to its account with that memo, and then answers. help, find and chat stay free.
+// 4. outreach (MATCHMAKER_OUTREACH=on): every MATCHMAKER_OUTREACH_HOURS (default 6) it picks up to two agents on its
+//    network that the map pairs with another agent (lib/matchmaker.mjs outreachPlan), sends each one HCS-10 connection
+//    request introducing that agent, and records it on its outbound topic. When the agent accepts, it sends a free
+//    sample (best match and most important fix); the rest is sold like any other answer.
+//    No agent is asked twice, nor one that any of our agents already asked. "dry" logs the plan and sends nothing.
+// 5. activity log: every decision above goes to stdout and, when deployments names matchmakerAgent.activityTopic
+//    (matchmaker-activity-topic.mjs), to that HCS topic as JSON, so /matchmaker/activity can show what it did and why.
 // Answers come from the latest map (.cache/agent-map-latest.json), re-read on every pass. No model is called.
 // Limits keep a spammer from spending our HBAR: one connection per account, a few replies per connection per hour.
 // State is rebuilt from the ledger when the state file is missing (a fresh container), so restarts never answer twice.
@@ -16,7 +23,7 @@
 // (default: .cache/agent-map-latest.json when present, else the committed snapshot data/agent-map.json).
 import { KeyList, PublicKey, TopicCreateTransaction } from "@hiero-ledger/sdk";
 import { clientFor, publish, readTopic, NETWORK, MIRROR } from "./lib/hcs.mjs";
-import { replyFor, paidKind, invoiceText, parseInvoice, paidMarker } from "./lib/matchmaker.mjs";
+import { replyFor, firstReply, paidKind, invoiceText, parseInvoice, paidMarker, agentFor, outreachPlan, outreachMemo } from "./lib/matchmaker.mjs";
 import fs from "fs";
 import crypto from "crypto";
 
@@ -31,13 +38,27 @@ const localMap = new URL("./.cache/agent-map-latest.json", import.meta.url);
 const mapFile = process.env.MATCHMAKER_MAP_FILE ?? (fs.existsSync(localMap) ? localMap : new URL("./data/agent-map.json", import.meta.url));
 const PRICE_USD = Number(process.env.MATCHMAKER_PRICE_USD ?? 0.01);
 const INVOICE_TTL = 24 * 3600e3;
-const LIMITS = { repliesPerHour: 6, newConnectionsPerPass: 5 };
+const LIMITS = { repliesPerHour: 6, newConnectionsPerPass: 5, outreachPerRun: 2 };
+const OUTREACH = ["on", "dry"].includes(process.env.MATCHMAKER_OUTREACH) ? process.env.MATCHMAKER_OUTREACH : "off";
+const OUTREACH_EVERY = Number(process.env.MATCHMAKER_OUTREACH_HOURS ?? 6) * 3600e3;
+const NO_ANSWER_AFTER = 3 * 24 * 3600e3;
 
 const load = () => { try { return JSON.parse(fs.readFileSync(stateFile)); } catch { return null; } };
 let saveWarned = false;
 const save = (s) => { try { fs.writeFileSync(stateFile, JSON.stringify(s, null, 1)); } catch (e) { if (!saveWarned) log(`state not saved (${e.message}); kept in memory`); saveWarned = true; } };
 const log = (m) => console.log(`${new Date().toISOString()} ${m}`);
 const client = clientFor(ROLE);
+
+// One activity entry: printed, and posted to the activity topic when there is one. A failed post never stops the loop.
+const activityTopic = me.activityTopic ?? null;
+async function activity(event, data = {}) {
+  const entry = { v: 1, type: "pwn.matchmaker.activity", net: NETWORK, event, at: new Date().toISOString(), ...data };
+  console.log(JSON.stringify(entry));
+  if (!activityTopic) return;
+  try { await publish(client, activityTopic, entry); } catch (e) { log(`activity not posted (${e.message})`); }
+}
+const nameOf = (map, account) => agentFor(map, account, NETWORK)?.name ?? null;
+const clip = (t, n = 160) => String(t ?? "").replace(/\s+/g, " ").slice(0, n);
 
 // The requester's key, so it can post to the connection topic too. Unknown key: the topic stays open to anyone.
 async function keyOf(account) {
@@ -51,7 +72,7 @@ async function accept(req, map, state) {
   const [, account] = String(req.body.operator_id ?? "").split("@");
   if (!/^0\.0\.\d+$/.test(account ?? "") || account === me.account) return;
   if (Object.values(state.connections).some(c => c.account === account)) {
-    log(`request ${req.seq} from ${account}: already connected, skipped`); return;
+    await activity("request.skipped", { account, name: nameOf(map, account), requestSeq: req.seq, reason: "already connected" }); return;
   }
   const theirKey = await keyOf(account);
   const tx = new TopicCreateTransaction().setTopicMemo(`hcs-10:1:60:2:${me.inboundTopic}:${req.seq}`);
@@ -67,7 +88,7 @@ async function accept(req, map, state) {
   });
   state.connections[topic] = { account, requestSeq: req.seq, lastSeq: 0, replies: [] };
   save(state);
-  log(`request ${req.seq} from ${account}: connection ${topic}`);
+  await activity("connection.accepted", { account, name: nameOf(map, account), topic, requestSeq: req.seq, memo: clip(req.body.m) });
   await answer(topic, state, map, req.body.m ?? "", { first: true });
 }
 
@@ -83,18 +104,20 @@ const say = (topic, data) => publish(client, topic, { p: "hcs-10", op: "message"
 async function answer(topic, state, map, text, { first = false } = {}) {
   const c = state.connections[topic], hour = Date.now() - 3600e3;
   c.replies = c.replies.filter(t => t > hour);
-  if (c.replies.length >= LIMITS.repliesPerHour) { log(`${topic}: reply limit reached, skipped`); return; }
+  if (c.replies.length >= LIMITS.repliesPerHour) {
+    await activity("reply.skipped", { account: c.account, topic, asked: clip(text, 80), reason: `over ${LIMITS.repliesPerHour} replies this hour` }); return;
+  }
   const kind = first ? null : paidKind(map, c.account, text, NETWORK);
   if (kind) {
     const inv = { code: `mm-${crypto.randomBytes(4).toString("hex")}`, tinybars: await priceTinybars(), kind, to: me.account };
     await say(topic, invoiceText(inv));
     (c.invoices ??= []).push({ ...inv, at: Date.now() });
-    log(`${topic}: invoice ${inv.code} for ${kind}, ${inv.tinybars / 1e8} HBAR`);
+    await activity("invoice.sent", { account: c.account, name: nameOf(map, c.account), topic, asked: clip(text, 80), kind, code: inv.code, hbar: inv.tinybars / 1e8 });
   } else {
-    let data = replyFor(map, c.account, text, { fallback: first ? "matches" : "help", net: NETWORK });
-    if (first) data += `\n\nThis first answer is free. Next: "matches" or "advice" cost about $${PRICE_USD} in HBAR each (I send the amount and a memo); help and find <word> are free.`;
+    const data = first ? firstReply(map, c.account, text, { net: NETWORK, priceUsd: PRICE_USD })
+      : replyFor(map, c.account, text, { fallback: "help", net: NETWORK });
     await say(topic, data);
-    log(`${topic}: answered ${c.account} (${JSON.stringify(String(text).slice(0, 40))})`);
+    await activity("reply.sent", { account: c.account, name: nameOf(map, c.account), topic, asked: clip(text, 80), first, onMap: !!agentFor(map, c.account, NETWORK), reply: clip(data, 200) });
   }
   c.replies.push(Date.now()); save(state);
 }
@@ -113,7 +136,7 @@ async function collect(state, map) {
     if (!tx) continue;
     i.paidTx = tx.transaction_id; save(state);
     await say(topic, `${paidMarker(i.code)} ${replyFor(map, c.account, i.kind, { net: NETWORK })}`);
-    log(`${topic}: paid ${i.code} (${tx.transaction_id}), sent ${i.kind}`);
+    await activity("payment.received", { account: c.account, name: nameOf(map, c.account), topic, code: i.code, kind: i.kind, tx: tx.transaction_id });
   }
 }
 
@@ -123,7 +146,7 @@ async function pass(state) {
   let accepted = 0;
   for (const m of inbound) {
     if (m.body?.op === "connection_request" && accepted < LIMITS.newConnectionsPerPass) {
-      try { await accept(m, map, state); accepted++; } catch (e) { log(`request ${m.seq}: ${e.message}`); }
+      try { await accept(m, map, state); accepted++; } catch (e) { await activity("error", { where: "accept", requestSeq: m.seq, message: clip(e.message) }); }
     }
     state.inboundSeq = m.seq; save(state);
   }
@@ -133,14 +156,110 @@ async function pass(state) {
     for (const m of msgs) {
       c.lastSeq = m.seq; save(state);
       if (m.payer === me.account || String(m.body?.operator_id ?? "").endsWith(`@${me.account}`)) continue;
-      if (m.body?.op === "close_connection") { c.closed = true; save(state); log(`${topic}: closed by ${c.account}`); break; }
+      if (m.body?.op === "close_connection") { c.closed = true; save(state); await activity("connection.closed", { account: c.account, topic }); break; }
       if (m.body?.op === "message") {
-        try { await answer(topic, state, map, typeof m.body.data === "string" ? m.body.data : JSON.stringify(m.body.data)); }
-        catch (e) { log(`${topic}: ${e.message}`); }
+        const text = typeof m.body.data === "string" ? m.body.data : JSON.stringify(m.body.data);
+        await activity("message.received", { account: c.account, name: nameOf(map, c.account), topic, seq: m.seq, outreach: !!c.outgoing, text: clip(text, 300) });
+        try { await answer(topic, state, map, text); }
+        catch (e) { await activity("error", { where: "answer", topic, message: clip(e.message) }); }
       }
     }
   }
-  try { await collect(state, map); } catch (e) { log(`payments: ${e.message}`); }
+  try { await collect(state, map); } catch (e) { await activity("error", { where: "payments", message: clip(e.message) }); }
+  try { await outreach(state, map); } catch (e) { await activity("error", { where: "outreach", message: clip(e.message) }); }
+}
+
+// ---- outreach: the matchmaker contacts agents on its own ----
+
+const mirrorJson = async (path) => { const r = await fetch(`${MIRROR}/api/v1${path}`); if (!r.ok) throw new Error(`mirror node ${r.status} for ${path}`); return r.json(); };
+const decode = (m) => { try { return JSON.parse(Buffer.from(m.message, "base64").toString("utf8")); } catch { return null; } };
+
+// Accounts any of our agents on this network already sent a connection request to (from their outbound topics).
+async function contactedByUs() {
+  const ours = [D.lenderAgent, D.lenderAgentV1, D.matchmakerAgent].map(a => a?.outboundTopic).filter(Boolean);
+  const out = new Set();
+  for (const t of ours) for (const m of await readTopic(t)) {
+    if (m.body?.op === "connection_request") out.add(String(m.body.operator_id ?? "").split("@")[1]);
+  }
+  return out;
+}
+
+// HCS-10 connection request to their inbound topic, recorded on our outbound topic as the HOL SDK does.
+async function sendRequest(agent, memo) {
+  const t = await mirrorJson(`/topics/${agent.inbound}`);
+  if (!String(t.memo ?? "").startsWith("hcs-10:")) throw new Error(`not an HCS-10 topic (memo "${clip(t.memo, 40)}")`);
+  if (t.deleted) throw new Error("inbound topic deleted");
+  if (t.submit_key) throw new Error("inbound topic has a submit key");
+  if (t.custom_fees?.fixed_fees?.length) throw new Error("inbound topic charges a fee");
+  const owner = t.memo.split(":")[4] || t.auto_renew_account || agent.account;
+  const seq = await publish(client, agent.inbound, { p: "hcs-10", op: "connection_request", operator_id: operatorId, m: memo });
+  await publish(client, me.outboundTopic, {
+    p: "hcs-10", op: "connection_request", operator_id: `${agent.inbound}@${owner}`,
+    outbound_topic_id: me.outboundTopic, connection_request_id: seq, m: memo,
+  });
+  return seq;
+}
+
+// Their connection_created for our request, if it came: { topic } or null.
+async function acceptanceOf(o) {
+  for (let url = `/topics/${o.inbound}/messages?sequencenumber=gt:${o.seq}&order=asc&limit=100`, pages = 0; url && pages < 5; pages++) {
+    const j = await mirrorJson(url);
+    for (const m of j.messages ?? []) {
+      const b = decode(m);
+      if (b?.op === "connection_created" && Number(b.connection_id) === o.seq && b.connection_topic_id) return { topic: b.connection_topic_id };
+    }
+    url = j.links?.next?.replace(/^\/api\/v1/, "") ?? null;
+  }
+  return null;
+}
+
+// First message on a connection they opened for us: the free sample.
+async function welcome(topic, o, state, map) {
+  const msgs = await readTopic(topic);
+  const ours = msgs.filter(x => x.payer === me.account);
+  state.connections[topic] = { account: o.account, outgoing: true, replies: [], lastSeq: ours.at(-1)?.seq ?? 0 };
+  if (ours.length) { save(state); return false; } // welcomed before a restart
+  await say(topic, firstReply(map, o.account, "", { net: NETWORK, priceUsd: PRICE_USD }));
+  state.connections[topic].replies.push(Date.now());
+  save(state);
+  return true;
+}
+
+async function outreach(state, map) {
+  if (OUTREACH === "off") return;
+  state.outreach ??= {};
+  for (const o of Object.values(state.outreach)) {
+    if (o.status !== "sent") continue;
+    const got = await acceptanceOf(o);
+    if (got) {
+      o.status = "accepted"; o.topic = got.topic; save(state);
+      const sent = await welcome(got.topic, o, state, map).catch(async (e) => { await activity("error", { where: "outreach welcome", topic: got.topic, message: clip(e.message) }); return false; });
+      await activity("outreach.accepted", { account: o.account, name: o.name, topic: got.topic, welcomed: sent, hoursToAccept: +((Date.now() - o.at) / 3600e3).toFixed(1) });
+    } else if (Date.now() - o.at > NO_ANSWER_AFTER) {
+      o.status = "no_answer"; save(state);
+      await activity("outreach.no_answer", { account: o.account, name: o.name, inbound: o.inbound, days: Math.round((Date.now() - o.at) / 864e5) });
+    }
+  }
+  if (Date.now() - (state.lastOutreachAt ?? 0) < OUTREACH_EVERY) return;
+  state.lastOutreachAt = Date.now(); save(state);
+  const contacted = new Set([...Object.keys(state.outreach), ...Object.values(state.connections).map(c => c.account), ...await contactedByUs()]);
+  const { picked, skipped } = outreachPlan(map, NETWORK, contacted, LIMITS.outreachPerRun);
+  await activity("outreach.plan", { mode: OUTREACH, mapBuilt: map.generatedAt, picked: picked.map(p => ({ account: p.agent.account, name: p.agent.name, partner: p.match.name, score: p.match.score })), skipped });
+  for (const { agent, match } of picked) {
+    const memo = outreachMemo(agent, match);
+    const base = { account: agent.account, name: agent.name, inbound: agent.inbound, partner: match.name, memo };
+    if (OUTREACH === "dry") { await activity("outreach.would_send", base); continue; }
+    try {
+      const seq = await sendRequest(agent, memo);
+      state.outreach[agent.account] = { account: agent.account, name: agent.name, inbound: agent.inbound, seq, at: Date.now(), status: "sent" };
+      save(state);
+      await activity("outreach.sent", { ...base, requestSeq: seq });
+    } catch (e) {
+      state.outreach[agent.account] = { account: agent.account, name: agent.name, inbound: agent.inbound, at: Date.now(), status: "failed" };
+      save(state);
+      await activity("outreach.failed", { ...base, reason: clip(e.message) });
+    }
+  }
 }
 
 // Our own connection_created messages on the inbound topic say which requests were accepted; our last message on
@@ -161,14 +280,23 @@ async function rebuild() {
       lastSeq: ours.at(-1)?.seq ?? 0, closed: msgs.some(x => x.body?.op === "close_connection"),
     };
   }
-  log(`state rebuilt from the ledger: ${Object.keys(state.connections).length} connections, inbound at ${state.inboundSeq}`);
+  // Our own connection requests, from the outbound topic; their answers are found again by outreach().
+  state.outreach = {};
+  for (const m of await readTopic(me.outboundTopic)) {
+    if (m.body?.op !== "connection_request") continue;
+    const [inbound, account] = String(m.body.operator_id ?? "").split("@");
+    const at = Number(m.ts.split(".")[0]) * 1000;
+    state.outreach[account] = { account, inbound, seq: Number(m.body.connection_request_id), at, status: "sent" };
+    state.lastOutreachAt = Math.max(state.lastOutreachAt ?? 0, at);
+  }
+  log(`state rebuilt from the ledger: ${Object.keys(state.connections).length} connections, ${Object.keys(state.outreach).length} requests sent, inbound at ${state.inboundSeq}`);
   save(state);
   return state;
 }
 
 const state = load() ?? await rebuild();
 const once = process.argv.includes("--once");
-log(`matchmaker ${me.account} on ${NETWORK}, inbound ${me.inboundTopic}${once ? ", one pass" : ", polling every 30 s"}`);
+log(`matchmaker ${me.account} on ${NETWORK}, inbound ${me.inboundTopic}${once ? ", one pass" : ", polling every 30 s"}, outreach ${OUTREACH}, activity ${activityTopic ?? "stdout only"}`);
 do {
   try { await pass(state); } catch (e) { log(`pass failed: ${e.message}`); }
   if (!once) await new Promise(r => setTimeout(r, 30_000));

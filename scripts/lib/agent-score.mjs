@@ -84,7 +84,9 @@ export function assess(a, now = Date.now()) {
 
   const riskScore = cap(risk.reduce((s, r) => s + r.points, 0));
   const valueScore = cap(value.reduce((s, r) => s + r.points, 0));
-  const tier = a.demo ? "test" : riskScore >= RISK.avoid ? "avoid" : riskScore >= RISK.caution ? "caution" : valueScore >= 30 ? "engage" : "observe";
+  // A listing the model reads as a placeholder is never worth contacting first, whatever its activity.
+  const placeholder = a.ai && a.ai.real < 0.4;
+  const tier = a.demo ? "test" : riskScore >= RISK.avoid ? "avoid" : riskScore >= RISK.caution ? "caution" : valueScore >= 30 && !placeholder ? "engage" : "observe";
   const byPoints = (x, y) => y.points - x.points;
   return {
     risk: { score: riskScore, level: riskScore >= RISK.avoid ? "high" : riskScore >= RISK.caution ? "medium" : "low", reasons: risk.sort(byPoints) },
@@ -215,18 +217,24 @@ export function pairTable(cands, { top = 150 } = {}) {
 }
 
 // Fold the model's pair judgement (lib/agent-classify.mjs judgePairs) into the rule score:
-// score = rule score x (0.3 + 0.7 x fit). Pairs the model rejects (fit < 0.25) or did not judge are dropped,
-// so an unjudged pair never outranks a judged one. Returns { pairs, rejected }.
+// score = rule score x (0.3 + 0.7 x fit). Pairs the model did not judge are dropped,
+// so an unjudged pair never outranks a judged one. Pairs below MIN_FIT are kept apart as rejected: the model's own
+// reason for them is usually why they would not work ("competitors", "endpoint is down"). Returns { pairs, rejected }.
+export const MIN_FIT = 0.35;
 export function applyJudgement(pairs, judged) {
   const all = pairs.map(p => {
     const j = judged.get(`${p.a}|${p.b}`);
     return j ? { ...p, ruleScore: p.score, fit: j.fit, fitWhy: j.why, score: cap(p.score * (0.3 + 0.7 * j.fit)) } : p;
   });
   return {
-    pairs: all.filter(p => p.fit >= 0.25).sort((x, y) => y.score - x.score),
-    rejected: all.filter(p => p.fit != null && p.fit < 0.25),
+    pairs: all.filter(p => p.fit >= MIN_FIT).sort((x, y) => y.score - x.score),
+    rejected: all.filter(p => p.fit != null && p.fit < MIN_FIT),
   };
 }
+
+// One service registered several times shows up as several partners with the same name; callers list it once.
+// Names, not endpoint hosts: hosting platforms serve many unrelated agents from one host.
+export const serviceKey = (a) => String(a?.name ?? a?.id ?? "").toLowerCase().replace(/\s*\(.*\)$/, "").trim();
 
 // Score a whole index from lib/agent-index.mjs. classes: optional Map id -> model classification.
 export function scoreIndex(index, { now = Date.parse(index.generatedAt) || Date.now(), classes = null } = {}) {

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PWN Matchmaker: logbook</title>
+<meta name="description" content="Everything the PWN Matchmaker did on its own: who it contacted, who it answered, what it charged, and why. Read from its activity topic on Hedera.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght,SOFT@0,9..144,400..900,0..100;1,9..144,400..900,0..100&family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #f3ecdf; --paper-2: #ebe2d1; --ink: #1d1a16; --ink-2: #4a433a; --muted: #7a7062; --rule: #cbbfa9;
+    --red: #cf3a1a; --red-ink: #a72c10; --ok: #2f6b3f; --warn: #9a6a00;
+    --display: "Fraunces", Georgia, serif; --body: "Newsreader", Georgia, serif; --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); font: 400 18px/1.5 var(--body); background: var(--paper); }
+  a { color: var(--red-ink); text-underline-offset: 3px; }
+  .page { max-width: 1040px; margin: 0 auto; padding: 0 24px 64px; }
+  .strip { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; font: 500 12px/1 var(--mono);
+    letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); padding: 16px 0 12px; border-bottom: 1px solid var(--ink); }
+  .masthead { text-align: center; padding: 20px 0 12px; border-bottom: 3px double var(--ink); }
+  .masthead h1 { margin: 0; font: italic 900 clamp(40px, 8vw, 84px)/.95 var(--display); letter-spacing: -.02em; font-variation-settings: "SOFT" 100, "opsz" 144; }
+  .masthead h1 span { color: var(--red); }
+  .masthead p { margin: 8px 0 0; font: 500 12px/1.3 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+  .intro { max-width: 46em; margin: 26px 0 8px; color: var(--ink-2); }
+  .kpis { display: grid; grid-template-columns: repeat(7, 1fr); border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); margin: 22px 0; }
+  .kpi { padding: 14px 12px; border-right: 1px solid var(--rule); }
+  .kpi:last-child { border-right: 0; }
+  .kpi b { display: block; font: 800 34px/1 var(--display); }
+  .kpi span { font: 500 11px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .kpi.bad b { color: var(--red); }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 0 0 14px; font: 500 13px/1 var(--mono); }
+  .controls .group { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--ink); background: transparent; padding: 7px 10px; font: inherit; cursor: pointer; color: var(--ink); }
+  .chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .log { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+  .log li { display: grid; grid-template-columns: 128px 1fr; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  .when { font: 500 12px/1.4 var(--mono); color: var(--muted); }
+  .when .net { display: inline-block; margin-top: 4px; padding: 1px 6px; border: 1px solid var(--rule); text-transform: uppercase; letter-spacing: .06em; font-size: 10px; }
+  .when .net.mainnet { border-color: var(--ink); color: var(--ink); }
+  .what { min-width: 0; }
+  .what .tag { font: 600 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; margin-right: 8px; color: var(--ink-2); }
+  .what .tag.out { color: var(--ok); } .what .tag.pay { color: var(--warn); } .what .tag.bad { color: var(--red); }
+  .what q, .what .quote { display: block; margin: 6px 0 0; padding-left: 12px; border-left: 2px solid var(--rule); color: var(--ink-2); font-size: 16px; overflow-wrap: anywhere; }
+  .what q::before, .what q::after { content: ""; }
+  .what .meta { font: 400 12px/1.5 var(--mono); color: var(--muted); margin-top: 4px; overflow-wrap: anywhere; }
+  li.flag { background: #f7e1d6; }
+  li.flag .what::before { content: "Check this · "; font: 600 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--red); }
+  .empty { padding: 28px 0; color: var(--muted); }
+  details summary { cursor: pointer; font: 500 12px/1.4 var(--mono); color: var(--muted); margin-top: 4px; }
+  details pre { white-space: pre-wrap; word-break: break-word; font: 400 12px/1.45 var(--mono); background: var(--paper-2); padding: 8px; margin: 4px 0 0; }
+  @media (max-width: 860px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
+  @media (max-width: 640px) { .kpis { grid-template-columns: repeat(2, 1fr); } .log li { grid-template-columns: 1fr; gap: 4px; } .kpi b { font-size: 28px; } }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="strip"><span><a href="/matchmaker">← PWN Matchmaker</a></span><span id="gen">loading…</span></div>
+  <header class="masthead">
+    <h1>The Matchmaker's <span>Logbook</span></h1>
+    <p>Every decision it made on its own · read from Hedera</p>
+  </header>
+
+  <p class="intro">The matchmaker runs by itself on Hedera mainnet and testnet. It contacts agents its map pairs with someone, answers the ones that write to it, charges for matches and advice, and records each step, with the reason, on its activity topic. Rows marked <em>Check this</em> are where it may have gone wrong: errors, skipped answers, failed requests, or answers to agents it does not know.</p>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="controls">
+    <div class="group" id="nets">
+      <button class="chip" data-net="all" aria-pressed="true">Both networks</button>
+      <button class="chip" data-net="mainnet" aria-pressed="false">Mainnet</button>
+      <button class="chip" data-net="testnet" aria-pressed="false">Testnet</button>
+    </div>
+    <div class="group" id="kinds">
+      <button class="chip" data-kind="all" aria-pressed="true">Everything</button>
+      <button class="chip" data-kind="outreach" aria-pressed="false">Outreach</button>
+      <button class="chip" data-kind="talk" aria-pressed="false">Conversations</button>
+      <button class="chip" data-kind="pay" aria-pressed="false">Payments</button>
+      <button class="chip" data-kind="flag" aria-pressed="false">Check this</button>
+    </div>
+  </div>
+
+  <ul class="log" id="log"><li class="empty">Loading the activity topics…</li></ul>
+  <p class="intro" id="topics"></p>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const ago = (iso) => { const s = (Date.now() - Date.parse(iso)) / 1000; return s < 90 ? `${Math.round(s)} s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
+const who = (e) => esc(e.name ? `${e.name} (${e.account})` : e.account ?? "someone");
+const quote = (t) => t ? `<q>${esc(t)}</q>` : "";
+const skips = (o) => Object.entries(o ?? {}).map(([k, v]) => `${esc(k)} ×${v}`).join(" · ");
+
+// kind: outreach | talk | pay | other; flag: something a person should look at.
+const VIEW = {
+  "outreach.plan": e => ({ kind: "outreach", tag: "plan", html: `Planned outreach${e.mode === "dry" ? " (dry run)" : ""}: ${e.picked?.length ? e.picked.map(p => `<b>${esc(p.name)}</b> (best fit: ${esc(p.partner)}, score ${p.score})`).join(", ") : "nobody new to contact"}.<div class="meta">left out: ${skips(e.skipped) || "none"}</div>` }),
+  "outreach.would_send": e => ({ kind: "outreach", tag: "dry run", html: `Would contact ${who(e)}${e.buy ? " and offer to buy" : ""}.${quote(e.memo)}` }),
+  "outreach.sent": e => ({ kind: "outreach", tag: "out", cls: "out", html: `Contacted ${who(e)} on its inbound topic ${esc(e.inbound)}${e.buy ? ", offering to buy its service" : `, introducing ${esc(e.partner)}`}.${quote(e.memo)}` }),
+  "outreach.accepted": e => ({ kind: "outreach", tag: "accepted", cls: "out", html: `${who(e)} accepted after ${e.hoursToAccept} h; ${e.welcomed ? "sent its matches and advice, free" : "already welcomed"}. Connection ${esc(e.topic)}.` }),
+  "outreach.no_answer": e => ({ kind: "outreach", tag: "no answer", html: `${who(e)} did not answer in ${e.days} days.` }),
+  "outreach.failed": e => ({ kind: "outreach", tag: "failed", cls: "bad", flag: true, html: `Could not contact ${who(e)}: ${esc(e.reason)}.` }),
+  "connection.accepted": e => ({ kind: "talk", tag: "in", html: `Accepted a connection request from ${who(e)}.${quote(e.memo)}` }),
+  "connection.closed": e => ({ kind: "talk", tag: "closed", html: `${who(e)} closed the connection.` }),
+  "request.skipped": e => ({ kind: "talk", tag: "skipped", html: `Skipped a request from ${who(e)}: ${esc(e.reason)}.` }),
+  "message.received": e => ({ kind: "talk", tag: "message", html: `${who(e)} wrote${e.outreach ? " (on a connection we opened)" : ""}:${quote(e.text)}` }),
+  "reply.sent": e => ({ kind: "talk", tag: "reply", flag: e.onMap === false && !e.first,
+    html: `Answered ${who(e)}${e.first ? " (first answer, free)" : ""}${e.onMap === false ? ", which is not on the map" : ""}.${e.asked ? `<div class="meta">asked: ${esc(e.asked)}</div>` : ""}${quote(e.reply)}` }),
+  "reply.skipped": e => ({ kind: "talk", tag: "no reply", cls: "bad", flag: true, html: `Did not answer ${who(e)}: ${esc(e.reason)}.${e.asked ? `<div class="meta">asked: ${esc(e.asked)}</div>` : ""}` }),
+  "invoice.sent": e => ({ kind: "pay", tag: "invoice", cls: "pay", html: `Asked ${who(e)} to pay ${e.hbar} HBAR for ${esc(e.kind)} (memo ${esc(e.code)}).` }),
+  "payment.received": e => ({ kind: "pay", tag: "paid", cls: "pay", html: `${who(e)} paid for ${esc(e.kind)}; answer sent. <a href="https://hashscan.io/${e.net}/transaction/${esc(e.tx)}" target="_blank" rel="noopener">payment</a>` }),
+  "error": e => ({ kind: "other", tag: "error", cls: "bad", flag: true, html: `Error in ${esc(e.where)}: ${esc(e.message)}` }),
+};
+const view = (e) => (VIEW[e.event] ?? (() => ({ kind: "other", tag: e.event, html: esc(JSON.stringify(e)) })))(e);
+
+let data = null, net = "all", kind = "all";
+function render() {
+  if (!data) return;
+  const all = [...data.testnet.entries, ...data.mainnet.entries].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  const inNet = all.filter(e => net === "all" || e.net === net);
+  const count = (ev) => inNet.filter(e => e.event === ev).length;
+  const flags = inNet.filter(e => view(e).flag).length;
+  $("#kpis").innerHTML = [
+    [count("outreach.sent"), "agents contacted"], [count("outreach.accepted"), "accepted"], [count("outreach.no_answer"), "no answer"],
+    [count("connection.accepted"), "came to us"], [count("reply.sent"), "answers sent"], [count("payment.received"), "paid answers"],
+    [flags, "to check", flags ? "bad" : ""],
+  ].map(([n, l, c]) => `<div class="kpi ${c ?? ""}"><b>${n}</b><span>${l}</span></div>`).join("");
+  const rows = inNet.map(e => ({ e, v: view(e) })).filter(({ v }) => kind === "all" || (kind === "flag" ? v.flag : v.kind === kind));
+  $("#log").innerHTML = rows.map(({ e, v }) => `<li class="${v.flag ? "flag" : ""}">
+    <div class="when" title="${esc(e.at)}">${esc(ago(e.at))}<br><span class="net ${e.net}">${e.net}</span></div>
+    <div class="what"><span class="tag ${v.cls ?? ""}">${esc(v.tag)}</span>${v.html}
+      <details><summary>raw entry · <a href="${esc(e.hashscan)}" target="_blank" rel="noopener">on HashScan</a></summary><pre>${esc(JSON.stringify(e, null, 1))}</pre></details></div></li>`).join("")
+    || `<li class="empty">Nothing here yet${net !== "all" ? ` on ${net}` : ""}.</li>`;
+}
+async function load() {
+  try {
+    const r = await fetch("/matchmaker/activity/data"); data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    $("#gen").textContent = "updated " + ago(data.generatedAt);
+    $("#topics").innerHTML = ["mainnet", "testnet"].map(n => data[n].topic
+      ? `${n}: activity topic <a href="https://hashscan.io/${n}/topic/${data[n].topic}" target="_blank" rel="noopener">${data[n].topic}</a>`
+      : `${n}: no activity topic yet`).join(" · ");
+    render();
+  } catch (e) { $("#log").innerHTML = `<li class="empty">The activity log is not available right now (${esc(e.message)}).</li>`; }
+}
+for (const [sel, set] of [["#nets", (b) => net = b.dataset.net], ["#kinds", (b) => kind = b.dataset.kind]]) {
+  $(sel).addEventListener("click", (ev) => {
+    const b = ev.target.closest("button"); if (!b) return;
+    $(sel).querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    set(b); render();
+  });
+}
+load(); setInterval(load, 30_000);
+</script>
+</body>
+</html>

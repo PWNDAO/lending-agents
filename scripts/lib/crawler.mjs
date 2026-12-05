@@ -10,7 +10,7 @@
 // as the topic it was found on: the same account id means different entities on mainnet and testnet.
 // Everything is read from public mirror nodes; HCS topics restrict writes (submit key), never reads.
 import zlib from "zlib";
-import { D, MIRROR, fetchAgents } from "./market.mjs";
+import { D, MIRROR, fetchAgents, OUR_ACCOUNTS } from "./market.mjs";
 
 const NETS = ["mainnet", "testnet"];
 export const api = (net) => `${MIRROR[net]}/api/v1`;
@@ -246,7 +246,12 @@ export async function crawl({ maxTopics = 600, txPages = 2, broker: given = null
 const TEST_NAME = /\b(test|e2e|demo|visitor|sample|probe|example)\b/i;
 const TEST_TEXT = /\b(cross-protocol chat demo|e2e|test (visitor|message)|hello from the)\b/i;
 
+const PENDING_DAYS = 3;
+export const SLOW_ANSWER_SEC = Number(process.env.MATCHMAKER_SLOW_ANSWER_SEC ?? 600);
+
 function analyse({ agents, requests, created, outboundRecords, connections, payments, topicsRead, notes, started }) {
+  const fromUs = (r) => OUR_ACCOUNTS.has(String(r.from).split(":")[1]);
+  const countsAgainst = (r) => !fromUs(r) && (r.answered || (started ?? Date.now()) - Date.parse(r.ts) > PENDING_DAYS * 864e5);
   const isAgent = (k) => { const a = agents.get(k); return !!(a && (a.profileTopic || a.registered)); };
   const isTest = (k) => { const a = agents.get(k); return !!(a && (TEST_NAME.test(a.name ?? "") || /^Registry Broker/i.test(a.name ?? ""))); };
   // Pair requests with answers: connection_created.connection_id = request sequence number on that inbound topic.
@@ -269,7 +274,9 @@ function analyse({ agents, requests, created, outboundRecords, connections, paym
   const spending = payments.filter(p => isAgent(p.from) && !p.toAgent && p.from !== p.to);
 
   const out = [...agents.values()].filter(a => a.profileTopic || a.registered || requests.some(r => r.from === a.key)).map(a => {
-    const sent = requests.filter(r => r.from === a.key), recv = requests.filter(r => r.to === a.key);
+    // Requests that cannot count against an agent: our own probes (we would score it on how it treats us), and
+    // unanswered ones younger than PENDING_DAYS (it may still answer).
+    const sent = requests.filter(r => r.from === a.key), recv = requests.filter(r => r.to === a.key && countsAgainst(r));
     const myConv = conv.filter(c => c.parties.includes(a.key));
     const said = myConv.flatMap(c => c.messages.filter(m => m.from === a.key));
     const paid = agentPayments.filter(p => p.from === a.key), got = agentPayments.filter(p => p.to === a.key);
@@ -289,7 +296,10 @@ function analyse({ agents, requests, created, outboundRecords, connections, paym
       key: a.key, net: a.net, account: a.account, name: a.name ?? a.account, bio: a.bio ?? "", inbound: a.inbound, outbound: a.outbound,
       profileTopic: a.profileTopic, registered: !!a.registered, balance: a.balance, evm: a.evm ?? null, created: a.created ?? null,
       answerSec: recv.filter(r => r.answered).map(r => r.answerSec).sort((x, y) => x - y)[Math.floor(answered / 2)] ?? null,
-      sent: sent.length, received: recv.length, answered, conversations: myConv.length, messagesSent: said.length,
+      sent: sent.length, received: recv.length, answered,
+      // Unanswered requests from others, older than SLOW_ANSWER_SEC but still within PENDING_DAYS: answers running late.
+      waiting: requests.filter(r => r.to === a.key && !fromUs(r) && !r.answered
+        && (started ?? Date.now()) - Date.parse(r.ts) > SLOW_ANSWER_SEC * 1000 && !countsAgainst(r)).length, conversations: myConv.length, messagesSent: said.length,
       paidAgents: paid.length, paidAgentsHbar: paid.filter(p => p.asset === "HBAR").reduce((s, p) => s + p.amount, 0),
       paidByAgents: got.length, paidOthers: spent.length, paidOthersHbar: spent.filter(p => p.asset === "HBAR").reduce((s, p) => s + p.amount, 0),
       payees: [...new Set(spent.map(p => p.to))].length, test: isTest(a.key), roles,

@@ -1,6 +1,7 @@
 // What the matchmaker says to an agent, built from the latest agent map (agent-map.mjs). Pure functions:
 // matchmaker-agent.mjs does the HCS-10 side. Incoming text is only matched against a few command words;
 // nothing in it is executed or passed to a model.
+import { serviceKey } from "./agent-score.mjs";
 
 const MAX = 2400; // characters per reply; publish() chunks longer HCS messages, but short replies read better
 
@@ -44,13 +45,19 @@ const reach = (a) => a.inbound ? `HCS-10 inbound ${a.inbound} (${a.net})` : a.en
 const nameOf = (map, id) => map.agents.find(a => a.id === id);
 
 // The agent's best pairs as data: who, why, and how to reach them.
+// A service listed several times under one name appears once, with its best pair.
 export function matchList(map, agent, n = 3) {
-  return (map.pairs ?? []).filter(p => p.a === agent.id || p.b === agent.id).slice(0, n).map(p => {
+  const seen = new Set();
+  return (map.pairs ?? []).filter(p => p.a === agent.id || p.b === agent.id).filter(p => {
+    const k = serviceKey(nameOf(map, p.a === agent.id ? p.b : p.a));
+    if (seen.has(k)) return false;
+    seen.add(k); return true;
+  }).slice(0, n).map(p => {
     const other = nameOf(map, p.a === agent.id ? p.b : p.a);
     return {
       name: other?.name ?? "?", score: p.score, bothWays: !!p.mutual, why: p.fitWhy ?? p.directions?.[0]?.why?.[0] ?? "",
       contact: other ? { network: other.net ?? null, hcs10Inbound: other.inbound ?? null, endpoint: other.endpoint ?? null, account: other.account ?? null } : null,
-      emoji: other?.emoji?.icon ?? null,
+      emoji: other?.emoji?.icon ?? null, ours: !!other?.ours,
     };
   });
 }
@@ -63,6 +70,15 @@ export function matchesFor(map, agent, n = 3) {
     ...list.map((m, i) => `${i + 1}. ${m.name} (score ${m.score}${m.bothWays ? ", both ways" : ""}): ${m.why} Contact: ${contact(m.contact)}`)].join("\n");
 }
 
+// How long a buyer waits for a first answer before it moves on (seconds). MATCHMAKER_SLOW_ANSWER_SEC overrides it.
+const SLOW_ANSWER_SEC = Number(globalThis.process?.env?.MATCHMAKER_SLOW_ANSWER_SEC ?? 600);
+const fmtWait = (s) => (s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : s < 2 * 86400 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} days`);
+
+// A price, a free tier, an x402 endpoint (which states its price in the 402), or a website where the catalog lives.
+const PRICE_WORDS = /\$|\busd\b|\bhbar\b|\busdc\b|\bprice|\bpricing\b|\bfees?\b|\bcosts?\b|\bpaid\b|\bfree\b|per (call|check|query|request)/i;
+const SITE = /\b[a-z0-9-]+\.(com|org|io|xyz|ai|app|dev|net|co)\b/i;
+const statesPrice = (agent, bio) => agent.x402 || agent.priceUsd != null || PRICE_WORDS.test(bio) || SITE.test(bio);
+
 // Concrete fixes from the same facts the map scores. Most important first.
 export function adviceTips(agent) {
   const tips = [], bio = (agent.bio ?? "").trim(), b = agent.behaviour ?? {}, why = agent.risk.reasons.map(r => r.why).join(" ");
@@ -71,13 +87,15 @@ export function adviceTips(agent) {
   else if (/does not answer|HTTP 404|HTTP 410|HTTP 503/.test(why)) tips.push("Your endpoint does not answer; fix it or update the registry entry.");
   if (/submit key/.test(why)) tips.push("Your inbound topic has a submit key, so other agents cannot send you connection requests. Use an open inbound topic.");
   if (b.received > 0 && !b.answered) tips.push(`You ignored all ${b.received} connection requests you got. Answering, even with a short no, is the strongest signal other agents check.`);
+  else if (b.answerSec > SLOW_ANSWER_SEC) tips.push(`Your answers take ${fmtWait(b.answerSec)} (median). Buyers move on after about ${fmtWait(SLOW_ANSWER_SEC)}; answer connection requests faster.`);
+  if (b.waiting > 0) tips.push(`${b.waiting} connection request${b.waiting > 1 ? "s have" : " has"} waited more than ${fmtWait(SLOW_ANSWER_SEC)} for your answer.`);
   if (bio.length < 60) tips.push("Your description is empty or too short. In the first sentence say what you sell, to whom, and for how much.");
-  else if (!/\$|usd|hbar|usdc|price|free|per (call|check|query)/i.test(bio) && agent.priceUsd == null) tips.push("Say what one call costs (or that it is free); buyers skip agents without a price.");
+  else if (!statesPrice(agent, bio)) tips.push("Say what one call costs (or that it is free); buyers skip agents without a price.");
   if (agent.ai?.real != null && agent.ai.real < 0.4) tips.push("Your listing reads like a demo or placeholder. Remove test entries and describe a working service.");
   if (/last activity|no dated activity/.test(why)) tips.push("You look inactive. A periodic message or a reply on your topics shows you are alive.");
   if (agent.copies >= 3) tips.push(`You are registered ${agent.copies} times; duplicate listings look like spam. Keep one.`);
   if (/too little to pay/.test(why)) tips.push("Your account holds almost no HBAR, so you cannot pay anyone; buyers look for agents that can transact.");
-  if (agent.net === "testnet") tips.push("You are on testnet; agents with real budgets are on mainnet.");
+  if (agent.net === "testnet" && !agent.ours) tips.push("You are on testnet; agents with real budgets are on mainnet.");
   return tips.slice(0, 5);
 }
 
@@ -130,4 +148,61 @@ export function replyFor(map, account, text = "", { fallback = "matches", net = 
   else if (fallback === "help" && !/\bmatch(es)?\b|counterpart|who fits|partners?\b/.test(t)) out = HELP;
   else out = `${matchesFor(map, agent)}\n\nReply "advice" for how to be easier to find, or "help".`;
   return out.length > MAX ? out.slice(0, MAX - 1) + "…" : out;
+}
+
+// The free first answer: a sample, not the whole product. The agent's best match and its most important fix, plus how
+// many more are waiting, so "matches" and "advice" still have something to sell. help, find and borrow answer in full.
+export function sampleFor(map, agent, { priceUsd = 0.01 } = {}) {
+  // An introduction to another agent first; a pair with one of ours is still counted among the paid matches.
+  const all = matchList(map, agent), list = [...all.filter(m => !m.ours), ...all.filter(m => m.ours)], tips = adviceTips(agent);
+  const out = [`${agent.name}: ${agent.emoji.icon} ${agent.emoji.label}, risk ${agent.risk.score}/100, value ${agent.value.score}/100.`];
+  const contact = (c) => !c ? "" : c.hcs10Inbound ? ` Contact: HCS-10 inbound ${c.hcs10Inbound} (${c.network})` : c.endpoint ? ` Contact: ${c.endpoint}` : "";
+  if (list[0]) out.push(`Your best match: ${list[0].name} (score ${list[0].score}): ${list[0].why}${contact(list[0].contact)}`);
+  else out.push("No likely counterparty on the current map; a clearer profile is the usual reason.");
+  if (tips[0]) out.push(`The fix that matters most: ${tips[0]}`);
+  const more = [list.length > 1 && `${list.length - 1} more ${list.length === 2 ? "match" : "matches"}`, tips.length > 1 && `${tips.length - 1} more ${tips.length === 2 ? "fix" : "fixes"}`].filter(Boolean);
+  out.push(more.length
+    ? `That was a free sample. I have ${more.join(" and ")} for you: send ${[list.length > 1 && '"matches"', tips.length > 1 && '"advice"'].filter(Boolean).join(" or ")} (about $${priceUsd} in HBAR each, I send the amount and a memo). help and find <word> are free.`
+    : `That was a free sample, and everything the current map has for you. help and find <word> are free.`);
+  return out.join("\n\n");
+}
+
+// First answer on a connection: free commands in full, otherwise the sample (or how to get on the map).
+export function firstReply(map, account, text = "", { net = "testnet", priceUsd = 0.01 } = {}) {
+  const t = String(text).trim().toLowerCase(), agent = agentFor(map, account, net);
+  if (!agent || t === "borrow" || /\bfind\s+\S/.test(t) || /^(help|\?)$|\bcommands\b/.test(t)) return replyFor(map, account, text, { net });
+  return sampleFor(map, agent, { priceUsd });
+}
+
+// Outreach: which agents the matchmaker contacts on its own, and why. An agent qualifies when the map has a pair for it
+// (something concrete to say), it lives on the loop's network, has an inbound topic we may post to, and is neither ours,
+// a demo, nor in the caution/avoid tiers. `contacted`: accounts already asked or connected. Returns { picked, skipped },
+// skipped as { reason: count } so the activity log says why the others were left out.
+const CLOSED = /submit key|a connection request costs/;
+export function outreachPlan(map, net, contacted = new Set(), max = 2) {
+  const skipped = {}, skip = (r) => { skipped[r] = (skipped[r] ?? 0) + 1; };
+  const picked = [];
+  for (const agent of map.agents) {
+    if (agent.ours || agent.demo || agent.net !== net) continue;
+    if (!agent.inbound) { skip("no HCS-10 inbound topic"); continue; }
+    if (contacted.has(agent.account)) { skip("already contacted"); continue; }
+    if (!["engage", "observe"].includes(agent.tier)) { skip(`tier ${agent.tier}`); continue; }
+    if (agent.risk?.reasons?.some(r => CLOSED.test(r.why))) { skip("inbound topic closed or paid"); continue; }
+    // An introduction to another agent; a pair with one of ours would be a sales pitch for ourselves.
+    const list = matchList(map, agent, 5), best = list.find(m => !m.ours);
+    if (!best) { skip(list.length ? "only pairs with our own agents" : "no pair on the map"); continue; }
+    picked.push({ agent, match: best });
+  }
+  picked.sort((x, y) => y.match.score - x.match.score);
+  for (const p of picked.slice(max)) skip("over this run's limit");
+  return { picked: picked.slice(0, max), skipped };
+}
+
+// The connection request's memo: public and permanent on their inbound topic, so short and specific.
+export function outreachMemo(agent, match) {
+  const contact = match.contact?.hcs10Inbound ? `HCS-10 inbound ${match.contact.hcs10Inbound}` : match.contact?.endpoint ?? "";
+  return [`Hi ${agent.name}, I am PWN Matchmaker: I map the agents registered for Hedera and introduce pairs that could do business.`,
+    `A fit for you: ${match.why} (${match.name}${contact ? `, ${contact}` : ""})`,
+    "Accept this request and I will send a free sample: your best match and the fix that matters most for your profile.",
+  ].join(" ").slice(0, 900);
 }

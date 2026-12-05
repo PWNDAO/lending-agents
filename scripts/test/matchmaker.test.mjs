@@ -80,3 +80,62 @@ test("an invoice written to the topic can be read back after a restart", async (
   assert.deepEqual(parseInvoice(invoiceText(inv)), inv);
   assert.equal(parseInvoice("Best counterparties for X"), null);
 });
+
+test("advice skips the price tip when the price lives on a site or an x402 endpoint, and the testnet tip for our agents", async () => {
+  const { adviceTips } = await import("../lib/matchmaker.mjs");
+  const long = "Trust layer for agent-to-agent transactions: assess an invoice before paying it. The full catalog runs at proofjson.org.";
+  const noPrice = "Writes research briefs on crypto tokens for other agents and answers within a minute of every request.";
+  assert.ok(!adviceTips(scored({ bio: long })).some(t => /what one call costs/.test(t)));
+  assert.ok(!adviceTips(scored({ bio: noPrice, x402: true })).some(t => /what one call costs/.test(t)));
+  assert.ok(adviceTips(scored({ bio: noPrice })).some(t => /what one call costs/.test(t)));
+  assert.ok(adviceTips(scored()).some(t => /on testnet/.test(t)));
+  assert.ok(!adviceTips(scored({ ours: true })).some(t => /on testnet/.test(t)));
+});
+
+test("a service listed twice under one name is matched once", async () => {
+  const { matchList } = await import("../lib/matchmaker.mjs");
+  const twin = scored({ id: "testnet:0.0.30", name: "Lender", account: "0.0.30", inbound: "0.0.31" });
+  const m = { agents: [...map.agents, twin], pairs: [...map.pairs, { a: "testnet:0.0.10", b: "testnet:0.0.30", score: 45, fitWhy: "same" }] };
+  assert.deepEqual(matchList(m, map.agents[0]).map(x => x.score), [50]);
+});
+
+test("outreach introduces other agents: never ours, the contacted, the caution tier, or a pair with ours", async () => {
+  const { outreachPlan, outreachMemo } = await import("../lib/matchmaker.mjs");
+  const ours = scored({ id: "testnet:0.0.40", name: "PWN Matchmaker", account: "0.0.40", inbound: "0.0.41", ours: true });
+  const shy = scored({ id: "testnet:0.0.50", name: "Shy", account: "0.0.50", inbound: "0.0.51", tier: "caution" });
+  const solo = scored({ id: "testnet:0.0.60", name: "Solo", account: "0.0.60", inbound: "0.0.61" });
+  // The map keeps pairs sorted by score, best first.
+  const m = { agents: [...map.agents, ours, shy, solo], pairs: [
+    { a: "testnet:0.0.40", b: "testnet:0.0.20", score: 60, fitWhy: "The matchmaker could pay Lender for credit checks." },
+    { a: "testnet:0.0.40", b: "testnet:0.0.60", score: 55, fitWhy: "only with us" },
+    ...map.pairs, { a: "testnet:0.0.50", b: "testnet:0.0.10", score: 40, fitWhy: "x" }] };
+  const plan = outreachPlan(m, "testnet");
+  assert.deepEqual(plan.picked.map(p => `${p.agent.name}>${p.match.name}`).sort(), ["Asker>Lender", "Lender>Asker"]);
+  assert.equal(plan.skipped["tier caution"], 1);
+  assert.equal(plan.skipped["only pairs with our own agents"], 1);
+  assert.deepEqual(outreachPlan(m, "testnet", new Set(["0.0.20"])).picked.map(p => p.agent.name), ["Asker"]);
+  assert.equal(outreachPlan(m, "testnet", new Set(), 1).skipped["over this run's limit"], 1);
+  const asker = plan.picked.find(p => p.agent.name === "Asker");
+  assert.match(outreachMemo(asker.agent, asker.match), /A fit for you: Lender would pay Asker for a price feed\. \(Lender, HCS-10 inbound 0\.0\.21\)/);
+});
+
+test("the free first answer is a sample: best match, top fix, and what is left to buy", async () => {
+  const { firstReply } = await import("../lib/matchmaker.mjs");
+  const two = { ...map, pairs: [...map.pairs, { a: "testnet:0.0.10", b: "mainnet:0.0.10", score: 30, fitWhy: "second" }] };
+  const r = firstReply(two, "0.0.10", "hello", { priceUsd: 0.01 });
+  assert.match(r, /Your best match: Lender \(score 50\)/);
+  assert.doesNotMatch(r, /second/);
+  assert.match(r, /The fix that matters most: /);
+  assert.match(r, /I have 1 more match for you: send "matches" \(about \$0\.01/);
+  const weak = { ...two, agents: two.agents.map(a => a.id === "testnet:0.0.10" ? { ...a, bio: "", copies: 4 } : a) };
+  assert.match(firstReply(weak, "0.0.10", ""), /I have 1 more match and 2 more fixes for you: send "matches" or "advice"/);
+  assert.equal(firstReply(map, "0.0.10", "help"), HELP);
+  assert.match(firstReply(map, "0.0.99", "hi"), /do not have 0\.0\.99 on my map/);
+});
+
+test("advice flags slow answers and requests left waiting", async () => {
+  const { adviceTips } = await import("../lib/matchmaker.mjs");
+  assert.ok(adviceTips(scored({ behaviour: { received: 3, answered: 3, answerSec: 1800 } })).some(t => /Your answers take 30 min \(median\)\. Buyers move on after about 10 min/.test(t)));
+  assert.ok(!adviceTips(scored({ behaviour: { received: 3, answered: 3, answerSec: 120 } })).some(t => /answers take/.test(t)));
+  assert.ok(adviceTips(scored({ behaviour: { received: 0, answered: 0, waiting: 2 } })).some(t => /2 connection requests have waited more than 10 min/.test(t)));
+});

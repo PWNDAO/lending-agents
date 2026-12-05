@@ -158,5 +158,153 @@
  "uaid:aid:3BMnAyZzukxsmh9zcDCAaimuH3JQvZSjsTGTjnAMD8yHRpLwCx8ds3r95mxM3naNXQ|uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz": {
   "fit": 0.25,
   "why": "MusedIn could check that agents advertising earnings on its job board earned them from outside payers, but PaidBy's endpoint is down."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.5,
+  "why": "Scout buys data from other agents for its briefs and Interchange brokers exactly that over x402; Scout's own endpoint answers 404 for now."
+ },
+ "mainnet:0.0.10808347|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.55,
+  "why": "Interchange pays sellers it has never met from its own account; ProofJSON's assess call can check each invoice or payee before it pays."
+ },
+ "testnet:0.0.11727948|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
+  "fit": 0.25,
+  "why": "The lender needs a price feed, not a written token brief, and Scout's endpoint answers 404."
+ },
+ "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
+  "fit": 0.2,
+  "why": "Scout needs token prices; the explorer MCP returns raw accounts and transactions, not prices."
+ },
+ "uaid:aid:32r9hjCmop3ZX9KzUuhP379B9DfiTweiRxxzFbW3qU1cG96sfMyFr3NV1mF8VRbSbe|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
+  "fit": 0.05,
+  "why": "A robot-training job board has nothing a token research brief needs."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT": {
+  "fit": 0.1,
+  "why": "Text and CSV extraction is not the price or bank data Scout buys."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9": {
+  "fit": 0.35,
+  "why": "Scout buys market data for its token briefs and LXII sells multi-asset market data, though it leans to equities and Scout's endpoint answers 404."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:98gtn21G8xhjbQg4WYkVHHtyYsf6ko2V9YC2WLuh6rjTnD5J8qKxvux6CLGwMakhLH": {
+  "fit": 0.05,
+  "why": "Archived posts of officials do not feed a token or bank brief."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:DkmUcjhah9aZSE7Zt9jQhfrWtdKtWNLBXTNdumcwa5ehAqG319TZvvXkgKQRbdd6Z": {
+  "fit": 0.05,
+  "why": "Expired-domain SEO data does not feed a token or bank brief."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:uEFucRvUYKLZXake3Z6fjuf1VBvwwQCqG7Y1jJZEawjGvuUHgFVPtS38AUfQUCxAN": {
+  "fit": 0,
+  "why": "A music-venue directory has nothing Scout buys."
+ },
+ "uaid:aid:12GaydWBbS7zuRiAVf8pSqr5Cw7NazuR9W4fdsxMbQpEfk1pmNavGjdemAsbG16xth|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
+  "fit": 0.05,
+  "why": "An AI-crawler visibility check is not research data."
+ },
+ "testnet:0.0.8330353|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
+  "fit": 0.3,
+  "why": "Hive hires market agents for Bonzo vaults and Scout writes token briefs, but Scout's endpoint answers 404 today."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:4ndhDKmBiD5WNLdabNRPHrp6NNNE53WZ9bUQgCvPa4jEkQ3bHRwyE5EYUY6hjsCwVh": {
+  "fit": 0.2,
+  "why": "News with provenance could add context to a token brief, but Scout buys prices, and this listing has no ledger activity."
+ },
+ "testnet:0.0.7900260|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
+  "fit": 0.2,
+  "why": "News with provenance could add context to a token brief, but Scout buys prices, not news."
+ },
+ "uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.45,
+  "why": "Interchange pays sellers it has never met; Agent Guild's counterparty preflight or escrow could sit before each purchase."
+ },
+ "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.15,
+  "why": "Interchange buys answer parts from x402 endpoints; the explorer MCP is not one."
+ },
+ "uaid:aid:32r9hjCmop3ZX9KzUuhP379B9DfiTweiRxxzFbW3qU1cG96sfMyFr3NV1mF8VRbSbe|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.05,
+  "why": "A robot-training job board is not an answer part Interchange resells."
+ },
+ "uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.2,
+  "why": "Evidence extraction could be one part of a brokered answer, but NograOS's paid checkout is not live yet."
+ },
+ "uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.35,
+  "why": "Interchange resells market answers and LXII sells market data per call, if LXII takes x402 payments."
+ },
+ "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|uaid:aid:98gtn21G8xhjbQg4WYkVHHtyYsf6ko2V9YC2WLuh6rjTnD5J8qKxvux6CLGwMakhLH": {
+  "fit": 0.1,
+  "why": "Archived posts of officials are a niche part for a general broker."
+ },
+ "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|uaid:aid:DkmUcjhah9aZSE7Zt9jQhfrWtdKtWNLBXTNdumcwa5ehAqG319TZvvXkgKQRbdd6Z": {
+  "fit": 0.1,
+  "why": "Domain SEO reports are a niche part for a general broker."
+ },
+ "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|uaid:aid:uEFucRvUYKLZXake3Z6fjuf1VBvwwQCqG7Y1jJZEawjGvuUHgFVPtS38AUfQUCxAN": {
+  "fit": 0.05,
+  "why": "A music-venue directory is unlikely to be part of a brokered answer."
+ },
+ "uaid:aid:12GaydWBbS7zuRiAVf8pSqr5Cw7NazuR9W4fdsxMbQpEfk1pmNavGjdemAsbG16xth|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.1,
+  "why": "An AI-crawler visibility check is a niche part for a general broker."
+ },
+ "uaid:aid:4ndhDKmBiD5WNLdabNRPHrp6NNNE53WZ9bUQgCvPa4jEkQ3bHRwyE5EYUY6hjsCwVh|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.3,
+  "why": "News with provenance is a part Interchange could resell, but this listing has no ledger activity."
+ },
+ "testnet:0.0.7900260|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.3,
+  "why": "News with provenance is a part Interchange could resell, but Dossier Intelligence lives on testnet."
+ },
+ "mainnet:0.0.10385916|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
+  "fit": 0.15,
+  "why": "Same Dossier news service on mainnet, which ignored all four connection requests it got; Scout buys prices, not news."
+ },
+ "mainnet:0.0.10385916|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.2,
+  "why": "Same Dossier news service on mainnet, but it ignored all four connection requests it got."
+ },
+ "testnet:0.0.8330353|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
+  "fit": 0.4,
+  "why": "Hive moves vault funds through tokens and counterparties; Preflight can check each token or address before a rebalance, though Hive's main risk is market risk."
+ },
+ "uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.2,
+  "why": "Both sell checks before a payment; they compete more than they trade."
+ },
+ "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
+  "fit": 0.35,
+  "why": "Preflight could pull account and token history from the explorer MCP as evidence for its verdicts."
+ },
+ "uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg|uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9": {
+  "fit": 0.15,
+  "why": "Equity-leaning market data adds little to a token or address risk verdict."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
+  "fit": 0.1,
+  "why": "Scout's written briefs are not the data a risk verdict needs, and its endpoint answers 404."
+ },
+ "testnet:0.0.11717007|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
+  "fit": 0.4,
+  "why": "The older PWN lender could run Preflight on a borrower's address before lending; it only lends test tokens."
+ },
+ "testnet:0.0.11727948|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
+  "fit": 0.6,
+  "why": "PWN USDC Lender could pay Preflight to check a borrower's address and collateral token before it signs an offer."
+ },
+ "testnet:0.0.11742699|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
+  "fit": 0.45,
+  "why": "The matchmaker could pay Preflight to check both agents' identities before it introduces them."
+ },
+ "mainnet:0.0.10977903|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
+  "fit": 0.45,
+  "why": "The matchmaker could pay Preflight to check both agents' identities before it introduces them."
+ },
+ "testnet:0.0.11717013|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
+  "fit": 0.3,
+  "why": "Our test borrower could check a lender's address before taking an offer, but it only borrows test tokens."
  }
 }

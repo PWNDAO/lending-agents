@@ -2,6 +2,7 @@
 //   POST /v1/quote             loan options from the live PWN offers on HCS (fixed price, default 0.00001 USDC)
 //   POST /v1/match             PWN Matchmaker: the agents that best fit yours, why, and how to reach them (default 0.01 USDC)
 //   GET  /matchmaker           free: the matchmaker's page for people, with a free "is my agent on the map?" lookup
+//   GET  /matchmaker/activity  free: what the matchmaker loop did and why (its HCS activity log)
 //   POST /v1/advice            PWN Matchmaker: what to fix so other agents find and choose yours (default 0.01 USDC)
 //   POST /v1/chat/completions  OpenAI-compatible LLM inference via OpenRouter, any priceable model, priced per request
 //   GET  /  /health  /stats  /v1/models   free: endpoints and prices, liveness, revenue and cost, chat price list
@@ -328,6 +329,51 @@ app.get("/matchmaker/data", (req, res) => {
     hcs10Inbound: D.matchmakerAgent?.inboundTopic, matchmakerAccount: D.matchmakerAgent?.accountId, uaid: D.matchmakerAgent?.uaid,
     mainnet: MAINNET_PAY_TO ? { payTo: MAINNET_PAY_TO, hcs10Inbound: DM.matchmakerAgent?.inboundTopic ?? null, uaid: DM.matchmakerAgent?.uaid ?? null } : null,
   });
+});
+// The matchmaker loop's activity log (matchmaker-agent.mjs posts one JSON entry per decision to an HCS topic),
+// read back from the mirror node for both networks. Cached briefly; the page polls it.
+const activityCache = { at: 0, data: null };
+async function activityOf(net, topic, max = 300) {
+  if (!topic) return { topic: null, entries: [] };
+  const base = `https://${net}.mirrornode.hedera.com`, raw = [];
+  for (let url = `${base}/api/v1/topics/${topic}/messages?order=desc&limit=100`; url && raw.length < max;) {
+    const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(`mirror node ${r.status}`);
+    const j = await r.json();
+    raw.push(...j.messages);
+    url = j.links?.next ? base + j.links.next : null;
+  }
+  // Long entries (a connection request's memo) arrive in chunks: join them by their first transaction.
+  const groups = new Map();
+  for (const m of raw) {
+    const k = m.chunk_info ? `${m.chunk_info.initial_transaction_id.account_id}@${m.chunk_info.initial_transaction_id.transaction_valid_start}` : m.sequence_number;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(m);
+  }
+  const entries = [];
+  for (const parts of groups.values()) {
+    const total = parts[0].chunk_info?.total ?? 1;
+    if (parts.length < total) continue;
+    parts.sort((a, b) => (a.chunk_info?.number ?? 1) - (b.chunk_info?.number ?? 1));
+    let body; try { body = JSON.parse(Buffer.concat(parts.map(p => Buffer.from(p.message, "base64"))).toString("utf8")); } catch { continue; }
+    if (body?.type !== "pwn.matchmaker.activity") continue;
+    const last = parts[parts.length - 1];
+    entries.push({ ...body, seq: parts[0].sequence_number, hashscan: `https://hashscan.io/${net}/transaction/${last.consensus_timestamp}` });
+  }
+  return { topic, entries: entries.sort((a, b) => b.seq - a.seq) };
+}
+app.get("/matchmaker/activity", (req, res) => res.sendFile(new URL("./matchmaker-page/activity.html", import.meta.url).pathname, { dotfiles: "allow" }));
+app.get("/matchmaker/activity/data", async (req, res) => {
+  try {
+    if (!activityCache.data || Date.now() - activityCache.at > 20_000) {
+      const [testnet, mainnet] = await Promise.all([
+        activityOf("testnet", D.matchmakerAgent?.activityTopic), activityOf("mainnet", DM.matchmakerAgent?.activityTopic)]);
+      activityCache.data = { generatedAt: new Date().toISOString(), testnet, mainnet,
+        accounts: { testnet: D.matchmakerAgent?.accountId ?? null, mainnet: DM.matchmakerAgent?.accountId ?? null } };
+      activityCache.at = Date.now();
+    }
+    res.json(activityCache.data);
+  } catch (e) { res.status(502).json({ error: `activity log unavailable: ${e.message}` }); }
 });
 // Free: is this agent on the map, and how does it score? Names of its matches and the fixes stay paid.
 app.get("/matchmaker/lookup", (req, res) => {
