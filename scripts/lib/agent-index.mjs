@@ -69,7 +69,9 @@ const tsIso = (ts) => (ts ? new Date(Number(String(ts).split(".")[0]) * 1000).to
 function record(b, c) {
   const id = b ? hederaIdOf(b) : {};
   const name = c?.name && c.name !== c.account ? c.name : b?.name ?? c?.account ?? "?";
-  const bio = (b?.bio || c?.bio || "").replace(/\s+/g, " ").trim();
+  // The on-chain HCS-11 profile (read by the crawl) is the agent's own latest word; the broker copy can lag, and some
+  // listings cannot be updated at all (the broker stored our testnet matchmaker as hedera:mainnet and refuses edits).
+  const bio = (c?.bio || b?.bio || "").replace(/\s+/g, " ").trim();
   const cls = b ?? { ...classify(`${name} ${bio}`) };
   const account = c?.account ?? id.account ?? null;
   const inbound = c?.inbound ?? id.inbound ?? null;

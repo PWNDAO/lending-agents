@@ -646,5 +646,21 @@
  "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|x402:mainnet:0.0.10963430": {
   "fit": 0.2,
   "why": "Interchange could fold time or identifiers into an answer, a minor part."
+ },
+ "x402:testnet:0.0.11726403|x402:testnet:0.0.11735960": {
+  "fit": 0.35,
+  "why": "usevouch buys model inference for its sentiment signal; sealed DeepSeek packs are an option, though a pack costs ten calls up front."
+ },
+ "x402:testnet:0.0.11735960|x402:testnet:0.0.11737297": {
+  "fit": 0.05,
+  "why": "Video cuts are not inference."
+ },
+ "x402:testnet:0.0.11699103|x402:testnet:0.0.11735960": {
+  "fit": 0.3,
+  "why": "naysayer's critic needs inference per verdict; sealed DeepSeek packs could serve it, but it says it uses Claude."
+ },
+ "x402:testnet:0.0.11713093|x402:testnet:0.0.11736552": {
+  "fit": 0.05,
+  "why": "A sealed demo run is not storage."
  }
 }
