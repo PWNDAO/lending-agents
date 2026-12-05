@@ -2,7 +2,7 @@
 // Same checks as checkOffer in scripts/lib/quote.mjs, so a locally built page trusts nothing it did not verify:
 // the proposal hash, the proposer's signature, the nonce, the credit left, and the lender's balance + allowance.
 // Nothing here needs a server, which is what lets the app build to plain files and open from disk.
-import { recoverAddress, type Abi } from 'viem';
+import { formatUnits, recoverAddress, type Abi } from 'viem';
 import {
 	ELASTIC,
 	LOAN,
@@ -151,5 +151,17 @@ export async function fetchOffers(): Promise<OffersData> {
 		.then(async (r) => (r.ok ? ((await r.json()) as OffersData) : null))
 		.catch(() => null);
 	if (hosted) return hosted;
-	return offersFromTopic();
+	const local = await offersFromTopic();
+	// Build the same deep links the gateway would, against this page's own origin, so a link still copies.
+	const app = `${location.origin}${location.pathname.replace(/\/+$/, '')}`;
+	return {
+		...local,
+		app,
+		offers: local.offers.map((o) => {
+			const min = BigInt(o.proposal.minCreditAmount);
+			const max = BigInt(o.max);
+			const amount = min < max ? min : max;
+			return { ...o, open: `${app}/offer/${o.offer}?amount=${formatUnits(amount, tokenOf(o.credit).decimals)}` };
+		})
+	};
 }

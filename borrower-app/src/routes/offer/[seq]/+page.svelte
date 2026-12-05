@@ -19,6 +19,7 @@
 	const seq = Number(page.params.seq);
 	let amountInput = $state(page.url.searchParams.get('amount') ?? '');
 	let keepWhbar = $state(false);
+	let copied = $state(false);
 	let data = $state(fetchOffers());
 	let sheet = $state(false);
 	let starting = $state(false); // re-reading the offer before the first wallet prompt
@@ -132,6 +133,22 @@
 			<span class="tag tag-accent">{o.proposal.accruingInterestAPR / 100}% APR · {o.proposal.durationOrDate / 86400} days</span>
 		</div>
 		<h1 style="font-size:34px;margin:0 0 20px">Borrow {shown(credit)}</h1>
+		{#if o.open}
+			<!-- The same link an agent returns from /borrow/data or /v1/quote, so a human can pass the terms on. -->
+			<p class="text-muted" style="font-size:12px;margin:-12px 0 20px">
+				<button
+					class="btn btn-secondary"
+					style="min-height:32px;padding:0 10px;font-size:12px"
+					onclick={async () => {
+						await navigator.clipboard.writeText(o.open ?? '');
+						copied = true;
+						setTimeout(() => (copied = false), 1500);
+					}}
+				>
+					{copied ? 'Link copied' : 'Copy link to this offer'}
+				</button>
+			</p>
+		{/if}
 
 		<div class="blueprint amount">
 			<Corners />

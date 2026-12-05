@@ -40,6 +40,9 @@ export type Proposal = {
 };
 export type LiveOffer = {
 	offer: number;
+	// Deep link the gateway builds for this offer, when the offers came from it: the app page with an amount
+	// prefilled. Absent when the offers were read from the topic directly, so callers must handle it being unset.
+	open?: string;
 	credit: 'USDC' | 'WHBAR';
 	collateral: 'USDC' | 'WHBAR';
 	max: string;
@@ -47,6 +50,8 @@ export type LiveOffer = {
 	proposal: Proposal;
 };
 export type OffersData = {
+	// Where the app lives, when the gateway or the fallback could determine it (used to build offer links).
+	app?: string;
 	network: string;
 	protocol: string;
 	offersTopic: string;

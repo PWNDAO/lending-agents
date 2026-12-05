@@ -68,8 +68,10 @@ export async function connectWalletConnect({
 		label: signer.getMetadata().name,
 		evm: account.evm as Hex,
 		async send(step, onSubmitted) {
+			// No freezeWithSigner here: it calls freeze() without a client, which needs node account ids and throws
+			// "`nodeAccountId` must be set or `client` must be provided with `freezeWith`". The DAppSigner freezes
+			// with its own client inside signTransaction, which executeWithSigner reaches through signer.call(tx).
 			const tx = toNativeTx(step, accountId);
-			await tx.freezeWithSigner(signer);
 			const resp = await tx.executeWithSigner(signer);
 			const id = resp.transactionId.toString();
 			onSubmitted(id);

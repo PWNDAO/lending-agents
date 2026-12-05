@@ -297,7 +297,8 @@ app.get("/usage/data", async (req, res) => {
 // Borrower web app (borrower-app/, a SvelteKit SPA built to borrower-app/build): people take a loan with their own wallet.
 const BORROW_APP = new URL("../borrower-app/build/", import.meta.url).pathname;
 app.get("/borrow/data", async (req, res) => {
-  try { res.json(await offersView()); } catch (e) { res.status(502).json({ error: e.message }); }
+  try { res.json(await offersView({ appUrl: baseUrl(req) + "/borrow" })); }
+  catch (e) { res.status(502).json({ error: e.message }); }
 });
 app.use("/borrow", express.static(BORROW_APP, { index: false, redirect: false,
   setHeaders: (res, file) => { if (file.includes("/_app/immutable/")) res.set("Cache-Control", "public, max-age=31536000, immutable"); } }));
