@@ -1,0 +1,133 @@
+// Offers without the gateway: read the HCS topic from the mirror node and verify each offer in the browser.
+// Same checks as checkOffer in scripts/lib/quote.mjs, so a locally built page trusts nothing it did not verify:
+// the proposal hash, the proposer's signature, the nonce, the credit left, and the lender's balance + allowance.
+// Nothing here needs a server, which is what lets the app build to plain files and open from disk.
+import { recoverAddress, type Abi } from 'viem';
+import { ELASTIC, LOAN, OFFERS_TOPIC, REVOKED, UTILIZED, creditAbi, elasticAbi, revokedAbi, utilizedAbi } from './config.js';
+import { hbarUsd, mirror, publicClient } from './chain.js';
+import { tokenOf, type LiveOffer, type OffersData, type Proposal } from './pwn.js';
+import type { Hex } from './steps.js';
+type Chunk = {
+	sequence_number: number;
+
+	message: string;
+	chunk_info?: { total: number; number: number; initial_transaction_id: { account_id: string; transaction_valid_start: string } };
+};
+type OfferMessage = { proposal: Proposal; signature: Hex };
+
+// Every message on the topic, with chunked ones rejoined: a long offer travels as several messages.
+async function readMessages(): Promise<{ seq: number; body: OfferMessage }[]> {
+	const raw: Chunk[] = [];
+	let url: string | null = `/api/v1/topics/${OFFERS_TOPIC}/messages?order=asc&limit=100`;
+	while (url) {
+		const reply: { messages: Chunk[]; links?: { next?: string } } | null = await mirror(url);
+		if (!reply) break;
+		raw.push(...reply.messages);
+		url = reply.links?.next ?? null;
+	}
+
+	const groups = new Map<string, Chunk[]>();
+	for (const m of raw) {
+		const ci = m.chunk_info;
+		const key = ci ? `${ci.initial_transaction_id.account_id}@${ci.initial_transaction_id.transaction_valid_start}` : `m${m.sequence_number}`;
+		const group = groups.get(key) ?? [];
+		group.push(m);
+		groups.set(key, group);
+	}
+
+	const out: { seq: number; body: OfferMessage }[] = [];
+	for (const parts of groups.values()) {
+		if (parts.length < (parts[0].chunk_info?.total ?? 1)) continue; // still being written
+		parts.sort((a, b) => (a.chunk_info?.number ?? 1) - (b.chunk_info?.number ?? 1));
+		const text = parts
+			.map((p) => new TextDecoder().decode(Uint8Array.from(atob(p.message), (c) => c.charCodeAt(0))))
+			.join('');
+		try {
+			const body = JSON.parse(text);
+			if (body?.type === 'pwn.offer') out.push({ seq: parts[0].sequence_number, body });
+		} catch {
+			// not JSON, or not an offer
+		}
+	}
+	return out;
+}
+
+// One offer, verified on-chain and by signature, or null.
+async function checkOffer(seq: number, body: OfferMessage): Promise<LiveOffer | null> {
+	try {
+		const p = body.proposal;
+		if (BigInt(p.expiration) <= BigInt(Math.floor(Date.now() / 1000))) return null;
+		if (!p.isOffer || p.loanContract.toLowerCase() !== LOAN.address.toLowerCase()) return null;
+		const usdc = tokenOf('USDC').address.toLowerCase();
+		const credit = tokenOf(p.creditAddress.toLowerCase() === usdc ? 'USDC' : 'WHBAR');
+		const coll = tokenOf(p.collateralAddress.toLowerCase() === usdc ? 'USDC' : 'WHBAR');
+		if (credit === coll) return null;
+
+		const hash = (await publicClient.readContract({
+			address: ELASTIC,
+			abi: elasticAbi as Abi,
+			functionName: 'getProposalHash',
+			args: [p as never]
+		})) as Hex;
+		if ((await recoverAddress({ hash, signature: body.signature })).toLowerCase() !== p.proposer.toLowerCase())
+			return null;
+		if (
+			!(await publicClient.readContract({
+				address: REVOKED,
+				abi: revokedAbi,
+				functionName: 'isNonceUsable',
+				args: [p.proposer, BigInt(p.nonceSpace), BigInt(p.nonce)]
+			}))
+		)
+			return null;
+
+		// createLOAN pulls the credit from the lender's wallet, so the offer is only as good as its balance and allowance.
+		const [used, balance, allowance] = await Promise.all([
+			publicClient.readContract({
+				address: UTILIZED,
+				abi: utilizedAbi,
+				functionName: 'utilizedCredit',
+				args: [p.proposer, p.utilizedCreditId as Hex]
+			}) as Promise<bigint>,
+			publicClient.readContract({
+				address: credit.address,
+				abi: creditAbi,
+				functionName: 'balanceOf',
+				args: [p.proposer]
+			}) as Promise<bigint>,
+			publicClient.readContract({
+				address: credit.address,
+				abi: creditAbi,
+				functionName: 'allowance',
+				args: [p.proposer, LOAN.address]
+			}) as Promise<bigint>
+		]);
+		const limit = BigInt(p.availableCreditLimit);
+		const left = limit > 0n ? limit - used : balance;
+		const max = [left, balance, allowance].reduce((a, b) => (a < b ? a : b));
+		if (max < BigInt(p.minCreditAmount)) return null;
+
+		return {
+			offer: seq,
+			credit: credit.symbol as 'USDC' | 'WHBAR',
+			collateral: coll.symbol as 'USDC' | 'WHBAR',
+			max: String(max),
+			signature: body.signature,
+			proposal: p
+		};
+	} catch {
+		return null;
+	}
+}
+
+export async function offersFromTopic(): Promise<OffersData> {
+	const [price, messages] = await Promise.all([hbarUsd(), readMessages()]);
+	const checked = await Promise.all(messages.map((m) => checkOffer(m.seq, m.body)));
+	return {
+		network: 'hedera:testnet',
+		protocol: 'PWN v1.3',
+		offersTopic: OFFERS_TOPIC,
+		hbarUsd: { price: price.usd, source: price.source, at: new Date(price.fetched).toISOString() },
+		offers: checked.filter((o): o is LiveOffer => o !== null)
+	};
+}

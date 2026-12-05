@@ -18,13 +18,20 @@ npm ci
 npm run dev        # http://localhost:5173/borrow/ (proxies /borrow/data to a gateway on :8402)
 ```
 
-The gateway serves the production build, so build it before starting `scripts/x402-gateway.mjs`:
+Two builds come from this app:
 
 ```sh
-npm run build      # writes build/, including the 200.html SPA fallback
+npm run build        # hosted: build/200.html under a /borrow base path, offers from GET /borrow/data
+npm run build:local  # standalone: build/index.html, offers read from HCS and verified in the browser
 ```
 
-`npm run check` type-checks, `npm test` runs the encoder, planner and native-transaction tests.
+The gateway serves the hosted build, so run `npm run build` before starting `scripts/x402-gateway.mjs`. The
+local build needs no backend: serve the folder (`npx serve -s build`) or host it anywhere. It reads offers
+straight from the mirror node and verifies each one in the browser (`src/lib/offers.ts`), with the same checks
+as `checkOffer` in `scripts/lib/quote.mjs`. Hashio, the mirror node and CoinGecko all answer CORS, which is
+what makes that possible. `file://` does not work: the fallback page loads its assets from `/`.
+
+`npm run check` type-checks, `npm test` runs the encoder, planner, native-transaction and runner tests.
 
 ## How it fits together
 

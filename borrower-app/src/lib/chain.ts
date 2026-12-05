@@ -37,6 +37,7 @@ export type Asset = { assetAddress: Hex; amount: bigint };
 export type Loan = {
 	id: bigint;
 	status: number;
+	startTimestamp: number;
 	borrower: Hex;
 	credit: Asset;
 	collateral: Asset;
@@ -59,6 +60,7 @@ export async function getLoan(id: bigint): Promise<Loan> {
 	return {
 		id,
 		status: Number(l[0]),
+		startTimestamp: Number(l[1]),
 		defaultTimestamp: Number(l[2]),
 		borrower: l[3] as Hex,
 		accruingInterestAPR: Number(l[6]),
@@ -169,4 +171,28 @@ export async function contractLogs(txId: string): Promise<Sent['logs']> {
 	if (!r.ok) throw new Error(`mirror node ${r.status} for contract logs`);
 	const j = (await r.json()) as { logs: Sent['logs'] };
 	return j.logs;
+}
+
+// HBAR/USD for the USD column and the LTV. Same sources and order as scripts/lib/quote.mjs (CoinGecko, then the
+// network exchange rate); both answer CORS, so this works from a page opened off disk. Cached 60 s.
+let priceCache: { usd: number; source: string; fetched: number } | null = null;
+export async function hbarUsd(): Promise<NonNullable<typeof priceCache>> {
+	if (priceCache && Date.now() - priceCache.fetched < 60_000) return priceCache;
+	try {
+		const r = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=hedera-hashgraph&vs_currencies=usd', {
+			signal: AbortSignal.timeout(5000)
+		});
+		const usd = (await r.json())?.['hedera-hashgraph']?.usd;
+		if (!(usd > 0)) throw new Error('no price');
+		priceCache = { usd, source: 'coingecko', fetched: Date.now() };
+	} catch {
+		const j = await (await fetch(`${MIRROR}/api/v1/network/exchangerate`, { signal: AbortSignal.timeout(5000) })).json();
+		const rate = j.current_rate;
+		priceCache = {
+			usd: rate.cent_equivalent / rate.hbar_equivalent / 100,
+			source: 'hedera network exchange rate',
+			fetched: Date.now()
+		};
+	}
+	return priceCache;
 }

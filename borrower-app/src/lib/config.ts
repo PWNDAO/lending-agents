@@ -40,6 +40,17 @@ export const tokenAbi = parseAbi([
 	'function withdraw(uint256)'
 ]);
 
+// Verification reads for a browser-built page (offers.ts): the lender's credit still available, its nonce still usable.
+export const REVOKED = deployments.revokedNonce as Hex;
+export const UTILIZED = deployments.utilizedCredit as Hex;
+export const OFFERS_TOPIC = deployments.offersTopic;
+export const creditAbi = parseAbi([
+	'function balanceOf(address) view returns (uint256)',
+	'function allowance(address,address) view returns (uint256)'
+]);
+export const revokedAbi = parseAbi(['function isNonceUsable(address,uint256,uint256) view returns (bool)']);
+export const utilizedAbi = parseAbi(['function utilizedCredit(address,bytes32) view returns (uint256)']);
+
 // Same limits as borrower-kit/borrow.mjs GAS (measured on testnet; Hedera charges at least 80% of the limit).
 export const GAS = {
 	associate: 1_000_000,

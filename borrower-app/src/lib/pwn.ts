@@ -13,7 +13,8 @@ import type { Account, Hex, Step } from './steps.js';
 
 export type Token = typeof USDC | typeof WHBAR;
 
-type Proposal = {
+// The fields the app reads: the terms it shows, plus what verifying a signed offer needs (offers.ts).
+export type Proposal = {
 	proposer: Hex;
 	allowedAcceptor: Hex;
 	minCreditAmount: string | number;
@@ -21,6 +22,21 @@ type Proposal = {
 	accruingInterestAPR: number;
 	durationOrDate: number;
 	expiration: number;
+	creditAddress: Hex;
+	collateralAddress: Hex;
+	collateralCategory: number;
+	collateralId: string | number;
+	checkCollateralStateFingerprint: boolean;
+	collateralStateFingerprint: Hex;
+	availableCreditLimit: string | number;
+	utilizedCreditId: Hex;
+	fixedInterestAmount: string | number;
+	proposerSpecHash: Hex;
+	isOffer: boolean;
+	refinancingLoanId: string | number;
+	nonceSpace: string | number;
+	nonce: string | number;
+	loanContract: Hex;
 };
 export type LiveOffer = {
 	offer: number;
@@ -28,7 +44,7 @@ export type LiveOffer = {
 	collateral: 'USDC' | 'WHBAR';
 	max: string;
 	signature: Hex;
-	proposal: Record<string, unknown> & Proposal;
+	proposal: Proposal;
 };
 export type OffersData = {
 	network: string;
@@ -38,7 +54,14 @@ export type OffersData = {
 	offers: LiveOffer[];
 };
 
+// Where the offers come from. Hosted by the gateway: its verified list. Built as a local file: the HCS topic
+// itself, verified in the browser (offers.ts). VITE_OFFERS picks; the app works either way. The import is lazy
+// because offers.ts imports this module for the token and proposal types.
 export const fetchOffers = async (): Promise<OffersData> => {
+	if (import.meta.env.VITE_OFFERS === 'hcs') {
+		const { offersFromTopic } = await import('./offers.js');
+		return offersFromTopic();
+	}
 	const r = await fetch(OFFERS_URL);
 	const body = await r.json();
 	if (!r.ok) throw new Error(body.error ?? `offers unavailable (${r.status})`);
