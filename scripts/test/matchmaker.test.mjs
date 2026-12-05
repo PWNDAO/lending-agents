@@ -54,6 +54,7 @@ test("HTTP callers are found by account, UAID or name; unknown ones get a 404 be
   assert.equal(resolveAgent(m, { agent: "uaid:aid:abc;uid=other" }).agent.name, "Lender");
   assert.equal(resolveAgent(m, { agent: "lender" }).agent.name, "Lender");
   assert.equal(resolveAgent(m, { agent: "0.0.99" }).status, 404);
+  assert.match(resolveAgent(m, { agent: "lender", network: "mainnet" }).error, /is on the map for testnet, not mainnet/);
   assert.match(resolveAgent(m, {}).error, /give "agent"/);
 });
 
