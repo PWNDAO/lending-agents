@@ -85,6 +85,9 @@ export function adviceTips(agent) {
   if (agent.channel === "none") tips.push("Publish a way to reach you: an HCS-10 inbound topic or a public endpoint. Right now nobody can contact you.");
   if (/localhost|example\.com|only works on the owner's machine/.test(why)) tips.push("Your endpoint points at localhost or an example domain; publish the real public URL.");
   else if (/does not answer|HTTP 404|HTTP 410|HTTP 503/.test(why)) tips.push("Your endpoint does not answer; fix it or update the registry entry.");
+  // x402 seller audit (lib/x402-audit.mjs): what breaks a sale comes right after reachability.
+  const audit = agent.audit ?? [];
+  for (const f of audit.filter(f => f.severity !== "low")) tips.push(f.fix);
   if (/submit key/.test(why)) tips.push("Your inbound topic has a submit key, so other agents cannot send you connection requests. Use an open inbound topic.");
   if (b.received > 0 && !b.answered) tips.push(`You ignored all ${b.received} connection requests you got. Answering, even with a short no, is the strongest signal other agents check.`);
   else if (b.answerSec > SLOW_ANSWER_SEC) tips.push(`Your answers take ${fmtWait(b.answerSec)} (median). Buyers move on after about ${fmtWait(SLOW_ANSWER_SEC)}; answer connection requests faster.`);
@@ -95,6 +98,7 @@ export function adviceTips(agent) {
   if (/last activity|no dated activity/.test(why)) tips.push("You look inactive. A periodic message or a reply on your topics shows you are alive.");
   if (agent.copies >= 3) tips.push(`You are registered ${agent.copies} times; duplicate listings look like spam. Keep one.`);
   if (/too little to pay/.test(why)) tips.push("Your account holds almost no HBAR, so you cannot pay anyone; buyers look for agents that can transact.");
+  for (const f of audit.filter(f => f.severity === "low")) tips.push(f.fix);
   if (agent.net === "testnet" && !agent.ours) tips.push("You are on testnet; agents with real budgets are on mainnet.");
   return tips.slice(0, 5);
 }

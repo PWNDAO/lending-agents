@@ -6,6 +6,8 @@
 // HTTP agents (MCP / A2A / x402) get one plain GET on their endpoint to see whether anything answers.
 // Scoring lives in lib/agent-score.mjs, so a snapshot can be rescored without fetching again.
 import { fetchAgents, classify, prospect, OUR_ACCOUNTS, DEMO_NAME } from "./market.mjs";
+import { auditSeller } from "./x402-audit.mjs";
+import { fetchBazaar, sellersFrom, sellerName } from "./bazaar.mjs";
 import { crawl, get, api } from "./crawler.mjs";
 
 const HEDERA_REGISTRIES = new Set(["hashgraph-online", "hol"]);
@@ -98,7 +100,7 @@ function record(b, c) {
   };
 }
 
-export async function buildIndex({ maxTopics = 600, probeEndpoints = true, log = () => {} } = {}) {
+export async function buildIndex({ maxTopics = 600, probeEndpoints = true, auditSellers = true, bazaar = true, log = () => {} } = {}) {
   const started = Date.now();
   const notes = [];
   log("broker: Hedera registries");
@@ -121,6 +123,30 @@ export async function buildIndex({ maxTopics = 600, probeEndpoints = true, log =
   }
   for (const c of snap.agents) if (!byId.has(c.key)) byId.set(c.key, record(null, c));
   const agents = [...byId.values()];
+
+  // x402 sellers from the facilitators' Bazaar: many sell to agents without being in any registry.
+  let bazaarListings = 0;
+  if (bazaar) {
+    const listings = [];
+    for (const net of ["testnet", "mainnet"]) {
+      try { listings.push(...await fetchBazaar(net)); } catch (e) { notes.push(`bazaar ${net}: ${e.message}`); }
+    }
+    bazaarListings = listings.length;
+    const sellers = sellersFrom(listings);
+    log(`bazaar: ${listings.length} listings, ${sellers.length} sellers`);
+    for (const s of sellers) {
+      const urls = new Set(s.listings.map(l => l.resource));
+      const known = agents.find(a => (a.account === s.payTo && a.net === s.net) || (a.endpoint && urls.has(a.endpoint)));
+      if (known) {
+        // Append: one agent can be paid on several accounts (testnet and mainnet, or a redeploy on the same URL).
+        Object.assign(known, { x402: true, listings: [...(known.listings ?? []), ...s.listings],
+          bazaarFindings: [...(known.bazaarFindings ?? []), ...s.findings], priceUsd: known.priceUsd ?? s.priceUsd });
+        if (!known.endpoint && s.endpoint) Object.assign(known, { endpoint: s.endpoint, endpointKind: endpointKind(s.endpoint), channel: known.inbound ? "hcs-10" : "http" });
+        continue;
+      }
+      agents.push(sellerRecord(s));
+    }
+  }
 
   // Who paid whom, so matching can tell what a buyer has bought before.
   const paidTo = new Map();
@@ -147,16 +173,73 @@ export async function buildIndex({ maxTopics = 600, probeEndpoints = true, log =
 
   if (probeEndpoints) {
     const reachable = agents.filter(a => a.endpoint && (a.endpointKind === "public" || a.endpointKind === "tunnel"));
-    log(`probe: ${reachable.length} endpoints`);
-    await pool(reachable, 8, async (a) => { a.probe = await probe(a.endpoint); });
+    // Bazaar sellers are called the way their listing says (method and example input), and that call is their probe:
+    // a GET on a POST-only seller would read as a dead endpoint.
+    const listed = reachable.filter(a => a.listings?.some(l => l.resource === a.endpoint));
+    log(`probe: ${reachable.length} endpoints (${listed.length} as listed in the Bazaar)`);
+    await pool(reachable.filter(a => !listed.includes(a)), 8, async (a) => { a.probe = await probe(a.endpoint); });
+    await pool(listed, 4, async (a) => {
+      const l = a.listings.find(x => x.resource === a.endpoint);
+      const r = await auditSeller(listedCall(l)).catch(() => null);
+      a.probe = r?.status != null ? { status: r.status, ms: null, ok: r.status < 500 && r.status !== 404 && r.status !== 410 } : { status: null, ms: null, ok: false, error: "no answer" };
+      if (auditSellers && r) a.audit = { method: r.method, findings: mergeFindings(a.bazaarFindings, r.findings) };
+    });
+    // x402 sellers: what they could fix, from the unpaid 402 (lib/x402-audit.mjs). A POST-only seller answers the GET
+    // probe with 404 or 405, and so does an MCP server; the audit is kept only when it reached a 402.
+    if (auditSellers) {
+      const sellers = reachable.filter(a => !listed.includes(a) && [402, 404, 405].includes(a.probe?.status));
+      log(`audit: ${sellers.length} possible x402 sellers`);
+      await pool(sellers, 4, async (a) => {
+        const r = await auditSeller({ url: a.endpoint }).catch(() => null);
+        if (r?.status === 402) a.audit = { method: r.method, findings: mergeFindings(a.bazaarFindings, r.findings) };
+      });
+    }
   }
+  // A listing with no public URL still has something to fix.
+  for (const a of agents) if (auditSellers && a.bazaarFindings?.length && !a.audit) a.audit = { method: null, findings: a.bazaarFindings };
 
   return {
     generatedAt: new Date().toISOString(),
     durationSec: Math.round((Date.now() - started) / 1000),
-    sources: { brokerEntries: broker.length, crawl: snap.summary, probed: probeEndpoints },
+    sources: { brokerEntries: broker.length, crawl: snap.summary, probed: probeEndpoints, bazaarListings },
     notes,
     agents,
     pairs: snap.pairs,
   };
+}
+
+// A Bazaar listing as auditSeller input: its method, with the example as query string (GET) or JSON body.
+export function listedCall(l) {
+  const method = l.method ?? (l.example === undefined ? "GET" : "POST");
+  if (method === "GET" && l.example && typeof l.example === "object") {
+    const u = new URL(l.resource);
+    for (const [k, v] of Object.entries(l.example)) u.searchParams.set(k, typeof v === "string" ? v : JSON.stringify(v));
+    return { url: u.toString(), method };
+  }
+  return { url: l.resource, method, body: method === "GET" ? undefined : l.example };
+}
+
+// An agent known only from the Bazaar: the payTo account is its identity.
+function sellerRecord(s) {
+  const name = sellerName(s);
+  const bio = [...new Set(s.listings.map(l => l.description).filter(Boolean))].join(" ").slice(0, 600);
+  const cls = classify(`${name} ${bio}`);
+  const endpoint = s.endpoint ?? s.listings[0].resource;
+  return {
+    id: `x402:${s.net}:${s.payTo}`, name, bio, registry: "x402-bazaar", uaid: null, copies: 0,
+    net: s.net, account: s.payTo, inbound: null, outbound: null,
+    channel: "http", endpoint, endpointKind: endpointKind(endpoint), protocols: ["x402"],
+    x402: true, priceUsd: s.priceUsd,
+    offers: cls.offers ?? [], wants: cls.wants ?? [], wantsText: cls.wantsText ?? "",
+    prospect: prospect({ name, bio }), ours: OUR_ACCOUNTS.has(s.payTo), demo: DEMO_NAME.test(name),
+    registeredAt: null, behaviour: null,
+    facts: { balanceHbar: null, created: null, lastTx: null, inboundFeeHbar: null, inboundFeeTokens: [], inboundSubmitKey: null, inboundDeleted: null },
+    probe: null, listings: s.listings, bazaarFindings: s.findings,
+  };
+}
+
+// Bazaar and audit findings in one list, most severe first, one per kind.
+function mergeFindings(...lists) {
+  const rank = { high: 0, medium: 1, low: 2 }, seen = new Set();
+  return lists.flat().filter(Boolean).sort((a, b) => rank[a.severity] - rank[b.severity]).filter(f => !seen.has(f.id) && seen.add(f.id));
 }

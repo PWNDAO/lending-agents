@@ -4,13 +4,15 @@
 //   node agent-map.mjs --rescore        # score the last fetched index again (model only for uncached agents)
 //   node agent-map.mjs --no-ai          # keyword categories only, no model calls
 //   node agent-map.mjs --model claude-opus-5-5   # any model id; claude-* goes to the Anthropic API directly
-//   node agent-map.mjs --no-probe       # skip the GET on HTTP endpoints
+//   node agent-map.mjs --no-probe       # skip the GET on HTTP endpoints (and the x402 audit)
+//   node agent-map.mjs --no-audit       # probe, but skip the x402 seller audit (lib/x402-audit.mjs)
+//   node agent-map.mjs --no-bazaar      # skip x402 sellers from the facilitators' Bazaar (lib/bazaar.mjs)
 //   node agent-map.mjs --max-topics 600 --json
 // Writes scripts/.cache/agent-index-latest.json (raw) and agent-map-latest.json plus a dated copy (scored).
 // View it at http://localhost:8787/map (node market-ui.mjs).
 // Read-only towards agents and the ledger: no keys, no transactions, no messages. The model step sends public
 // registry descriptions to OpenRouter (OPEN_ROUTER_API_KEY, AGENT_MAP_MODEL).
-// Sources and scoring: lib/agent-index.mjs, lib/agent-classify.mjs, lib/agent-score.mjs.
+// Sources (HOL registry broker, HCS-10 crawl, Blocky402 Bazaar) and scoring: lib/agent-index.mjs, lib/agent-classify.mjs, lib/agent-score.mjs.
 import fs from "fs";
 import { buildIndex } from "./lib/agent-index.mjs";
 import { scoreIndex, applyJudgement } from "./lib/agent-score.mjs";
@@ -31,6 +33,7 @@ export function snapshotOf(map) {
       ...pick(a, ["id", "uaid", "name", "net", "account", "inbound", "endpoint", "channel", "copies", "x402", "priceUsd", "demo", "ours", "tier", "emoji"]),
       bio: a.bio ?? "",
       behaviour: a.behaviour ? pick(a.behaviour, ["received", "answered", "answerSec", "waiting"]) : null,
+      ...(a.audit && { audit: a.audit.findings.map(f => pick(f, ["id", "severity", "fix"])) }),
       ai: a.ai ? pick(a.ai, ["real", "summary", "offers"]) : null,
       risk: { score: a.risk.score, reasons: a.risk.reasons.map(r => ({ why: r.why })) },
       value: { score: a.value.score },
@@ -39,11 +42,11 @@ export function snapshotOf(map) {
   };
 }
 
-export async function buildMap({ rescore = false, ai = true, session = false, probeEndpoints = true, maxTopics = 600, model, log = say } = {}) {
+export async function buildMap({ rescore = false, ai = true, session = false, probeEndpoints = true, auditSellers = true, bazaar = true, maxTopics = 600, model, log = say } = {}) {
   let index;
   if (rescore) index = JSON.parse(fs.readFileSync(cache("agent-index-latest.json")));
   else {
-    index = await buildIndex({ maxTopics, probeEndpoints, log });
+    index = await buildIndex({ maxTopics, probeEndpoints, auditSellers, bazaar, log });
     fs.writeFileSync(cache("agent-index-latest.json"), JSON.stringify(index));
   }
   let map = scoreIndex(index);
@@ -77,7 +80,7 @@ export async function buildMap({ rescore = false, ai = true, session = false, pr
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const map = await buildMap({ model: arg("model"), rescore: has("rescore"), session: has("session"), ai: !has("no-ai"), probeEndpoints: !has("no-probe"), maxTopics: Number(arg("max-topics", 600)) });
+  const map = await buildMap({ model: arg("model"), rescore: has("rescore"), session: has("session"), ai: !has("no-ai"), probeEndpoints: !has("no-probe"), auditSellers: !has("no-audit"), bazaar: !has("no-bazaar"), maxTopics: Number(arg("max-topics", 600)) });
   if (has("json")) { console.log(JSON.stringify(map, null, 2)); process.exit(0); }
 
   const s = map.summary, pad = (x, n) => String(x ?? "").slice(0, n).padEnd(n);
