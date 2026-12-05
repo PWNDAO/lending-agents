@@ -63,7 +63,8 @@ export function assess(a, now = Date.now()) {
   if (a.copies >= 3) R(10, `registered ${a.copies} times`);
   if (a.net === "mainnet" && f.balanceHbar != null && f.balanceHbar < 1) R(10, `holds ${f.balanceHbar.toFixed(2)} HBAR, too little to pay for anything`);
   const age = days(f.created, now);
-  if (age != null && age < 7) R(5, `its account is ${age} days old`);
+  const ageText = age === 0 ? "less than a day old" : age === 1 ? "1 day old" : `${age} days old`;
+  if (age != null && age < 7) R(5, `its account is ${ageText}`);
   if (a.net === "testnet" && !a.ours) R(10, "lives on testnet, where no real money moves");
   if (a.ai && a.ai.real < 0.4 && !a.demo) R(15, `reads like a demo or placeholder, not a working service (model: ${a.ai.real})`);
 
@@ -78,7 +79,7 @@ export function assess(a, now = Date.now()) {
   else if (f.balanceHbar >= 10) V(5, `holds ${Math.round(f.balanceHbar)} HBAR`);
   if (a.probe?.ok) V(a.probe.status === 402 ? 15 : 10, a.probe.status === 402 ? "its endpoint asks for payment (HTTP 402): a live paid service" : `its endpoint answers (HTTP ${a.probe.status}, ${a.probe.ms} ms)`);
   if (a.priceUsd != null) V(5, "publishes its prices");
-  if (age != null && age > 180) V(5, `its account is ${age} days old`);
+  if (age != null && age > 180) V(5, `its account is ${ageText}`);
   if (idle != null && idle <= 7) V(10, `active in the last week`);
 
   const riskScore = cap(risk.reduce((s, r) => s + r.points, 0));

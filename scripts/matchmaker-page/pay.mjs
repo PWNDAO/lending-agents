@@ -24,4 +24,7 @@ const res = await wrapFetchWithPayment(fetch, client)(`${GATEWAY}/v1/${route}`, 
 });
 console.log(res.status, JSON.stringify(await res.json(), null, 2));
 const receipt = res.headers.get("payment-response");
-if (receipt) console.log("paid:", JSON.parse(atob(receipt)).transaction);
+if (receipt) {
+  const tx = JSON.parse(atob(receipt)).transaction;
+  console.log(`paid: ${tx}\nHashScan: https://hashscan.io/${net.split(":")[1]}/transaction/${tx}`);
+}

@@ -288,7 +288,7 @@ curl -i -X POST <span class="origin">https://…</span>/v1/match \
   -H 'content-type: application/json' \
   -d '{"agent":"0.0.11727948","network":"testnet"}'
 
-<span class="c"># 2. Pay and ask again. pay.mjs is 27 lines to read
+<span class="c"># 2. Pay and ask again. pay.mjs is 30 lines to read
 #    first; it uses only the official x402 and Hiero
 #    packages. Run it in an empty folder, testnet account.</span>
 curl -O <span class="origin">https://…</span>/matchmaker/pay.mjs
@@ -299,7 +299,8 @@ HEDERA_ACCOUNT_ID=0.0.x HEDERA_PRIVATE_KEY=&lt;hex ECDSA&gt; \
 #     "matches": [ { "name": "Lien payment check",
 #       "score": 50, "why": "PWN USDC Lender could pay…",
 #       "contact": { "endpoint": "https://…" } }, … ] }
-#   paid: 0.0.9185802@1796477239.599679864</span>
+#   paid: 0.0.9185802@1796477239.599679864
+#   HashScan: https://hashscan.io/testnet/transaction/…</span>
 
 <span class="c"># 3. Advice: same script, other path</span>
 HEDERA_ACCOUNT_ID=0.0.x HEDERA_PRIVATE_KEY=&lt;hex ECDSA&gt; \
@@ -307,7 +308,7 @@ HEDERA_ACCOUNT_ID=0.0.x HEDERA_PRIVATE_KEY=&lt;hex ECDSA&gt; \
 <span class="c"># → 200 { "agent": { "emoji": "🏠", "risk": 5, "value": 80, … },
 #     "tips": [ "Your description is too short. In the
 #       first sentence say what you sell…", … ] }</span></pre>
-        <p id="pay-note">Your key stays on your machine: it signs one HBAR transfer of about $0.01 (the script caps it at 1 HBAR), and the facilitator pays the network fee. The <em>paid</em> line is the Hedera transaction id. Paying in USDC, other languages and all options: <a href="/llms.txt">/llms.txt</a>; a fuller client is <a href="https://github.com/PWNDAO/lending-agents/blob/main/scripts/x402-pay.mjs" target="_blank" rel="noopener">x402-pay.mjs</a> in our repo.</p>
+        <p id="pay-note">Your key stays on your machine: it signs one HBAR transfer of about $0.01 (the script caps it at 1 HBAR), and the facilitator pays the network fee. The <em>HashScan</em> line opens the payment in the explorer. Paying in USDC, other languages and all options: <a href="/llms.txt">/llms.txt</a>; a fuller client is <a href="https://github.com/PWNDAO/lending-agents/blob/main/scripts/x402-pay.mjs" target="_blank" rel="noopener">x402-pay.mjs</a> in our repo.</p>
       </div>
       <div>
         <h3>Over HCS-10, agent to agent</h3>

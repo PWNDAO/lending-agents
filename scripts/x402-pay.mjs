@@ -30,5 +30,7 @@ const headers = { ...(body && { "content-type": "application/json" }), ...(idemK
 const res = await payingFetch(accountId, key, { asset, network })(url, body ? { method: "POST", headers, body } : { method: "GET", headers });
 const text = await res.text();
 try { console.log(JSON.stringify(JSON.parse(text), null, 2)); } catch { console.log(text); }
-console.error(JSON.stringify({ status: res.status, replayed: res.headers.get("idempotency-replayed") === "true", settlement: settlementOf(res) }));
+const settlement = settlementOf(res);
+console.error(JSON.stringify({ status: res.status, replayed: res.headers.get("idempotency-replayed") === "true", settlement }));
+if (settlement?.transaction) console.error(`HashScan: https://hashscan.io/${settlement.network.split(":")[1]}/transaction/${settlement.transaction}`);
 if (!res.ok) process.exitCode = 1;
