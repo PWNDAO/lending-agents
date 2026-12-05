@@ -77,11 +77,17 @@ export class Run {
 	}
 }
 
+const GENERIC_RPC_ERROR = 'An unknown RPC error occurred.'; // viem's summary when it has nothing better
+
 const rejectedInWallet = (e: unknown): boolean =>
 	e instanceof UserRejectedRequestError || (e instanceof Error && /reject/i.test(e.message));
 
-// viem puts the useful part of an RPC error in `shortMessage`; `message` repeats the whole call.
+// viem's shortMessage is a generic summary ("An unknown RPC error occurred."); `details` carries the reason the
+// wallet or node actually gave. `message` repeats the whole call, so it is the last resort.
 function shortMessage(e: unknown): string {
-	if (e instanceof Error && 'shortMessage' in e && typeof e.shortMessage === 'string') return e.shortMessage;
-	return e instanceof Error ? e.message : String(e);
+	if (!(e instanceof Error)) return String(e);
+	const detail = 'details' in e && typeof e.details === 'string' ? e.details : '';
+	const summary = 'shortMessage' in e && typeof e.shortMessage === 'string' ? e.shortMessage : '';
+	if (summary && summary !== GENERIC_RPC_ERROR) return summary;
+	return detail || summary || e.message;
 }
