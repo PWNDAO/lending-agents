@@ -16,9 +16,11 @@ The borrower app in `borrower-app/` is a SvelteKit single-page app. Two builds c
 |Command|What it produces|Where it runs|
 |---|---|---|
 |`npm run build`|`build/200.html` with `/borrow` base paths|Served by the x402 gateway at `/borrow`|
-|`npm run build:local`|`build/index.html` with no base path, offers read from HCS|Any static host, or opened from the filesystem|
+|`npm run build:local`|`build/index.html` with no base path|Any static host or local static server — not `file://`|
 
-The local build has **no backend**: it reads the offers topic from the mirror node and verifies each offer in the browser with the same checks the gateway does (`getProposalHash`, signature recovery, nonce, remaining credit, lender balance and allowance). Everything it talks to answers CORS: Hashio, the mirror node, CoinGecko. Nothing on the server ever sees a key.
+Both builds read offers from the agent, and fall back to the topic themselves if it cannot serve them.
+
+Neither build has **any backend of its own**: the page asks the agent's gateway for its verified offers and, if that fails, reads the offers topic from the mirror node and repeats every check itself (`getProposalHash`, signature recovery, nonce, remaining credit, lender balance and allowance). Everything it talks to answers CORS: Hashio, the mirror node, CoinGecko. Nothing on the server ever sees a key. `VITE_GATEWAY` points a session at a different gateway, e.g. `VITE_GATEWAY=http://localhost:8402` for one running locally.
 
 ## Build it for the user
 
@@ -34,6 +36,7 @@ Hand them `borrower-app/build/`. They open `index.html` through any static serve
 - `file://` will not work: the fallback page loads its assets from `/`, which on a local file resolves to the filesystem root. Serve the folder (`npx serve -s build`) or host it; a static host needs no special config.
 - The wallet still needs the user's approval for every transaction. The page only builds the calldata.
 - A wallet needs a Hedera account (funded with testnet HBAR) for the flow to work; the page says so and links the faucet.
+- If the agent's deployed gateway does not serve `/borrow/data` yet, the page falls back to the topic automatically. That is expected, not an error — but it means a few dozen JSON-RPC reads per page load instead of one request.
 
 ## Let the user restyle it
 
