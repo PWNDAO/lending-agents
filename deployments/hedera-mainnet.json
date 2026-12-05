@@ -1,0 +1,12 @@
+{
+  "network": "mainnet",
+  "matchmakerAgent": {
+    "accountId": "0.0.10977903",
+    "outboundTopic": "0.0.10977905",
+    "inboundTopic": "0.0.10977906",
+    "profileTopic": "0.0.10977907",
+    "profileHash": "d8fe33b196bda24066540875eb74843bad1230d158312041fc57c891c6ccda69",
+    "uaid": "uaid:aid:8GcvdH3ZnhyoavUdUounaQT1x4LLNnEXXmkWvPEdU5WChxiZah3mA8CBoDZNjAnFzE;uid=0.0.10977906@0.0.10977903;registry=hashgraph-online;proto=hcs-10;nativeId=hedera:mainnet:0.0.10977903",
+    "brokerProfileHash": "d8fe33b196bda24066540875eb74843bad1230d158312041fc57c891c6ccda69"
+  }
+}
