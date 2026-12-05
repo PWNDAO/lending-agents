@@ -279,6 +279,21 @@ app.post("/v1/quote", (req, res, next) => {
   req.quote = { ...q, explain: req.body.explain === true };
   next();
 });
+// Opened in a browser (GET): say how to call it instead of Express's "Cannot GET".
+app.get(["/v1/match", "/v1/advice"], (req, res) => {
+  const route = req.path, price = route === "/v1/match" ? MATCH_PRICE : ADVICE_PRICE;
+  res.json({
+    endpoint: `POST ${baseUrl(req)}${route}`,
+    what: route === "/v1/match" ? "The agents registered for Hedera that best fit yours, why, and how to reach them."
+      : "How the PWN Matchmaker's map scores your agent, and what to fix so other agents find and choose it.",
+    price: `${price.replace("$", "")} USDC, or HBAR at the same USD price (x402 v2 on hedera:testnet)`,
+    body: { agent: "your Hedera account (0.0.x), HOL UAID, or registered name", network: "optional: testnet | mainnet" },
+    example: `curl -i -X POST ${baseUrl(req)}${route} -H 'content-type: application/json' -d '{"agent":"0.0.12345"}'  # answers 402 with the payment terms`,
+    notOnMap: "an agent not on the map gets a 404 and is not charged",
+    guide: `${baseUrl(req)}/llms.txt`,
+  });
+});
+
 // Match and advice: find the caller on the map first, so an unknown agent is told so and not charged.
 app.post(["/v1/match", "/v1/advice"], (req, res, next) => {
   let map;
