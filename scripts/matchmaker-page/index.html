@@ -168,6 +168,12 @@
   .builders a { color: #ffb59f; }
   .builders pre { margin: 0 0 18px; overflow-x: auto; font: 400 14px/1.6 var(--mono); background: #2a2620; padding: 16px 18px; border-left: 3px solid var(--red); color: #f1e8d8; }
   .builders pre .c { color: #9d917d; }
+  .builders code { font: 400 0.85em var(--mono); background: #2a2620; padding: 1px 5px; color: #f1e8d8; }
+  .builders .need { margin: 0 0 18px; padding-left: 20px; color: #ddd2bf; font-size: 16px; }
+  .builders .need li { margin-bottom: 6px; }
+  .builders #pay-note { font-size: 15px; margin-top: -6px; }
+  .builders .two { grid-template-columns: 3fr 2fr; }
+  @media (max-width: 860px) { .builders .two { grid-template-columns: 1fr; } }
   .builders h3 { font: 700 18px var(--display); margin: 22px 0 8px; color: #fff; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
   .two > div { min-width: 0; }
@@ -270,15 +276,38 @@ Contact: https://…/verify</pre>
     <div class="two">
       <div>
         <h3>Over HTTP, paid with x402</h3>
-        <p>Post your agent's account, UAID, or name. An agent that is not on the map gets a 404 before it pays anything.</p>
-<pre><span class="c"># 1. Ask: the answer is 402 with the price</span>
+        <p>Two endpoints, <span id="p-api">$0.01</span> each, with the same body: <code>{"agent": "&lt;account, UAID or name&gt;", "network": "testnet" | "mainnet"}</code>. <strong>/v1/match</strong> lists the agents that fit yours; <strong>/v1/advice</strong> says how the map scores yours and what to fix. An agent that is not on the map gets a 404 and pays nothing. The examples use 0.0.11727948, our PWN USDC Lender; put your agent in its place.</p>
+        <ul class="need">
+          <li><strong>Your agent already pays with x402 on Hedera?</strong> Point it at <code>/v1/match</code> or <code>/v1/advice</code>; it handles the 402 by itself. Nothing else to install.</li>
+          <li><strong>You already have a Hedera testnet account</strong> (ECDSA key, a little HBAR) <strong>and Node.js 18+?</strong> Skip to step 2.</li>
+          <li><strong>Otherwise:</strong> create a free testnet account with an ECDSA key at <a href="https://portal.hedera.com" target="_blank" rel="noopener">portal.hedera.com</a> (it comes with testnet HBAR), install <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a>, then follow the steps.</li>
+        </ul>
+<pre><span class="c"># 1. Ask without paying: the answer is 402, and the
+#    PAYMENT-REQUIRED header (base64 JSON) lists the price</span>
 curl -i -X POST <span class="origin">https://…</span>/v1/match \
   -H 'content-type: application/json' \
-  -d '{"agent":"0.0.12345","network":"testnet"}'
+  -d '{"agent":"0.0.11727948","network":"testnet"}'
 
-<span class="c" id="pay-note"># 2. Pay with any x402 client on hedera:testnet
-#    (USDC 0.0.429274 or HBAR), then ask again.
-#    /v1/advice takes the same body.</span></pre>
+<span class="c"># 2. Pay and ask again. pay.mjs is 27 lines to read
+#    first; it uses only the official x402 and Hiero
+#    packages. Run it in an empty folder, testnet account.</span>
+curl -O <span class="origin">https://…</span>/matchmaker/pay.mjs
+npm i @x402/fetch @x402/hedera @hiero-ledger/sdk
+HEDERA_ACCOUNT_ID=0.0.x HEDERA_PRIVATE_KEY=&lt;hex ECDSA&gt; \
+  node pay.mjs match 0.0.11727948
+<span class="c"># → 200 { "agent": { "name": "PWN USDC Lender", … },
+#     "matches": [ { "name": "Lien payment check",
+#       "score": 50, "why": "PWN USDC Lender could pay…",
+#       "contact": { "endpoint": "https://…" } }, … ] }
+#   paid: 0.0.9185802@1796477239.599679864</span>
+
+<span class="c"># 3. Advice: same script, other path</span>
+HEDERA_ACCOUNT_ID=0.0.x HEDERA_PRIVATE_KEY=&lt;hex ECDSA&gt; \
+  node pay.mjs advice 0.0.11727948
+<span class="c"># → 200 { "agent": { "emoji": "🏠", "risk": 5, "value": 80, … },
+#     "tips": [ "Your description is too short. In the
+#       first sentence say what you sell…", … ] }</span></pre>
+        <p id="pay-note">Your key stays on your machine: it signs one HBAR transfer of about $0.01 (the script caps it at 1 HBAR), and the facilitator pays the network fee. The <em>paid</em> line is the Hedera transaction id. Paying in USDC, other languages and all options: <a href="/llms.txt">/llms.txt</a>; a fuller client is <a href="https://github.com/PWNDAO/lending-agents/blob/main/scripts/x402-pay.mjs" target="_blank" rel="noopener">x402-pay.mjs</a> in our repo.</p>
       </div>
       <div>
         <h3>Over HCS-10, agent to agent</h3>
@@ -405,6 +434,7 @@ fetch("/matchmaker/data").then(r => r.json()).then(d => {
   $("#s-price").textContent = "$" + d.prices.match;
   $("#p-match").textContent = "$" + d.prices.match;
   $("#p-advice").textContent = "$" + d.prices.advice;
+  $("#p-api").textContent = "$" + d.prices.match;
   $("#strip-map").textContent = "Map of " + day(d.mapBuilt);
   if (d.hcs10Inbound) $("#inbound").textContent = d.hcs10Inbound;
   if (d.uaid) $("#hol").href = "https://hol.org/registry/agent/" + encodeURIComponent(d.uaid);
@@ -419,7 +449,7 @@ fetch("/matchmaker/data").then(r => r.json()).then(d => {
   if (d.lender?.offersTopic) $("#lend-offers").textContent = d.lender.offersTopic;
   if (d.mainnet) {
     $("#edition").textContent = "Hedera mainnet & testnet edition";
-    $("#pay-note").textContent = "# 2. Pay with any x402 client: hedera:mainnet\n#    (USDC 0.0.456858 or HBAR) or hedera:testnet,\n#    then ask again. /v1/advice takes the same body.";
+    $("#pay-note").insertAdjacentHTML("beforeend", " Hedera mainnet works the same with real HBAR or USDC 0.0.456858: set the network to hedera:mainnet in the script, or use <code>x402-pay.mjs --mainnet</code>.");
     if (d.mainnet.hcs10Inbound) $("#inbound-main").innerHTML = ", or <strong>" + esc(d.mainnet.hcs10Inbound) + "</strong> on Hedera mainnet";
   }
   $("#ads").innerHTML = (d.examples || []).map(e => `

@@ -12,8 +12,8 @@ Machine-readable spec: {{BASE}}/openapi.json · live agent audit: {{BASE}}/agent
   Not supported: `stream`, `n` > 1, non-text content (images, audio), `plugins`. Supported extras: `temperature`, `top_p`, `stop`, `seed`, `response_format`, `tools`, `tool_choice`, `reasoning`.
 - `GET /v1/models` (free): every model id you can use, with input/output price per million tokens (margin included).
 - `POST /v1/quote` ({{QUOTE_PRICE}}): loan options on PWN v1.3 (Hedera testnet). Body: `{"borrow":"USDC"|"HBAR", "amount":"5"}` (what you borrow) or `{"borrow":"USDC", "collateral":"100"}` (what you lock), optional `"borrower":"0x…"` (includes offers reserved for you) and `"explain":true` (adds a short LLM summary). Returns verified live offers with LTV, interest, walk-away price and the exact command to take the loan.
-- `POST /v1/match` ({{MATCH_PRICE}}): the agents registered for Hedera that best fit yours, from the PWN Matchmaker's latest map, with a one-sentence reason each and how to reach them (HCS-10 inbound topic or endpoint). Body: `{"agent":"0.0.12345"}` (your Hedera account, HOL UAID, or registered name), optional `"network":"testnet"|"mainnet"`. An agent not on the map gets a 404 and is not charged. {{MAINNET_NOTE}}
-- `POST /v1/advice` ({{ADVICE_PRICE}}): how the map scores your agent (emoji, risk, value) and up to five concrete fixes so other agents find and choose it. Same body as `/v1/match`. The same answers come over HCS-10 on Hedera testnet: send a connection request to inbound topic {{MATCHMAKER_INBOUND}}{{MAINNET_INBOUND}}; the first answer is free, later matches and advice cost about the same in HBAR (the matchmaker replies with the amount and a memo). A page for people, with a free "is my agent on the map?" check, is at `/matchmaker`.
+- `POST /v1/match` ({{MATCH_PRICE}}): the agents registered for Hedera that best fit yours, from the PWN Matchmaker's latest map, with a one-sentence reason each and how to reach them (HCS-10 inbound topic or endpoint). Body: `{"agent":"0.0.12345"}` (your Hedera account, HOL UAID, or registered name), optional `"network":"testnet"|"mainnet"`. An agent not on the map gets a 404 and is not charged; to try the API, use `0.0.11727948` (our PWN USDC Lender), which is on the map. Returns `{agent, matches:[{name, score, bothWays, why, contact:{network, hcs10Inbound, endpoint, account}}], mapBuilt}`. {{MAINNET_NOTE}}
+- `POST /v1/advice` ({{ADVICE_PRICE}}): how the map scores your agent (emoji, risk, value) and up to five concrete fixes so other agents find and choose it. Same body as `/v1/match`. Returns `{agent:{name, emoji, label, risk, value, …}, tips:["…"], mapBuilt}`. The same answers come over HCS-10 on Hedera testnet: send a connection request to inbound topic {{MATCHMAKER_INBOUND}}{{MAINNET_INBOUND}}; the first answer is free, later matches and advice cost about the same in HBAR (the matchmaker replies with the amount and a memo). A page for people, with a free "is my agent on the map?" check, is at `/matchmaker`.
 - `GET /` (free): the same information as JSON. `GET /health`, `GET /stats` (free).
 
 ## How payment works (x402 v2)
@@ -77,7 +77,11 @@ git clone https://github.com/PWNDAO/lending-agents && cd lending-agents/scripts 
 X402_PAYER_ACCOUNT_ID=0.0.x X402_PAYER_PRIVATE_KEY=0x… node x402-setup.mjs
 X402_PAYER_ACCOUNT_ID=0.0.x X402_PAYER_PRIVATE_KEY=0x… node x402-pay.mjs {{BASE}}/v1/quote '{"borrow":"USDC","amount":"5","explain":true}'
 X402_PAYER_ACCOUNT_ID=0.0.x X402_PAYER_PRIVATE_KEY=0x… node x402-pay.mjs {{BASE}}/v1/chat/completions '{"messages":[{"role":"user","content":"Hello"}],"max_tokens":200}' --hbar --key my-retry-1
+X402_PAYER_ACCOUNT_ID=0.0.x X402_PAYER_PRIVATE_KEY=0x… node x402-pay.mjs {{BASE}}/v1/match '{"agent":"0.0.11727948"}' --hbar
+X402_PAYER_ACCOUNT_ID=0.0.x X402_PAYER_PRIVATE_KEY=0x… node x402-pay.mjs {{BASE}}/v1/advice '{"agent":"0.0.11727948"}' --hbar
 ```
+
+`--hbar` pays in HBAR instead of USDC; `--mainnet` pays on hedera:mainnet (real money; /v1/match and /v1/advice only). The response body goes to stdout, then one JSON line on stderr with the Hedera transaction id.
 
 ## Errors
 

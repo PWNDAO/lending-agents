@@ -301,6 +301,7 @@ app.post("/v1/quote", (req, res, next) => {
 });
 // The matchmaker's page for people: what it is, a free "is my agent on the map?" lookup, and how to ask for matches.
 app.get("/matchmaker", (req, res) => res.sendFile(new URL("./matchmaker-page/index.html", import.meta.url).pathname, { dotfiles: "allow" }));
+app.get("/matchmaker/pay.mjs", (req, res) => res.type("text/plain").sendFile(new URL("./matchmaker-page/pay.mjs", import.meta.url).pathname, { dotfiles: "allow" }));
 app.get("/matchmaker/data", (req, res) => {
   let map;
   try { map = agentMap(); } catch { return res.status(503).json({ error: "agent map unavailable" }); }
@@ -349,7 +350,7 @@ app.get(["/v1/match", "/v1/advice"], (req, res) => {
       : "How the PWN Matchmaker's map scores your agent, and what to fix so other agents find and choose it.",
     price: `${price.replace("$", "")} USDC, or HBAR at the same USD price (x402 v2 on hedera:testnet${MAINNET_PAY_TO ? " or hedera:mainnet" : ""})`,
     body: { agent: "your Hedera account (0.0.x), HOL UAID, or registered name", network: "optional: testnet | mainnet" },
-    example: `curl -i -X POST ${baseUrl(req)}${route} -H 'content-type: application/json' -d '{"agent":"0.0.12345"}'  # answers 402 with the payment terms`,
+    example: `curl -i -X POST ${baseUrl(req)}${route} -H 'content-type: application/json' -d '{"agent":"0.0.11727948"}'  # answers 402 with the payment terms; put your agent in place of our PWN USDC Lender`,
     notOnMap: "an agent not on the map gets a 404 and is not charged",
     guide: `${baseUrl(req)}/llms.txt`,
   });
