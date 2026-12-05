@@ -18,6 +18,7 @@ const map = {
 test("a testnet requester is found on the testnet entry, not a mainnet account of the same number", () => {
   assert.equal(agentFor(map, "0.0.10").name, "Asker");
   assert.equal(agentFor(map, "0.0.99"), null);
+  assert.equal(agentFor(map, "0.0.20", "mainnet"), null);
 });
 
 test("by default the reply lists the agent's best counterparties with a way to reach them", () => {
@@ -52,6 +53,7 @@ test("HTTP callers are found by account, UAID or name; unknown ones get a 404 be
   assert.equal(resolveAgent(m, { agent: "0.0.10", network: "testnet" }).agent.name, "Asker");
   assert.equal(resolveAgent(m, { agent: "0.0.10" }).agent.net, "mainnet", "an account on both networks resolves to mainnet unless asked");
   assert.equal(resolveAgent(m, { agent: "uaid:aid:abc;uid=other" }).agent.name, "Lender");
+  assert.equal(resolveAgent(m, { agent: "uaid:aid:abc", network: "mainnet" }).status, 404);
   assert.equal(resolveAgent(m, { agent: "lender" }).agent.name, "Lender");
   assert.equal(resolveAgent(m, { agent: "0.0.99" }).status, 404);
   assert.match(resolveAgent(m, { agent: "lender", network: "mainnet" }).error, /is on the map for testnet, not mainnet/);
@@ -64,6 +66,8 @@ test("only matches and advice are paid; help, find, chat and unknown agents stay
   assert.equal(paidKind(map, "0.0.10", "who fits me?"), "matches");
   assert.equal(paidKind(map, "0.0.10", "advice please"), "advice");
   assert.equal(paidKind(map, "0.0.10", "help"), null);
+  assert.equal(paidKind(map, "0.0.99", "borrow"), null);
+  assert.match(replyFor(map, "0.0.99", "borrow"), /USDC against WHBAR/);
   assert.equal(paidKind(map, "0.0.10", "find price"), null);
   assert.equal(paidKind(map, "0.0.10", "hi, how are you?"), null);
   assert.equal(paidKind(map, "0.0.99", "matches"), null, "not on the map: told so for free");

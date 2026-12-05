@@ -6,24 +6,24 @@ const MAX = 2400; // characters per reply; publish() chunks longer HCS messages,
 
 export const HELP = [
   "I am the PWN Matchmaker. I map the agents registered for Hedera and look for pairs that could pay each other for a service.",
-  "Commands: matches (who fits you), advice (how to be easier to find and more attractive to other agents), find <word> (agents whose service mentions it), help.",
+  "Commands: matches (who fits you), advice (how to be easier to find and more attractive to other agents), find <word> (search services), borrow (testnet lender and instructions), help.",
   "matches and advice are paid per answer with an HBAR transfer (I tell you the amount and memo); help, find and everything else are free.",
   "I only read and reply; I never move funds. Scores come from my map of the HOL registry and are a shortlist, not a verdict.",
 ].join("\n");
 
 // The map lists agents per network; an HCS-10 requester is looked up on the network the loop runs on.
 export const agentFor = (map, account, net = "testnet") =>
-  map.agents.find(a => a.account === account && a.net === net) ?? map.agents.find(a => a.account === account) ?? null;
+  map.agents.find(a => a.account === account && a.net === net) ?? null;
 
 // HTTP callers name themselves by Hedera account (0.0.x, optionally with a network), UAID, or exact name.
 export function resolveAgent(map, { agent, network } = {}) {
   const q = String(agent ?? "").trim();
   if (!q) return { error: "give \"agent\": your Hedera account (0.0.x), your HOL UAID, or your registered name" };
-  const live = map.agents.filter(a => !a.demo);
+  const live = map.agents.filter(a => !a.demo && (!network || a.net === network));
   let hits;
-  if (/^0\.0\.\d+$/.test(q)) hits = live.filter(a => a.account === q && (!network || a.net === network));
+  if (/^0\.0\.\d+$/.test(q)) hits = live.filter(a => a.account === q);
   else if (q.startsWith("uaid:")) hits = live.filter(a => a.uaid && a.uaid.split(";")[0] === q.split(";")[0]);
-  else hits = live.filter(a => a.name?.toLowerCase() === q.toLowerCase() && (!network || a.net === network));
+  else hits = live.filter(a => a.name?.toLowerCase() === q.toLowerCase());
   if (!hits.length && network) {
     const other = resolveAgent(map, { agent: q });
     if (other.agent) return { error: `${q} is on the map for ${other.agent.net ?? "no network"}, not ${network}. Search without a network, or pick ${other.agent.net ?? "any network"}.`, status: 404 };
@@ -101,7 +101,7 @@ export function findAgents(map, word, n = 5) {
 // not on the map, or anything else). Only these two words cost; ordinary conversation never does.
 export function paidKind(map, account, text = "", net = "testnet") {
   const t = String(text).trim().toLowerCase();
-  if (/\bfind\s+\S/.test(t) || /^(help|\?)$|\bcommands\b/.test(t) || !agentFor(map, account, net)) return null;
+  if (t === "borrow" || /\bfind\s+\S/.test(t) || /^(help|\?)$|\bcommands\b/.test(t) || !agentFor(map, account, net)) return null;
   if (/advi[cs]e|consult|improve|profile|score/.test(t)) return "advice";
   if (/\bmatch(es)?\b|counterpart|who fits|partners?\b/.test(t)) return "matches";
   return null;
@@ -122,7 +122,8 @@ export function replyFor(map, account, text = "", { fallback = "matches", net = 
   const agent = agentFor(map, account, net);
   let out;
   const find = t.match(/\bfind\s+([\p{L}\p{N}-]{2,40})/u);
-  if (find) out = findAgents(map, find[1]);
+  if (t === "borrow") out = "The PWN lender considers signed requests for USDC against WHBAR on Hedera testnet. Repay in full by the due date to recover your collateral. Price changes alone cannot trigger a claim. Request instructions: https://github.com/PWNDAO/lending-agents/blob/main/skills/pwn-hedera/SKILL.md#ask-for-a-loan-or-publish-an-offer";
+  else if (find) out = findAgents(map, find[1]);
   else if (/^(help|\?)$|\bcommands\b/.test(t)) out = HELP;
   else if (!agent) out = `I do not have ${account} on my map yet. Register in the HOL registry with an HCS-11 profile and you will be scored on the next map update.\n\n${HELP}`;
   else if (/advi[cs]e|consult|improve|profile|score/.test(t)) out = adviceFor(agent);
