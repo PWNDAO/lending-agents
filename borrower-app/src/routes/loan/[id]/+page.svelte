@@ -3,7 +3,7 @@
 	import { encodeFunctionData } from 'viem';
 	import { getLoan, repaymentAmount, usdcState, whbarBalance } from '#lib/chain.js';
 	import { GAS, WHBAR, tokenAbi } from '#lib/config.js';
-	import { fmt, planRepay, tokenByAddress } from '#lib/pwn.js';
+	import { fmt, planRepay, tokenByAddress, type Token } from '#lib/pwn.js';
 	import { localDate } from '#lib/format.js';
 	import { Run } from '#lib/runner.svelte.js';
 	import { openConnect, wallet } from '#lib/wallet.svelte.js';
@@ -51,7 +51,7 @@
 		revision++;
 	}
 
-	const symbolOf = (t: ReturnType<typeof tokenByAddress>) => (t?.symbol === 'WHBAR' ? 'HBAR' : 'USDC');
+	const symbolOf = (t: Token | null) => (t?.symbol === 'WHBAR' ? 'HBAR' : 'USDC');
 </script>
 
 <h1>Loan #{page.params.id}</h1>

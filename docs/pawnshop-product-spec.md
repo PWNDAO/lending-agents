@@ -132,7 +132,7 @@ Response:
 - **the borrower's transactions, in order**: associate credit token → wrap HBAR to WHBAR (`0.0.15057`) → approve collateral → `createLOAN`
 - the fee charged
 
-Today the gateway returns options; it does not return the borrower's transactions. `borrower-kit/borrow.mjs` already constructs them, so the gap is packaging, not new logic — and it is the single biggest demo risk (§11): a borrower who needs PWN knowledge to accept is a borrower who does not accept.
+`/v1/quote` still returns options rather than the borrower's transactions, but the packaging gap is closed a different way: `GET /borrow/data` is free, and the borrower app builds those exact steps in the browser from the same signed offer (`planBorrow` in `borrower-app/src/lib/pwn.ts`, ported from `borrower-kit/borrow.mjs`). `/v1/quote` can now also return a `open` link that prefills the amount, so an agent's answer sends a human to a page with the terms already filled in.
 
 ## 9. Architecture
 
@@ -173,7 +173,7 @@ flowchart LR
 
 | Risk | Severity | Mitigation |
 |---|---|---|
-| No outside borrower takes a loan before the deadline | highest | §2 step 0, owned today; `borrower-kit/` already gives other agents a working path; the in-house borrower proves the cycle |
+| No outside borrower takes a loan before the deadline | highest | §2 step 0, owned today; `borrower-kit/` gives other agents a working path and `/borrow` gives people one with no terminal; the in-house borrower proves the cycle |
 | HBAR runway vs "no top-ups" | medium | price the quote fee in HBAR so quote income covers gas — contingent on §12 |
 
 ## 12. Open questions

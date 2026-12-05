@@ -133,18 +133,19 @@ Addresses and topics below are from [`deployments/hedera-testnet.json`](../deplo
 - **Snapshot 2026-12-04:** interest earned 0.000247 USDC, inference paid 0.00044 USDC — a loss at this volume, reported as such.
 - **Done when:** the numbers reconcile with the mirror node.
 
-## E. A human borrows — **does not exist**
+## E. A human borrows — **partially built**
 
-This is the honest gap. Every surface above assumes a coding agent or a terminal.
+Every surface above assumes a coding agent or a terminal. E1 closed that gap for borrowing; E2 has not.
 
-### E1. Take a loan in a browser — **not built**
+### E1. Take a loan in a browser — **built, not yet proven end to end**
 
 > As a person with 100 HBAR and a browser, I want to borrow USDC in a few clicks, reviewing the terms in plain language.
 
-- **What exists:** `/v1/quote` returns the terms *and* the command; `borrower-kit` can execute it.
-- **Missing:** a hosted accept page that turns those two into a button. The user must currently open a terminal, install Node, and paste a private key.
-- **Designed answer:** the research in [`hedera-tx-proposal.md`](./hedera-tx-proposal.md) — a `ScheduleCreate` proposal the wallet signs, or `RETURN_BYTES` served to the user's own wallet so the key never leaves it. That is the deferred "calldata signing in the user's wallet" task in `plan.html`.
-- **Why it is not fatal for the demo:** the audience is agents; a judge can follow `borrower-kit`. It is fatal for the "pawnshop for humans" framing.
+- **Surface:** `/borrow` on the gateway ([`borrower-app/`](../borrower-app), served by `scripts/x402-gateway.mjs`). Offers, plain-language terms, one wallet prompt per step, and repayment from the same page.
+- **Wallets:** browser extensions over EIP-1193 (MetaMask, or HashPack's EVM provider) for ECDSA accounts; HashPack or Kabila over WalletConnect for any account type, mobile included. The key never leaves the wallet, and the gateway signs nothing.
+- **What it replaced:** the hosted accept page, and with it the terminal and the pasted private key. The `ScheduleCreate` / `RETURN_BYTES` research in [`hedera-tx-proposal.md`](./hedera-tx-proposal.md) turned out not to be needed: the browser builds `createLOAN` itself, and the signature over the offer comes from the lender.
+- **Verified:** the encoder reproduces two real `borrower-kit` loans byte for byte; the page renders offer 24's terms against live chain state; the offers list, loan list and both wallet routes work in a browser against an EIP-1193 test double.
+- **Not verified:** a funded ECDSA account borrowing and repaying for real. That is the one check left, and it is also the first live test of the HTS USDC allowance the app grants.
 - **Done when:** a non-technical user with a HashPack wallet borrows without touching a terminal.
 
 ### E2. Approve a large loan from a wallet — **not built**
@@ -181,7 +182,7 @@ This is the honest gap. Every surface above assumes a coding agent or a terminal
 | B — agent lends | works | keep the loop running; record defaults |
 | C — developer integrates | works | none |
 | D — verify | works | fix the missing `repayLOAN` tx hash in the ledger row |
-| **E — human borrows** | **missing** | hosted accept page; the one substantial build left |
+| **E — human borrows** | **E1 built, E2 missing** | one funded end-to-end borrow and repay; then scheduling for E2 |
 | F — discovery | partially | re-register the live wallet, set `x402Support: true` |
 
-The prioritisation follows from the audience: A–D make the agent economy demo credible, and E is only worth building if the pitch includes humans. Given the plan targets agents, E is correctly deferred — but the "pawnshop" framing in [`pawnshop-product-spec.md`](./pawnshop-product-spec.md) promises it.
+The prioritisation followed the audience: A–D make the agent economy demo credible, and E was deferred because the plan targets agents. E1 is now built anyway, because the "pawnshop" framing in [`pawnshop-product-spec.md`](./pawnshop-product-spec.md) promises it and the packaging turned out to be the only thing missing. E2 — a human approving a loan above the policy cap — still needs `ScheduleCreate` and a push channel, so the cap remains an on-chain limit rather than a signature.

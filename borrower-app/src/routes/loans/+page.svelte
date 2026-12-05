@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { getLoan, myLoans } from '#lib/chain.js';
-	import { fmt, tokenByAddress } from '#lib/pwn.js';
+	import { fmt, tokenByAddress, type Token } from '#lib/pwn.js';
 	import { localDate } from '#lib/format.js';
 	import { openConnect, wallet } from '#lib/wallet.svelte.js';
 
@@ -26,7 +26,7 @@
 	const evm = $derived(wallet.sender?.evm ?? null);
 	const loans = $derived(evm ? load(evm) : null);
 
-	const label = (t: ReturnType<typeof tokenByAddress>, amount: bigint, fallback: string) =>
+	const label = (t: Token | null, amount: bigint, fallback: string) =>
 		t ? `${fmt(amount, t)} ${t.symbol === 'WHBAR' ? 'HBAR' : 'USDC'}` : fallback;
 </script>
 
