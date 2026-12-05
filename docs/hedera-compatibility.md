@@ -42,7 +42,7 @@ v1.3 needs neither: Simple and Elastic proposals carry the collateral amount or 
 
 * **Real testnet:** [`scripts/e2e-loan.mjs`](../scripts/e2e-loan.mjs) runs loans between the lender and borrower agent wallets with test HTS tokens (`tUSD` as credit, `tCOL` as collateral).
 * **Simulated calls against testnet:** [`contracts/script/probe-hts.sh`](../contracts/script/probe-hts.sh) checks token behavior via mirror-node `eth_call` (no account needed).
-* **Local fork:** [`contracts/test/PWNHederaE2E.t.sol`](../contracts/test/PWNHederaE2E.t.sol), with HTS emulated by `hedera-forking` (does not enforce association or fees).
+* **Local fork (tested with Foundry 1.5.1):** [`contracts/test/PWNHederaE2E.t.sol`](../contracts/test/PWNHederaE2E.t.sol), with HTS emulated by `hedera-forking` (does not enforce association or fees).
 
 ```bash
 cd contracts && git submodule update --init --recursive

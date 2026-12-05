@@ -14,7 +14,7 @@
   h1 { margin:0 0 4px; font-size:20px } h2 { font-size:14px; margin:0 0 10px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted) }
   .sub { color:var(--muted) }
   main { padding:20px 28px 60px; display:grid; gap:18px; grid-template-columns: repeat(12, 1fr) }
-  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px }
+  .panel { min-width:0; overflow-x:auto; background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px }
   .span12 { grid-column: span 12 } .span8 { grid-column: span 8 } .span6 { grid-column: span 6 } .span4 { grid-column: span 4 }
   @media (max-width: 1000px) { .span8, .span6, .span4 { grid-column: span 12 } }
   .pill { display:inline-flex; align-items:center; gap:8px; padding:6px 12px; border-radius:999px; border:1px solid var(--line); font-weight:600 }
@@ -37,9 +37,9 @@
 <header>
   <div>
     <h1>PWN lender agent <span class="muted">· live audit</span></h1>
-    <div class="sub">An autonomous lender on Hedera testnet. It reads loan requests from HCS, pays for its own LLM inference over x402,
-      decides within a fixed policy, signs PWN offers, and logs every decision, cost and loan to a signed HCS ledger.
-      Everything here is read from public sources and links to HashScan.</div>
+    <div class="sub">Borrow USDC against wrapped HBAR on Hedera testnet. The lender checks your collateral when it prices the offer.
+      You can recover the collateral by repaying in full before the due date, even if its price drops. After the deadline the lender can claim it.
+      <a href="https://github.com/PWNDAO/lending-agents/blob/main/skills/pwn-hedera/SKILL.md#ask-for-a-loan-or-publish-an-offer">Request a loan with the agent skill</a> or inspect a signed decision below.</div>
     <div class="flow" style="margin-top:10px">
       <span class="step">pwn.request on HCS</span>→<span class="step">x402 inference (USDC)</span>→<span class="step">policy check</span>→<span class="step">signed offer</span>→<span class="step">createLOAN</span>→<span class="step">repay / claim</span>→<span class="step">signed ledger entry</span>
     </div>
@@ -102,14 +102,14 @@ async function load() {
   const s = d.status, A = d.agent, S = d.summary, G = d.gateway;
   const fresh = s && !s.unreachable && s.lastTickAt && (Date.now() - new Date(s.lastTickAt)) < (s.pollSec * 3 + 30) * 1000;
   $("live").className = "pill " + (fresh ? (s.lastTickOk ? "live" : "stale") : "down");
-  $("liveText").textContent = !s ? "loop status not configured" : s.unreachable ? "loop status unreachable" : fresh ? (s.lastTickOk ? `running · last tick ${ago(s.lastTickAt)}` : "running, last tick failed") : `no tick for ${ago(s.lastTickAt)}`;
+  $("liveText").textContent = !s ? "loop status not configured" : s.unreachable ? "loop status unreachable" : fresh ? (s.lastTickOk ? `running · last tick ${ago(s.lastTickAt)}` : "running, last tick failed") : `last tick ${ago(s.lastTickAt)}`;
   $("gen").textContent = "data " + ago(d.generatedAt);
 
   $("kpis").innerHTML = [
     [S.requestsAnswered + " / " + S.requestsSeen, "requests answered"], [S.decisions, "signed decisions"], [S.loansCreated, "loans created"],
     [S.loansRepaid, "loans repaid"], [S.loansDefaulted, "defaults claimed"], [S.interestEarnedUsdc + " USDC", "interest earned"],
     [S.inferenceCalls, "paid LLM decisions"], [S.inferencePaidUsdc + " USDC", "paid for inference"],
-    [S.badSignatures === 0 ? "all valid" : S.badSignatures + " bad", "ledger signatures"],
+    [!d.ledger.length ? "no entries" : S.badSignatures === 0 ? "all valid" : S.badSignatures + " bad", "ledger signatures"],
   ].map(([b, s2]) => `<div class="kpi"><b>${esc(b)}</b><span>${esc(s2)}</span></div>`).join("");
 
   $("agent").innerHTML = kv([

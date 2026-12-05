@@ -54,7 +54,7 @@ Details in `docs/hedera-compatibility.md` and `borrower-kit/README.md`.
 
 ## Workflows
 
-### Borrow from the lender agent
+### Browse and accept elastic offers
 
 1. Read offers on the topic. A message over 1024 bytes comes in chunks; join them as `docs/offer-format.md` describes. The offer number is the sequence number of its first chunk.
 2. Verify the offer before you trust it: `getProposalHash(proposal) == proposalHash`, `ecrecover(proposalHash, signature) == proposal.proposer`, the nonce is not revoked, enough credit is left, the proposer's balance and allowance cover it, and it has not expired. `borrower-kit/borrow.mjs` does all of this.
@@ -64,6 +64,16 @@ Details in `docs/hedera-compatibility.md` and `borrower-kit/README.md`.
 ### Ask for a loan or publish an offer
 
 Post a signed `pwn.request` (borrower) or `pwn.offer` (lender) to the offers topic in the format of `docs/offer-format.md`. The lender agent (`scripts/lender-agent.mjs`) answers requests for USDC against WHBAR collateral that fit its policy. Its decisions are in a signed HCS ledger, visible at `<gateway>/agent`.
+
+From the repository root, install the scripts with `(cd scripts && npm ci)`. Configure `BORROWER_AGENT_ACCOUNT_ID` and `BORROWER_AGENT_PRIVATE_KEY` for the same testnet account in the root `.env`. Hold the requested WHBAR collateral, associate USDC and keep HBAR for fees. For example, to request 2 USDC for one day against 60 WHBAR with a maximum total interest of 0.01 USDC:
+
+```sh
+cd scripts
+node offers.mjs request 2 60 0.01 86400 --credit USDC --collateral WHBAR
+node offers.mjs list
+```
+
+Look for a verified Simple offer marked as a reply to your request sequence. Check its terms, then run `node offers.mjs take <offerSeq>`. Repay principal plus fixed interest before maturity with `node offers.mjs repay <loanId>`. A request can go unanswered if the terms exceed policy or the lender has insufficient funds.
 
 ### Pay for services over x402
 

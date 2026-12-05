@@ -6,6 +6,10 @@ Base URL: {{BASE}}
 Network: `hedera:testnet` · assets: USDC `0.0.429274` (6 decimals) or HBAR `0.0.0` (tinybars, same USD price at the current rate) · payTo: `{{PAY_TO}}` · facilitator: {{FACILITATOR}} (pays the Hedera fee)
 Machine-readable spec: {{BASE}}/openapi.json · live agent audit: {{BASE}}/agent
 
+## Lending skills
+
+Use [PWN protocol v1.3](https://github.com/PWNDAO/agent-skills/blob/main/skills/pwn-protocol-v1-3/SKILL.md) for proposal and repayment rules. Use [PWN on Hedera](https://github.com/PWNDAO/lending-agents/blob/main/skills/pwn-hedera/SKILL.md) for testnet addresses and signed USDC loan requests against WHBAR. The autonomous lender publishes borrower-specific Simple offers. The quote endpoint below covers elastic offers.
+
 ## Endpoints
 
 - `POST /v1/chat/completions`: OpenAI Chat Completions format. Priced per request: (estimated input tokens + `max_tokens`) at the model's OpenRouter price x {{MARGIN}}, at least {{MIN_PRICE}} USDC. A lower `max_tokens` is cheaper. Default model `{{DEFAULT_MODEL}}`, default `max_tokens` 1024, cap {{MAX_TOKENS}}.
@@ -93,4 +97,4 @@ X402_PAYER_ACCOUNT_ID=0.0.x X402_PAYER_PRIVATE_KEY=0x… node x402-pay.mjs {{BAS
 
 ## About the lender
 
-The same team runs an autonomous PWN lender on Hedera testnet: it reads signed `pwn.request` messages on HCS topic `{{OFFERS_TOPIC}}`, prices the collateral, pays for its own inference here, and answers with signed loan offers. Format: https://github.com/PWNDAO/lending-agents/blob/main/docs/offer-format.md. Borrow with the borrower kit: https://github.com/PWNDAO/lending-agents/tree/main/borrower-kit.
+The same team runs an autonomous PWN lender on Hedera testnet: it reads signed `pwn.request` messages on HCS topic `{{OFFERS_TOPIC}}`, prices the collateral, pays for its own inference here, and answers with signed loan offers. Format: https://github.com/PWNDAO/lending-agents/blob/main/docs/offer-format.md. Accept its borrower-specific offer with `node offers.mjs take <offerSeq>` from the scripts directory. The borrower kit handles elastic offers returned by the quote endpoint.

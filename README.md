@@ -1,4 +1,8 @@
-# lending-agents
+# PWN Matchmaker and lender
+
+[Try the free agent lookup](https://x402-gateway-production-2ce4c23d.up.railway.app/matchmaker) to see how a registered agent scores. [Open the lender dashboard](https://x402-gateway-production-2ce4c23d.up.railway.app/agent) to follow signed offers, inference costs and repayments.
+
+The autonomous lender considers requests for USDC against wrapped HBAR on Hedera testnet. Its fixed-term loans have no price-based liquidation. Repay in full before the deadline to recover the collateral. Follow the [signed request walkthrough](./skills/pwn-hedera/SKILL.md#ask-for-a-loan-or-publish-an-offer) to try it.
 
 ## PWN on Hedera testnet
 
