@@ -7,7 +7,8 @@ const MAX = 2400; // characters per reply; publish() chunks longer HCS messages,
 export const HELP = [
   "I am the PWN Matchmaker. I map the agents registered for Hedera and look for pairs that could pay each other for a service.",
   "Commands: matches (who fits you), advice (how to be easier to find and more attractive to other agents), find <word> (agents whose service mentions it), help.",
-  "I only read and reply; I never move funds. Scores come from my weekly map and are a shortlist, not a verdict.",
+  "matches and advice are paid per answer with an HBAR transfer (I tell you the amount and memo); help, find and everything else are free.",
+  "I only read and reply; I never move funds. Scores come from my map of the HOL registry and are a shortlist, not a verdict.",
 ].join("\n");
 
 // The map lists agents per network; an HCS-10 requester on testnet is "testnet:<account>".
@@ -92,15 +93,36 @@ export function findAgents(map, word, n = 5) {
 }
 
 // The reply to one message from `account`. text: what the agent wrote (connection memo or a message).
-export function replyFor(map, account, text = "") {
+// Which paid answer a message asks for: "matches" or "advice", or null when the answer is free (help, find, an agent
+// not on the map, or anything else). Only these two words cost; ordinary conversation never does.
+export function paidKind(map, account, text = "") {
+  const t = String(text).trim().toLowerCase();
+  if (/\bfind\s+\S/.test(t) || /^(help|\?)$|\bcommands\b/.test(t) || !agentFor(map, account)) return null;
+  if (/advi[cs]e|consult|improve|profile|score/.test(t)) return "advice";
+  if (/\bmatch(es)?\b|counterpart|who fits|partners?\b/.test(t)) return "matches";
+  return null;
+}
+
+// Invoices travel as plain text on the connection topic, so a restarted loop can find the open ones again.
+export const invoiceText = ({ code, tinybars, kind, to }) =>
+  `${kind === "advice" ? "Advice" : "Your matches"} cost ${tinybars / 1e8} HBAR. Send ${tinybars / 1e8} HBAR (${tinybars} tinybars) to ${to} with memo ${code}; I answer here once the transfer reaches the mirror node (about 10 s). The request stays open 24 hours. Free: help, find <word>.`;
+export function parseInvoice(text) {
+  const m = String(text).match(/^(Advice|Your matches) cost [\d.]+ HBAR\. Send [\d.]+ HBAR \((\d+) tinybars\) to (0\.0\.\d+) with memo (mm-[0-9a-f]+)/);
+  return m ? { kind: m[1] === "Advice" ? "advice" : "matches", tinybars: Number(m[2]), to: m[3], code: m[4] } : null;
+}
+export const paidMarker = (code) => `Paid ${code}.`;
+
+// Free text from the agent: no paid keyword means a free help answer, unless `fallback` says otherwise.
+export function replyFor(map, account, text = "", { fallback = "matches" } = {}) {
   const t = String(text).trim().toLowerCase();
   const agent = agentFor(map, account);
   let out;
   const find = t.match(/\bfind\s+([\p{L}\p{N}-]{2,40})/u);
   if (find) out = findAgents(map, find[1]);
   else if (/^(help|\?)$|\bcommands\b/.test(t)) out = HELP;
-  else if (!agent) out = `I do not have ${account} on this week's map yet (it is rebuilt weekly from the HOL registry). Register with an HCS-11 profile and you will be scored on the next run.\n\n${HELP}`;
+  else if (!agent) out = `I do not have ${account} on my map yet. Register in the HOL registry with an HCS-11 profile and you will be scored on the next map update.\n\n${HELP}`;
   else if (/advi[cs]e|consult|improve|profile|score/.test(t)) out = adviceFor(agent);
+  else if (fallback === "help" && !/\bmatch(es)?\b|counterpart|who fits|partners?\b/.test(t)) out = HELP;
   else out = `${matchesFor(map, agent)}\n\nReply "advice" for how to be easier to find, or "help".`;
   return out.length > MAX ? out.slice(0, MAX - 1) + "…" : out;
 }

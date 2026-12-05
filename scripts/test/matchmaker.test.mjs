@@ -30,7 +30,7 @@ test("commands: help, advice, find; an unknown requester gets told how to get on
   assert.equal(replyFor(map, "0.0.10", "help"), HELP);
   assert.match(replyFor(map, "0.0.10", "please give advice"), /^Asker: 🤝 answers and talks, risk 10\/100/);
   assert.match(replyFor(map, "0.0.10", "find lends"), /Lender 🤝: lends USDC/);
-  assert.match(replyFor(map, "0.0.99", "matches"), /do not have 0\.0\.99 on this week's map/);
+  assert.match(replyFor(map, "0.0.99", "matches"), /do not have 0\.0\.99 on my map yet/);
 });
 
 test("advice names concrete fixes from the facts the map scored", () => {
@@ -55,4 +55,23 @@ test("HTTP callers are found by account, UAID or name; unknown ones get a 404 be
   assert.equal(resolveAgent(m, { agent: "lender" }).agent.name, "Lender");
   assert.equal(resolveAgent(m, { agent: "0.0.99" }).status, 404);
   assert.match(resolveAgent(m, {}).error, /give "agent"/);
+});
+
+test("only matches and advice are paid; help, find, chat and unknown agents stay free", async () => {
+  const { paidKind } = await import("../lib/matchmaker.mjs");
+  assert.equal(paidKind(map, "0.0.10", "matches"), "matches");
+  assert.equal(paidKind(map, "0.0.10", "who fits me?"), "matches");
+  assert.equal(paidKind(map, "0.0.10", "advice please"), "advice");
+  assert.equal(paidKind(map, "0.0.10", "help"), null);
+  assert.equal(paidKind(map, "0.0.10", "find price"), null);
+  assert.equal(paidKind(map, "0.0.10", "hi, how are you?"), null);
+  assert.equal(paidKind(map, "0.0.99", "matches"), null, "not on the map: told so for free");
+  assert.equal(replyFor(map, "0.0.10", "hi, how are you?", { fallback: "help" }), HELP);
+});
+
+test("an invoice written to the topic can be read back after a restart", async () => {
+  const { invoiceText, parseInvoice } = await import("../lib/matchmaker.mjs");
+  const inv = { code: "mm-1a2b3c4d", tinybars: 7000000, kind: "advice", to: "0.0.11742699" };
+  assert.deepEqual(parseInvoice(invoiceText(inv)), inv);
+  assert.equal(parseInvoice("Best counterparties for X"), null);
 });

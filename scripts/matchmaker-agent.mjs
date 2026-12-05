@@ -5,6 +5,9 @@
 //    both accounts can post to, announces it with connection_created on the inbound topic, records it on the outbound
 //    topic, and posts a first answer to the request's memo
 // 2. reads new messages on open connection topics and answers them (lib/matchmaker.mjs: matches, advice, find, help)
+// 3. payment: the first answer is free; after that "matches" and "advice" are paid per answer. The loop replies with an
+//    invoice (amount in HBAR, worth MATCHMAKER_PRICE_USD at the network exchange rate, and a memo code), watches the
+//    mirror node for a transfer to its account with that memo, and then answers. help, find and chat stay free.
 // Answers come from the latest map (.cache/agent-map-latest.json), re-read on every pass. No model is called.
 // Limits keep a spammer from spending our HBAR: one connection per account, a few replies per connection per hour.
 // State is rebuilt from the ledger when the state file is missing (a fresh container), so restarts never answer twice.
@@ -12,8 +15,9 @@
 // (default: .cache/agent-map-latest.json when present, else the committed snapshot data/agent-map.json).
 import { KeyList, PublicKey, TopicCreateTransaction } from "@hiero-ledger/sdk";
 import { clientFor, publish, readTopic } from "./lib/hcs.mjs";
-import { replyFor } from "./lib/matchmaker.mjs";
+import { replyFor, paidKind, invoiceText, parseInvoice, paidMarker } from "./lib/matchmaker.mjs";
 import fs from "fs";
+import crypto from "crypto";
 
 const MIRROR = process.env.HEDERA_MIRROR_URL ?? "https://testnet.mirrornode.hedera.com";
 const D = JSON.parse(fs.readFileSync(new URL("../deployments/hedera-testnet.json", import.meta.url)));
@@ -24,6 +28,8 @@ const operatorId = `${me.inboundTopic}@${me.account}`;
 const stateFile = process.env.MATCHMAKER_STATE_FILE ?? new URL("./.cache/matchmaker-state.json", import.meta.url);
 const localMap = new URL("./.cache/agent-map-latest.json", import.meta.url);
 const mapFile = process.env.MATCHMAKER_MAP_FILE ?? (fs.existsSync(localMap) ? localMap : new URL("./data/agent-map.json", import.meta.url));
+const PRICE_USD = Number(process.env.MATCHMAKER_PRICE_USD ?? 0.01);
+const INVOICE_TTL = 24 * 3600e3;
 const LIMITS = { repliesPerHour: 6, newConnectionsPerPass: 5 };
 
 const load = () => { try { return JSON.parse(fs.readFileSync(stateFile)); } catch { return null; } };
@@ -61,16 +67,53 @@ async function accept(req, map, state) {
   state.connections[topic] = { account, requestSeq: req.seq, lastSeq: 0, replies: [] };
   save(state);
   log(`request ${req.seq} from ${account}: connection ${topic}`);
-  await answer(topic, state, map, req.body.m ?? "");
+  await answer(topic, state, map, req.body.m ?? "", { first: true });
 }
 
-async function answer(topic, state, map, text) {
+// Price in tinybars at the network's exchange rate, rounded up to 0.01 HBAR.
+async function priceTinybars() {
+  const r = (await (await fetch(`${MIRROR}/api/v1/network/exchangerate`)).json()).current_rate;
+  const usdPerHbar = r.cent_equivalent / r.hbar_equivalent / 100;
+  return Math.ceil(PRICE_USD / usdPerHbar * 100) * 1e6;
+}
+
+const say = (topic, data) => publish(client, topic, { p: "hcs-10", op: "message", operator_id: operatorId, data });
+
+async function answer(topic, state, map, text, { first = false } = {}) {
   const c = state.connections[topic], hour = Date.now() - 3600e3;
   c.replies = c.replies.filter(t => t > hour);
   if (c.replies.length >= LIMITS.repliesPerHour) { log(`${topic}: reply limit reached, skipped`); return; }
-  await publish(client, topic, { p: "hcs-10", op: "message", operator_id: operatorId, data: replyFor(map, c.account, text) });
+  const kind = first ? null : paidKind(map, c.account, text);
+  if (kind) {
+    const inv = { code: `mm-${crypto.randomBytes(4).toString("hex")}`, tinybars: await priceTinybars(), kind, to: me.account };
+    await say(topic, invoiceText(inv));
+    (c.invoices ??= []).push({ ...inv, at: Date.now() });
+    log(`${topic}: invoice ${inv.code} for ${kind}, ${inv.tinybars / 1e8} HBAR`);
+  } else {
+    let data = replyFor(map, c.account, text, { fallback: first ? "matches" : "help" });
+    if (first) data += `\n\nThis first answer is free. Next: "matches" or "advice" cost about $${PRICE_USD} in HBAR each (I send the amount and a memo); help and find <word> are free.`;
+    await say(topic, data);
+    log(`${topic}: answered ${c.account} (${JSON.stringify(String(text).slice(0, 40))})`);
+  }
   c.replies.push(Date.now()); save(state);
-  log(`${topic}: answered ${c.account} (${JSON.stringify(String(text).slice(0, 40))})`);
+}
+
+// Transfers to our account whose memo matches an open invoice; the answer follows on that invoice's connection.
+async function collect(state, map) {
+  const open = Object.entries(state.connections).flatMap(([topic, c]) =>
+    (c.invoices ?? []).filter(i => !i.paidTx && Date.now() - i.at < INVOICE_TTL).map(i => ({ topic, c, i })));
+  if (!open.length) return;
+  const since = (Math.min(...open.map(o => o.i.at)) / 1000 - 60).toFixed(0);
+  const url = `${MIRROR}/api/v1/transactions?account.id=${me.account}&transactiontype=CRYPTOTRANSFER&result=success&timestamp=gte:${since}&order=asc&limit=100`;
+  const txs = (await (await fetch(url)).json()).transactions ?? [];
+  for (const { topic, c, i } of open) {
+    const tx = txs.find(t => Buffer.from(t.memo_base64 ?? "", "base64").toString() === i.code
+      && (t.transfers ?? []).some(x => x.account === me.account && x.amount >= i.tinybars));
+    if (!tx) continue;
+    i.paidTx = tx.transaction_id; save(state);
+    await say(topic, `${paidMarker(i.code)} ${replyFor(map, c.account, i.kind)}`);
+    log(`${topic}: paid ${i.code} (${tx.transaction_id}), sent ${i.kind}`);
+  }
 }
 
 async function pass(state) {
@@ -96,6 +139,7 @@ async function pass(state) {
       }
     }
   }
+  try { await collect(state, map); } catch (e) { log(`payments: ${e.message}`); }
 }
 
 // Our own connection_created messages on the inbound topic say which requests were accepted; our last message on
@@ -107,8 +151,12 @@ async function rebuild() {
     if (m.body?.op !== "connection_created" || !String(m.body.operator_id).endsWith(`@${me.account}`)) continue;
     const msgs = await readTopic(m.body.connection_topic_id);
     const ours = msgs.filter(x => x.payer === me.account);
+    // Open invoices: posted by us, not yet followed by their "Paid <code>." answer.
+    const said = ours.map(x => String(x.body?.data ?? ""));
+    const invoices = ours.map(x => ({ x, inv: parseInvoice(x.body?.data) })).filter(({ inv }) => inv)
+      .map(({ x, inv }) => ({ ...inv, at: Number(x.ts.split(".")[0]) * 1000, paidTx: said.some(d => d.startsWith(paidMarker(inv.code))) ? "answered" : undefined }));
     state.connections[m.body.connection_topic_id] = {
-      account: m.body.connected_account_id, requestSeq: m.body.connection_id, replies: [],
+      account: m.body.connected_account_id, requestSeq: m.body.connection_id, replies: [], invoices,
       lastSeq: ours.at(-1)?.seq ?? 0, closed: msgs.some(x => x.body?.op === "close_connection"),
     };
   }

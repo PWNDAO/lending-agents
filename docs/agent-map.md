@@ -138,6 +138,8 @@ Answers come from `lib/matchmaker.mjs` and the latest map, without a model:
 - `find <word>`: reachable agents whose service mentions the word
 - `help`
 
+Payment: the first answer on a connection is free. After that `matches` and `advice` are paid per answer: the loop replies with an invoice (about `MATCHMAKER_PRICE_USD`, default $0.01, in HBAR at the network exchange rate, rounded up to 0.01 HBAR, plus a memo code `mm-…`), watches the mirror node for a transfer to the matchmaker account with that memo, and then answers with `Paid <code>.` and the result. `help`, `find` and any other message stay free. Invoices are plain messages on the connection topic, so a restarted loop finds the open ones again; they expire after 24 hours. HIP-991 topic fees were not used: they charge every message, chat included, and a fee topic costs about $1.99 to create and $0.05 per message.
+
 Limits: one connection per account, 6 replies per connection per hour, 5 new connections per pass. Only testnet accounts can reach it, since HCS topics are per network. Tested 2026-12-05 with our PWN USDC Lender (connection topic 0.0.11742832).
 
 Deployed on Railway as the `matchmaker` service of the `pwn-x402-gateway` project: the same image as the gateway with `SERVICE_SCRIPT=matchmaker-agent.mjs`, plus `MATCHMAKER_ACCOUNT_ID`, `MATCHMAKER_PRIVATE_KEY` and `MATCHMAKER_STATE_FILE=/tmp/matchmaker-state.json` (the image runs as `node` and cannot write to `/app`; the state is rebuilt from the ledger after a restart anyway). It answers from `scripts/data/agent-map.json`, the slim snapshot `agent-map.mjs` writes on every build, so a new map reaches it with the next `railway up`. Only one copy may run: stop a local loop before deploying.
