@@ -192,6 +192,17 @@ app.disable("x-powered-by");
 app.set("trust proxy", true);
 app.use(express.json({ limit: "256kb" }));
 
+// Free, key-free reads that a page in a browser calls directly: the borrower app on any origin (a local build, a
+// static host) and the agent pages. Read-only data, no credentials, so a wildcard origin is right here. The paid
+// routes stay same-origin: they are called by agents, not by a browser session.
+const OPEN_CORS = [/^\/borrow\/data$/, /^\/agent\/data$/, /^\/usage\/data$/, /^\/matchmaker\/(activity\/)?data$/, /^\/stats$/, /^\/health$/];
+app.use((req, res, next) => {
+  if (!OPEN_CORS.some((re) => re.test(req.path))) return next();
+  res.set("Access-Control-Allow-Origin", "*");
+  if (req.method === "OPTIONS") return res.set("Access-Control-Allow-Methods", "GET, OPTIONS").status(204).end();
+  next();
+});
+
 // Free endpoints.
 app.get("/", (req, res) => res.json({
   name: "PWN lending agent x402 gateway", network: NETWORK, payTo: PAY_TO, facilitator: FACILITATOR,

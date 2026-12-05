@@ -54,20 +54,6 @@ export type OffersData = {
 	offers: LiveOffer[];
 };
 
-// Where the offers come from. Hosted by the gateway: its verified list. Built as a local file: the HCS topic
-// itself, verified in the browser (offers.ts). VITE_OFFERS picks; the app works either way. The import is lazy
-// because offers.ts imports this module for the token and proposal types.
-export const fetchOffers = async (): Promise<OffersData> => {
-	if (import.meta.env.VITE_OFFERS === 'hcs') {
-		const { offersFromTopic } = await import('./offers.js');
-		return offersFromTopic();
-	}
-	const r = await fetch(OFFERS_URL);
-	const body = await r.json();
-	if (!r.ok) throw new Error(body.error ?? `offers unavailable (${r.status})`);
-	return body;
-};
-
 export const tokenOf = (s: 'USDC' | 'WHBAR'): Token => (s === 'USDC' ? USDC : WHBAR);
 export const tokenByAddress = (a: string): Token | null =>
 	[USDC, WHBAR].find((t) => t.address.toLowerCase() === a.toLowerCase()) ?? null;

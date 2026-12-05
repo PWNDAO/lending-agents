@@ -21,8 +21,7 @@ export default defineConfig(({ mode }) => {
 			})
 		],
 		server: {
-			fs: { allow: ['..'] }, // imports ../deployments, ../borrower-kit/abi.json, ../scripts/lib/loan-math.mjs
-			proxy: { '/borrow/data': 'http://localhost:8402' } // the gateway during `npm run dev`
+			fs: { allow: ['..'] } // imports ../deployments, ../borrower-kit/abi.json, ../scripts/lib/loan-math.mjs
 		},
 		test: { include: ['src/**/*.test.ts'], environment: 'node' }
 	};

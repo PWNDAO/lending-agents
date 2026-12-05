@@ -3,7 +3,18 @@
 // the proposal hash, the proposer's signature, the nonce, the credit left, and the lender's balance + allowance.
 // Nothing here needs a server, which is what lets the app build to plain files and open from disk.
 import { recoverAddress, type Abi } from 'viem';
-import { ELASTIC, LOAN, OFFERS_TOPIC, REVOKED, UTILIZED, creditAbi, elasticAbi, revokedAbi, utilizedAbi } from './config.js';
+import {
+	ELASTIC,
+	LOAN,
+	OFFERS_TOPIC,
+	OFFERS_URL,
+	REVOKED,
+	UTILIZED,
+	creditAbi,
+	elasticAbi,
+	revokedAbi,
+	utilizedAbi
+} from './config.js';
 import { hbarUsd, mirror, publicClient } from './chain.js';
 import { tokenOf, type LiveOffer, type OffersData, type Proposal } from './pwn.js';
 import type { Hex } from './steps.js';
@@ -130,4 +141,15 @@ export async function offersFromTopic(): Promise<OffersData> {
 		hbarUsd: { price: price.usd, source: price.source, at: new Date(price.fetched).toISOString() },
 		offers: checked.filter((o): o is LiveOffer => o !== null)
 	};
+}
+
+// The agent's gateway is the source of offers. If it cannot serve them — not deployed to this branch yet, a network
+// error, a proxy error page — the page reads and verifies the topic itself, so the app still works. Either way the
+// offers come from the agent's topic, never from a copy.
+export async function fetchOffers(): Promise<OffersData> {
+	const hosted = await fetch(OFFERS_URL, { headers: { accept: 'application/json' } })
+		.then(async (r) => (r.ok ? ((await r.json()) as OffersData) : null))
+		.catch(() => null);
+	if (hosted) return hosted;
+	return offersFromTopic();
 }

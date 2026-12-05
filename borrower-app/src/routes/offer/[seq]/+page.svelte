@@ -4,7 +4,8 @@
 	import { resolve } from '$app/paths';
 	import { loanCreatedFrom, usdcState, whbarBalance } from '#lib/chain.js';
 	import { ZERO } from '#lib/config.js';
-	import { fetchOffers, fmt, parseAmount, planBorrow, shown, terms, tokenOf, type LiveOffer } from '#lib/pwn.js';
+	import { fetchOffers } from '#lib/offers.js';
+	import { fmt, parseAmount, planBorrow, shown, terms, tokenOf, type LiveOffer } from '#lib/pwn.js';
 	import { grouped, when } from '#lib/format.js';
 	import { Run } from '#lib/runner.svelte.js';
 	import type { Step } from '#lib/steps.js';

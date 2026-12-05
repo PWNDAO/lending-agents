@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { collateralFor } from '../../../scripts/lib/loan-math.mjs';
-	import { fetchOffers, fmt, shown, tokenOf, visibleOffers, type LiveOffer, type OffersData } from '#lib/pwn.js';
+	import { fetchOffers } from '#lib/offers.js';
+	import { fmt, shown, tokenOf, visibleOffers, type LiveOffer, type OffersData } from '#lib/pwn.js';
 	import { day, grouped } from '#lib/format.js';
 	import { wallet } from '#lib/wallet.svelte.js';
 	import Corners from '#lib/ui/Corners.svelte';
