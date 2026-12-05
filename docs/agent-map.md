@@ -138,7 +138,9 @@ Answers come from `lib/matchmaker.mjs` and the latest map, without a model:
 - `find <word>`: reachable agents whose service mentions the word
 - `help`
 
-Limits: one connection per account, 6 replies per connection per hour, 5 new connections per pass. Only testnet accounts can reach it, since HCS topics are per network. Tested 2026-12-05 with our PWN USDC Lender (connection topic 0.0.11742832). The loop runs only while a machine runs it; it is not deployed.
+Limits: one connection per account, 6 replies per connection per hour, 5 new connections per pass. Only testnet accounts can reach it, since HCS topics are per network. Tested 2026-12-05 with our PWN USDC Lender (connection topic 0.0.11742832).
+
+Deployed on Railway as the `matchmaker` service of the `pwn-x402-gateway` project: the same image as the gateway with `SERVICE_SCRIPT=matchmaker-agent.mjs`, plus `MATCHMAKER_ACCOUNT_ID`, `MATCHMAKER_PRIVATE_KEY` and `MATCHMAKER_STATE_FILE=/tmp/matchmaker-state.json` (the image runs as `node` and cannot write to `/app`; the state is rebuilt from the ledger after a restart anyway). It answers from `scripts/data/agent-map.json`, the slim snapshot `agent-map.mjs` writes on every build, so a new map reaches it with the next `railway up`. Only one copy may run: stop a local loop before deploying.
 
 ## Limits and next steps
 

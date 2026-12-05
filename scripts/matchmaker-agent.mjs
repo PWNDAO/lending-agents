@@ -19,6 +19,7 @@ const MIRROR = process.env.HEDERA_MIRROR_URL ?? "https://testnet.mirrornode.hede
 const D = JSON.parse(fs.readFileSync(new URL("../deployments/hedera-testnet.json", import.meta.url)));
 const me = { account: process.env.MATCHMAKER_ACCOUNT_ID, ...D.matchmakerAgent };
 if (!me.account || !me.inboundTopic) { console.error("run register-matchmaker.mjs first"); process.exit(1); }
+if (!process.env.MATCHMAKER_PRIVATE_KEY) { console.error("MATCHMAKER_PRIVATE_KEY is not set"); process.exit(1); }
 const operatorId = `${me.inboundTopic}@${me.account}`;
 const stateFile = process.env.MATCHMAKER_STATE_FILE ?? new URL("./.cache/matchmaker-state.json", import.meta.url);
 const localMap = new URL("./.cache/agent-map-latest.json", import.meta.url);
