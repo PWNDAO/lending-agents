@@ -13,3 +13,7 @@ cache/
 broadcast/
 .DS_Store
 .cache/
+
+# local tool state
+.claude/
+/package-lock.json
