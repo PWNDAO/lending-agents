@@ -317,6 +317,12 @@ app.get("/matchmaker/data", (req, res) => {
   res.json({
     mapBuilt: map.generatedAt, agents: live.length,
     reachable: live.filter(a => a.tier !== "avoid").length, pairs: (map.pairs ?? []).length, examples,
+    // One map for both networks: each agent carries the network it lives on; web-only listings name none.
+    byNetwork: Object.fromEntries(["mainnet", "testnet", "none"].map(n => {
+      const xs = live.filter(a => (a.net ?? "none") === n);
+      return [n, { agents: xs.length, reachable: xs.filter(a => a.tier !== "avoid").length }];
+    })),
+    lender: { network: "testnet", account: D.lenderAgent?.accountId, hcs10Inbound: D.lenderAgent?.inboundTopic, offersTopic: D.offersTopic },
     prices: { match: MATCH_PRICE.replace("$", ""), advice: ADVICE_PRICE.replace("$", "") },
     hcs10Inbound: D.matchmakerAgent?.inboundTopic, matchmakerAccount: D.matchmakerAgent?.accountId, uaid: D.matchmakerAgent?.uaid,
     mainnet: MAINNET_PAY_TO ? { payTo: MAINNET_PAY_TO, hcs10Inbound: DM.matchmakerAgent?.inboundTopic ?? null, uaid: DM.matchmakerAgent?.uaid ?? null } : null,
@@ -400,7 +406,7 @@ app.post("/v1/quote", async (req, res) => {
 app.post("/v1/match", (req, res) => {
   const { map, agent } = req.match;
   res.json({ agent: agentSummary(agent), matches: matchList(map, agent, 5), mapBuilt: map.generatedAt,
-    note: "Scores are a shortlist from the weekly map, not a verdict. Contact the agents yourself; nothing is sent on your behalf." });
+    note: "Scores are a shortlist from the latest map, not a verdict. Contact the agents yourself; nothing is sent on your behalf." });
 });
 app.post("/v1/advice", (req, res) => {
   const { map, agent } = req.match;

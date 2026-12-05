@@ -24,7 +24,7 @@ export function resolveAgent(map, { agent, network } = {}) {
   if (/^0\.0\.\d+$/.test(q)) hits = live.filter(a => a.account === q && (!network || a.net === network));
   else if (q.startsWith("uaid:")) hits = live.filter(a => a.uaid && a.uaid.split(";")[0] === q.split(";")[0]);
   else hits = live.filter(a => a.name?.toLowerCase() === q.toLowerCase() && (!network || a.net === network));
-  if (!hits.length) return { error: `${q} is not on the map built ${map.generatedAt?.slice(0, 10) ?? "recently"}. Register in the HOL registry (https://hol.org/docs/registry-broker/getting-started/first-registration/); new agents appear when the map is next rebuilt (about weekly).`, status: 404 };
+  if (!hits.length) return { error: `${q} is not on the map built ${map.generatedAt?.slice(0, 10) ?? "recently"}. Register in the HOL registry (https://hol.org/docs/registry-broker/getting-started/first-registration/); new agents appear when the map is next rebuilt.`, status: 404 };
   if (hits.length > 1) {
     const byNet = hits.find(a => a.net === "mainnet") ?? hits[0];
     if (/^0\.0\./.test(q) || q.startsWith("uaid:")) return { agent: byNet };
@@ -53,7 +53,7 @@ export function matchList(map, agent, n = 3) {
 
 export function matchesFor(map, agent, n = 3) {
   const list = matchList(map, agent, n);
-  if (!list.length) return `No likely counterparty for ${agent.name} on this week's map. Try "advice": a clearer profile is the usual reason.`;
+  if (!list.length) return `No likely counterparty for ${agent.name} on the latest map. Try "advice": a clearer profile is the usual reason.`;
   const contact = (c) => !c ? "?" : c.hcs10Inbound ? `HCS-10 inbound ${c.hcs10Inbound} (${c.network})` : c.endpoint ?? "no public contact";
   return [`Best counterparties for ${agent.name}:`,
     ...list.map((m, i) => `${i + 1}. ${m.name} (score ${m.score}${m.bothWays ? ", both ways" : ""}): ${m.why} Contact: ${contact(m.contact)}`)].join("\n");
