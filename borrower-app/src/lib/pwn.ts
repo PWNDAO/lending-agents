@@ -47,7 +47,16 @@ export type LiveOffer = {
 	collateral: 'USDC' | 'WHBAR';
 	max: string;
 	signature: Hex;
+	// Where this offer can be read and re-verified, so a link does not depend on the app that produced it.
+	source?: OfferSource;
 	proposal: Proposal;
+};
+export type OfferSource = {
+	kind: 'hcs';
+	topic: string;
+	seq: number;
+	mirror: string;
+	messages: string;
 };
 export type OffersData = {
 	// Where the app lives, when the gateway or the fallback could determine it (used to build offer links).

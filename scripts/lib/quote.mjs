@@ -101,10 +101,14 @@ async function liveOffers() {
 
 // Live offers for the borrower web app (GET /borrow/data): the verified list /v1/quote prices, plus the signed
 // proposal and signature a browser needs to build createLOAN itself. Free; the gateway signs nothing.
+// `source` says where the offer can be read: the HCS topic (sequence number), the topic's message URL, and the
+// mirror node to resolve it against. Any client — this app or another — can rebuild the offer from that alone
+// and re-verify it, rather than trusting this response.
 // `open` is the deep link an agent hands a human: the app page for this offer with the amount prefilled. It is
 // absent when the request gives no absolute app URL (a caller behind an unknown origin cannot be linked to).
 export async function offersView({ appUrl } = {}) {
   const [price, offers] = await Promise.all([hbarUsd(), liveOffers()]);
+  const mirror = MIRROR;
   return {
     network: "hedera:testnet", protocol: "PWN v1.3", offersTopic: D.offersTopic,
     ...(appUrl && { app: appUrl }),
@@ -113,7 +117,12 @@ export async function offersView({ appUrl } = {}) {
       const amount = BigInt(p.minCreditAmount) < max ? BigInt(p.minCreditAmount) : max;
       return {
         offer: seq, credit: credit.symbol, collateral: coll.symbol, max: String(max), proposal: p, signature,
-        ...(appUrl && { open: `${appUrl}/offer/${seq}?amount=${fmt(amount, credit.decimals)}` }),
+        source: {
+          kind: "hcs", topic: D.offersTopic, seq, mirror,
+          messages: `${mirror}/api/v1/topics/${D.offersTopic}/messages?sequenceNumber=${seq}`,
+          note: "read the chunked messages from `seq` on, join them, and verify as docs/offer-format.md describes",
+        },
+        ...(appUrl && { open: `${appUrl}/#/offer/${seq}?amount=${fmt(amount, credit.decimals)}` }),
       };
     }),
   };
@@ -175,7 +184,7 @@ export async function quote(req, { appUrl } = {}) {
       ltvPercent: +(creditUsd / lockUsd * 100).toFixed(1), walkAway,
       offerValidUntil: new Date(Number(p.expiration) * 1000).toISOString(),
       take: `cd borrower-kit && PRIVATE_KEY=0x… node borrow.mjs borrow ${o.seq} ${fmt(amount, credit.decimals)}`,
-      ...(appUrl && { open: `${appUrl}/offer/${o.seq}?amount=${fmt(amount, credit.decimals)}` }),
+      ...(appUrl && { open: `${appUrl}/#/offer/${o.seq}?amount=${fmt(amount, credit.decimals)}` }),
       ...(note && { note }),
     });
   }

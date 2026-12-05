@@ -2,12 +2,11 @@ import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
 
-// Two builds from one config:
-//   npm run build        hosted: served by the gateway under /borrow, offers from /borrow/data
-//   npm run build:local  (mode "file") a folder to open from disk or from any static host: no base path, relative assets,
-//                        offers read straight from HCS and verified in the browser (see src/lib/offers.ts)
+// Two builds, one config. Both use hash routing, because the file build cannot change the URL path.
+//   npm run build       hosted: served by the gateway at /borrow, split bundles so WalletConnect stays lazy
+//   npm run build:file  one index.html with every asset inlined (kit's bundleStrategy 'inline'), to open from disk
 export default defineConfig(({ mode }) => {
-	const local = mode === 'file';
+	const file = mode === 'file';
 	return {
 		plugins: [
 			sveltekit({
@@ -16,8 +15,12 @@ export default defineConfig(({ mode }) => {
 					runes: ({ filename }) =>
 						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 				},
-				adapter: adapter({ fallback: local ? 'index.html' : '200.html' }),
-				paths: local ? { relative: true } : { base: '/borrow' }
+				adapter: adapter({ fallback: file ? 'index.html' : '200.html' }),
+				paths: file ? { relative: true } : { base: '/borrow' },
+				// A local file cannot push a history entry with a different path (origin null), so the route comes
+				// from the hash: index.html#/offer/24. Hash routing also rules out page options, hence no +layout.ts.
+				router: { type: 'hash' },
+				output: { bundleStrategy: file ? 'inline' : 'split' }
 			})
 		],
 		server: {

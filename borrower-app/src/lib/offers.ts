@@ -2,10 +2,12 @@
 // Same checks as checkOffer in scripts/lib/quote.mjs, so a locally built page trusts nothing it did not verify:
 // the proposal hash, the proposer's signature, the nonce, the credit left, and the lender's balance + allowance.
 // Nothing here needs a server, which is what lets the app build to plain files and open from disk.
+import { resolve } from '$app/paths';
 import { formatUnits, recoverAddress, type Abi } from 'viem';
 import {
 	ELASTIC,
 	LOAN,
+	MIRROR,
 	OFFERS_TOPIC,
 	OFFERS_URL,
 	REVOKED,
@@ -27,9 +29,9 @@ type Chunk = {
 type OfferMessage = { proposal: Proposal; signature: Hex };
 
 // Every message on the topic, with chunked ones rejoined: a long offer travels as several messages.
-async function readMessages(): Promise<{ seq: number; body: OfferMessage }[]> {
+async function readMessages(topic: string): Promise<{ seq: number; body: OfferMessage }[]> {
 	const raw: Chunk[] = [];
-	let url: string | null = `/api/v1/topics/${OFFERS_TOPIC}/messages?order=asc&limit=100`;
+	let url: string | null = `/api/v1/topics/${topic}/messages?order=asc&limit=100`;
 	while (url) {
 		const reply: { messages: Chunk[]; links?: { next?: string } } | null = await mirror(url);
 		if (!reply) break;
@@ -131,29 +133,45 @@ async function checkOffer(seq: number, body: OfferMessage): Promise<LiveOffer | 
 	}
 }
 
-export async function offersFromTopic(): Promise<OffersData> {
-	const [price, messages] = await Promise.all([hbarUsd(), readMessages()]);
+export async function offersFromTopic(topic = OFFERS_TOPIC): Promise<OffersData> {
+	const [price, messages] = await Promise.all([hbarUsd(), readMessages(topic)]);
 	const checked = await Promise.all(messages.map((m) => checkOffer(m.seq, m.body)));
 	return {
 		network: 'hedera:testnet',
 		protocol: 'PWN v1.3',
-		offersTopic: OFFERS_TOPIC,
+		offersTopic: topic,
 		hbarUsd: { price: price.usd, source: price.source, at: new Date(price.fetched).toISOString() },
-		offers: checked.filter((o): o is LiveOffer => o !== null)
+		offers: checked
+			.filter((o): o is LiveOffer => o !== null)
+			.map((o) => ({
+				...o,
+				source: {
+					kind: 'hcs' as const,
+					topic,
+					seq: o.offer,
+					mirror: MIRROR,
+					messages: `${MIRROR}/api/v1/topics/${topic}/messages?sequenceNumber=${o.offer}`
+				}
+			}))
 	};
 }
 
 // The agent's gateway is the source of offers. If it cannot serve them — not deployed to this branch yet, a network
 // error, a proxy error page — the page reads and verifies the topic itself, so the app still works. Either way the
-// offers come from the agent's topic, never from a copy.
-export async function fetchOffers(): Promise<OffersData> {
-	const hosted = await fetch(OFFERS_URL, { headers: { accept: 'application/json' } })
-		.then(async (r) => (r.ok ? ((await r.json()) as OffersData) : null))
-		.catch(() => null);
+// offers come from the agent's topic, never from a copy. `topic` comes from the link, so a shared URL reads the
+// same topic it names rather than whatever this build defaults to.
+export async function fetchOffers(topic = OFFERS_TOPIC): Promise<OffersData> {
+	const hosted =
+		topic === OFFERS_TOPIC
+			? await fetch(OFFERS_URL, { headers: { accept: 'application/json' } })
+					.then(async (r) => (r.ok ? ((await r.json()) as OffersData) : null))
+					.catch(() => null)
+			: null;
 	if (hosted) return hosted;
-	const local = await offersFromTopic();
-	// Build the same deep links the gateway would, against this page's own origin, so a link still copies.
-	const app = `${location.origin}${location.pathname.replace(/\/+$/, '')}`;
+	const local = await offersFromTopic(topic);
+	// Where this build lives, without a trailing slash. resolve() below adds the route, and under hash routing it
+	// returns '#/offer/24', so a link opens in either build without assuming where the file sits.
+	const app = new URL('.', location.href).href.replace(/\/$/, '');
 	return {
 		...local,
 		app,
@@ -161,7 +179,12 @@ export async function fetchOffers(): Promise<OffersData> {
 			const min = BigInt(o.proposal.minCreditAmount);
 			const max = BigInt(o.max);
 			const amount = min < max ? min : max;
-			return { ...o, open: `${app}/offer/${o.offer}?amount=${formatUnits(amount, tokenOf(o.credit).decimals)}` };
+			return {
+				...o,
+				// resolve() returns '#/offer/24' under hash routing and '/borrow/offer/24' when served, so the same
+				// code produces a link that opens in either build.
+				open: `${app}${resolve('/offer/[seq]', { seq: String(o.offer) })}?topic=${topic}&amount=${formatUnits(amount, tokenOf(o.credit).decimals)}`
+			};
 		})
 	};
 }

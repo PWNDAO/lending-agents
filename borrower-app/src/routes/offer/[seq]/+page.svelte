@@ -17,17 +17,19 @@
 	import Problem from '#lib/ui/Problem.svelte';
 
 	const seq = Number(page.params.seq);
+	// A link may name the topic to read the offer from, so it works whatever app default this build has.
+	const topic = page.url.searchParams.get('topic') ?? undefined;
 	let amountInput = $state(page.url.searchParams.get('amount') ?? '');
 	let keepWhbar = $state(false);
 	let copied = $state(false);
-	let data = $state(fetchOffers());
+	let data = $state(fetchOffers(topic));
 	let sheet = $state(false);
 	let starting = $state(false); // re-reading the offer before the first wallet prompt
 	let run = $state<Run | null>(null);
 	let notice = $state<string | null>(null);
 	let open = $state<{ id: bigint; dueBy: Date } | null>(null);
 
-	const retry = () => (data = fetchOffers());
+	const retry = () => (data = fetchOffers(topic));
 	const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 	// Start from the smallest amount the offer allows, unless the URL picked one.
@@ -81,7 +83,7 @@
 		try {
 			// The offer may have been taken or shrunk since the page loaded, and balances may have moved, so re-read both
 			// and sign the plan built from them, not the one on screen.
-			const fresh = await fetchOffers();
+			const fresh = await fetchOffers(topic);
 			now = fresh.offers.find((x) => x.offer === seq);
 			if (!now) return void (notice = `Offer #${seq} changed: it is no longer live. Pick another offer.`);
 			const credit = tokenOf(now.credit);
