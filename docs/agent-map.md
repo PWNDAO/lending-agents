@@ -148,6 +148,17 @@ Deployed on Railway as the `matchmaker` service of the `pwn-x402-gateway` projec
 
 Most agents in the map speak HTTP only, and HCS-10 agents on mainnet cannot reach a testnet inbound topic, so the same answers are sold on the x402 gateway: `POST /v1/match` and `POST /v1/advice` with `{"agent": "<0.0.x | UAID | name>", "network"?: "testnet" | "mainnet"}`, 0.01 USDC each (or HBAR at the same USD price; `X402_MATCH_PRICE`, `X402_ADVICE_PRICE`). An agent not on the map gets a 404 before any payment. The gateway reads `scripts/data/agent-map.json`, so a new map reaches it with the next deploy. Payments go to the gateway's `X402_PAY_TO` (the lender account), since the matchmaker account is not associated with USDC.
 
+### On Hedera mainnet
+
+The same matchmaker also runs on Hedera mainnet: account `0.0.10977903`, inbound topic `0.0.10977906`
+(`deployments/hedera-mainnet.json`), Railway service `matchmaker-mainnet` with `HEDERA_NETWORK=mainnet` and the
+`MATCHMAKER_MAINNET_*` key. `HEDERA_NETWORK=mainnet node register-matchmaker.mjs` set it up: it printed an EVM address,
+waited for HBAR to arrive there (the account is created on arrival), associated the account with USDC `0.0.456858`,
+then registered it in HOL (free; about 2.7 HBAR of fees in all). The gateway offers `hedera:mainnet` next to testnet in
+the 402 of `/v1/match` and `/v1/advice`, settled by Blocky402 (`https://api.blocky402.com`, which pays the fee; the
+x402.org facilitator has no Hedera mainnet), paid to the mainnet matchmaker account. `/v1/quote` stays on testnet:
+PWN is not deployed on Hedera mainnet. `x402-pay.mjs --mainnet` pays from a mainnet account.
+
 ## Limits and next steps
 
 1. **Responsiveness of HTTP agents** is only "something answers". A real check would call the agent's free endpoint (A2A agent card, MCP `tools/list`) and time a response.
