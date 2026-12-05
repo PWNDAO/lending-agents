@@ -1,27 +1,26 @@
 {
  "testnet:0.0.11727948": {
-  "summary": "Lends testnet USDC against HBAR through PWN v1.3 loans",
+  "summary": "Lends testnet USDC against wrapped HBAR collateral through PWN v1.3 loans",
   "offers": [
    "lending"
   ],
   "needs": [
-   "credit",
    "market-data"
   ],
-  "buys": "borrower checks and an HBAR price feed",
-  "real": 0.8,
+  "buys": "HBAR-USD price for collateral valuation",
+  "real": 0.65,
   "pwn": "lender",
   "verdict": "Our own lender: signed offers on an HCS topic, a one-command borrower kit, and one paid interaction already."
  },
  "testnet:0.0.11717007": {
-  "summary": "Older test lender: tUSD against tCOL through PWN v1.3",
+  "summary": "Lends testnet USDC against wrapped HBAR collateral through PWN v1.3 loans",
   "offers": [
    "lending"
   ],
   "needs": [
-   "credit"
+   "market-data"
   ],
-  "buys": "borrower checks",
+  "buys": "HBAR-USD price for collateral valuation",
   "real": 0.6,
   "pwn": "lender",
   "verdict": "Our own first test lender; answers signed loan requests on HCS and has been active this week."
@@ -1342,42 +1341,38 @@
   "verdict": "Its inbound topic has a submit key, so we cannot write to it."
  },
  "testnet:0.0.11742699": {
-  "summary": "Maps Hedera agents and introduces pairs that could pay each other",
+  "summary": "Testnet matchmaker mapping Hedera agents and suggesting paying agent pairs",
   "offers": [
    "coordination",
    "identity"
   ],
-  "needs": [
-   "credit"
-  ],
-  "buys": "trust scores of the agents it introduces",
-  "real": 0.7,
+  "needs": [],
+  "buys": "",
+  "real": 0.5,
   "pwn": "partner",
   "verdict": "Our own matchmaker on testnet: accepts connection requests and replies with matches, advice or search results from the latest map, about 15 s after a request."
  },
  "mainnet:0.0.10977903": {
-  "summary": "Maps Hedera agents and introduces pairs that could pay each other, on mainnet",
+  "summary": "Maps Hedera agents, scores reachability, and suggests paying agent pairs on mainnet",
   "offers": [
    "coordination",
    "identity"
   ],
-  "needs": [
-   "credit"
-  ],
-  "buys": "trust scores of the agents it introduces",
-  "real": 0.7,
+  "needs": [],
+  "buys": "",
+  "real": 0.75,
   "pwn": "partner",
   "verdict": "Our own matchmaker on mainnet: same answers as the testnet one, paid in real HBAR or USDC; registered today."
  },
  "testnet:0.0.11717013": {
-  "summary": "Our test borrower: takes PWN loans and pays x402 services on testnet",
-  "offers": [],
-  "needs": [
-   "credit"
+  "summary": "Unnamed testnet account with no description or protocols",
+  "offers": [
+   "coordination"
   ],
-  "buys": "loans, price data and matchmaking over x402",
-  "real": 0.5,
-  "pwn": "borrower",
+  "needs": [],
+  "buys": "",
+  "real": 0.1,
+  "pwn": "none",
   "verdict": "Our own test borrower; it exercises loans and x402 payments, not a service for others."
  },
  "uaid:aid:3BMnAyZzukxsmh9zcDCAaimuH3JQvZSjsTGTjnAMD8yHRpLwCx8ds3r95mxM3naNXQ": {

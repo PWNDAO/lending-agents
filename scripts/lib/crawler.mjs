@@ -10,7 +10,7 @@
 // as the topic it was found on: the same account id means different entities on mainnet and testnet.
 // Everything is read from public mirror nodes; HCS topics restrict writes (submit key), never reads.
 import zlib from "zlib";
-import { D, MIRROR, fetchAgents, OUR_ACCOUNTS } from "./market.mjs";
+import { D, MIRROR, fetchAgents, OUR_ACCOUNTS, internal } from "./market.mjs";
 
 const NETS = ["mainnet", "testnet"];
 export const api = (net) => `${MIRROR[net]}/api/v1`;
@@ -276,10 +276,11 @@ function analyse({ agents, requests, created, outboundRecords, connections, paym
   const out = [...agents.values()].filter(a => a.profileTopic || a.registered || requests.some(r => r.from === a.key)).map(a => {
     // Requests that cannot count against an agent: our own probes (we would score it on how it treats us), and
     // unanswered ones younger than PENDING_DAYS (it may still answer).
-    const sent = requests.filter(r => r.from === a.key), recv = requests.filter(r => r.to === a.key && countsAgainst(r));
-    const myConv = conv.filter(c => c.parties.includes(a.key));
+    // Traffic between two agents of the same operator (ours) is internal and counts neither way.
+    const sent = requests.filter(r => r.from === a.key && !internal(r.from, r.to)), recv = requests.filter(r => r.to === a.key && countsAgainst(r));
+    const myConv = conv.filter(c => c.parties.includes(a.key) && !c.parties.every(k => internal(k, a.key)));
     const said = myConv.flatMap(c => c.messages.filter(m => m.from === a.key));
-    const paid = agentPayments.filter(p => p.from === a.key), got = agentPayments.filter(p => p.to === a.key);
+    const paid = agentPayments.filter(p => p.from === a.key && !internal(p.from, p.to)), got = agentPayments.filter(p => p.to === a.key && !internal(p.from, p.to));
     const answered = recv.filter(r => r.answered).length;
     const roles = [];
     if (sent.length) roles.push("initiator");
@@ -287,11 +288,11 @@ function analyse({ agents, requests, created, outboundRecords, connections, paym
     if (recv.length && answered === 0) roles.push("never answers");
     if (recv.length && answered > 0) roles.push("answers");
     if (said.length) roles.push("talks");
-    const spent = spending.filter(p => p.from === a.key);
+    const spent = spending.filter(p => p.from === a.key && !internal(p.from, p.to));
     if (paid.length) roles.push("pays agents");
     if (spent.length) roles.push("pays other accounts");
     if (got.length) roles.push("paid by agents");
-    if (!sent.length && !recv.length && !paid.length && !got.length && !spending.some(p => p.from === a.key)) roles.push("no activity");
+    if (!sent.length && !recv.length && !paid.length && !got.length && !spent.length) roles.push("no activity");
     return {
       key: a.key, net: a.net, account: a.account, name: a.name ?? a.account, bio: a.bio ?? "", inbound: a.inbound, outbound: a.outbound,
       profileTopic: a.profileTopic, registered: !!a.registered, balance: a.balance, evm: a.evm ?? null, created: a.created ?? null,

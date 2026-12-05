@@ -148,11 +148,14 @@ export async function fetchAgents({ queries = [], registries = [], keepDemo = fa
 // Our own agents and accounts (PWN lending-agents team), from the deployments file and .env.
 const mainnetFile = new URL("../../deployments/hedera-mainnet.json", import.meta.url);
 const DM = fs.existsSync(mainnetFile) ? JSON.parse(fs.readFileSync(mainnetFile)) : {};
-const ourAgents = [D.lenderAgent, D.lenderAgentV1, D.matchmakerAgent, DM.matchmakerAgent].filter(Boolean);
+const ourAgents = [D.lenderAgent, D.lenderAgentV1, D.autoLender, D.borrowerAgent, D.matchmakerAgent, DM.matchmakerAgent].filter(Boolean);
 const ourUaids = ourAgents.map(a => a.uaid).filter(Boolean).map(u => u.split(";")[0]);
 export const OUR_ACCOUNTS = new Set([...ourAgents.map(a => a.accountId), D.deployer,
   process.env.LENDER_AGENT_ACCOUNT_ID, process.env.MATCHMAKER_ACCOUNT_ID, process.env.BORROWER_AGENT_ACCOUNT_ID, process.env.DEPLOYER_ACCOUNT_ID].filter(Boolean));
 export const OUR_TOPICS = new Set([D.offersTopic, ...ourAgents.flatMap(a => [a.inboundTopic, a.outboundTopic])].filter(Boolean));
+// Same operator: both accounts are ours. Their payments, requests and conversations are internal, not evidence that
+// anyone else uses the agent. (Other operators' agents we cannot group; see docs/agent-map.md.)
+export const internal = (x, y) => [x, y].every(k => OUR_ACCOUNTS.has(String(k ?? "").split(":").at(-1)));
 export function isOurs(a) {
   return a.uaids?.some(u => ourUaids.includes(u.split(";")[0])) || OUR_TOPICS.has(a.inbound) || OUR_TOPICS.has(a.outbound);
 }

@@ -84,6 +84,10 @@
     "ledgerTopic": "0.0.11731362",
     "note": "scripts/lender-agent.mjs runtime wallet; ledger entries are EIP-191 signed by evmAddress"
   },
+  "borrowerAgent": {
+    "accountId": "0.0.11717013",
+    "note": "BORROWER_AGENT account: test borrower in e2e-loan.mjs and offers.mjs, and x402 test buyer; listed so the agent map treats it as ours"
+  },
   "matchmakerAgent": {
     "accountId": "0.0.11742699",
     "outboundTopic": "0.0.11742701",

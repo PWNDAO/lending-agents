@@ -81,7 +81,7 @@ test("an invoice written to the topic can be read back after a restart", async (
   assert.equal(parseInvoice("Best counterparties for X"), null);
 });
 
-test("advice skips the price tip when the price lives on a site or an x402 endpoint, and the testnet tip for our agents", async () => {
+test("advice skips the price tip when the price lives on a site or an x402 endpoint, and gives our agents the same testnet tip", async () => {
   const { adviceTips } = await import("../lib/matchmaker.mjs");
   const long = "Trust layer for agent-to-agent transactions: assess an invoice before paying it. The full catalog runs at proofjson.org.";
   const noPrice = "Writes research briefs on crypto tokens for other agents and answers within a minute of every request.";
@@ -89,7 +89,7 @@ test("advice skips the price tip when the price lives on a site or an x402 endpo
   assert.ok(!adviceTips(scored({ bio: noPrice, x402: true })).some(t => /what one call costs/.test(t)));
   assert.ok(adviceTips(scored({ bio: noPrice })).some(t => /what one call costs/.test(t)));
   assert.ok(adviceTips(scored()).some(t => /on testnet/.test(t)));
-  assert.ok(!adviceTips(scored({ ours: true })).some(t => /on testnet/.test(t)));
+  assert.ok(adviceTips(scored({ ours: true })).some(t => /on testnet/.test(t)));
 });
 
 test("a service listed twice under one name is matched once", async () => {

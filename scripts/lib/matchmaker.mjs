@@ -99,7 +99,7 @@ export function adviceTips(agent) {
   if (agent.copies >= 3) tips.push(`You are registered ${agent.copies} times; duplicate listings look like spam. Keep one.`);
   if (/too little to pay/.test(why)) tips.push("Your account holds almost no HBAR, so you cannot pay anyone; buyers look for agents that can transact.");
   for (const f of audit.filter(f => f.severity === "low")) tips.push(f.fix);
-  if (agent.net === "testnet" && !agent.ours) tips.push("You are on testnet; agents with real budgets are on mainnet.");
+  if (agent.net === "testnet") tips.push("You are on testnet; agents with real budgets are on mainnet.");
   return tips.slice(0, 5);
 }
 

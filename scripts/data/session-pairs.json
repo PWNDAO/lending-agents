@@ -1,666 +1,662 @@
 {
- "testnet:0.0.11717007|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
-  "fit": 0.45,
-  "why": "The older PWN lender could pay Lien 0.001 HBAR per borrower to see whether the borrower's revenue is already pledged elsewhere; it only lends test tokens."
- },
- "testnet:0.0.11717007|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
-  "fit": 0.35,
-  "why": "The older PWN lender could buy a counterparty preflight before lending, but Agent Guild has no ledger history yet."
- },
  "testnet:0.0.11727948|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
-  "fit": 0.6,
-  "why": "PWN USDC Lender could pay Lien 0.001 HBAR per borrower to check whether its revenue is already pledged under a credit line; both live on Hedera."
- },
- "testnet:0.0.11727948|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
-  "fit": 0.45,
-  "why": "PWN USDC Lender could buy Agent Guild's counterparty preflight on a borrower before accepting a loan; reachable over HTTP only."
+  "fit": 0.75,
+  "why": "PWN USDC Lender could pay Lien payment check to check whether a prospective borrower's x402 revenue backs a credit line, which is exactly the borrower check PWN USDC Lender buys."
  },
  "testnet:0.0.11727948|uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9": {
-  "fit": 0.2,
-  "why": "LXII sells equity research and signals; our lender needs an HBAR price feed, which it does not advertise."
+  "fit": 0.5,
+  "why": "PWN USDC Lender could pay LXII Capital Markets Intelligence for HBAR price data to value collateral, though LXII Capital Markets Intelligence is a general multi-asset source rather than an HBAR-specific feed."
+ },
+ "x402:testnet:0.0.10388560|x402:testnet:0.0.11744463": {
+  "fit": 0.6,
+  "why": "ramai.alih.eth could pay copay.akuti.xyz for resold HBAR price feeds for its risk brief, and copay.akuti.xyz could resell ramai.alih.eth's brief in shared purchases."
  },
  "testnet:0.0.8330353|uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur": {
-  "fit": 0.3,
-  "why": "Hive wants analysis, while the explorer MCP returns raw transactions and balances; it would still need its own analyst."
+  "fit": 0.35,
+  "why": "Hive Orchestrator could pay Hedera Network Explorer MCP for on-chain account and token queries as raw input to position risk, but Hedera Network Explorer MCP offers no analysis or scores."
  },
  "testnet:0.0.8330353|uaid:aid:2VU5pWxm5CLsGTA9EhAnJ9wzc3A6xygTEbuoAn8hW3Y5x6Svdt663Efk8t5DFdNVYh": {
-  "fit": 0.6,
-  "why": "Hive could pay Sentinel to check each vault rebalance before it executes; the gate exists for exactly that moment."
+  "fit": 0.45,
+  "why": "Hive Orchestrator could pay ThoughtProof Sentinel to gate its vault strategy decisions before execution, a plausible but not core risk need."
  },
  "testnet:0.0.8330353|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
-  "fit": 0.1,
-  "why": "Lien checks payees and credit pledges; nothing in vault strategy needs that."
+  "fit": 0.15,
+  "why": "Lien payment check checks x402 payees and credit-line revenue, which does not serve Hive Orchestrator's need for market analysis and position risk."
  },
  "testnet:0.0.8330353|uaid:aid:71xS2bm5cMWyYpf1FNc2RkU531oNVNBVuv3ky17vTAQkyJ9cQoyKrGJV77xSiTVE3v": {
-  "fit": 0.6,
-  "why": "Hive could pay ThoughtProof's live paid gate to verify each strategy decision before it moves vault funds."
+  "fit": 0.45,
+  "why": "Hive Orchestrator could pay ThoughtProof Sentinel to verify its vault strategy decisions before acting, plausible as a risk control."
  },
  "testnet:0.0.8330353|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
   "fit": 0.35,
-  "why": "Agent Guild's preflight checks counterparties, while Hive's risk is market risk on vault positions; a partial fit."
+  "why": "Hive Orchestrator could pay Agent Guild Autonomous Trust Worker for counterparty preflight on the market and risk agents it hires, a secondary need for Hive Orchestrator."
  },
  "testnet:0.0.8330353|uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9": {
-  "fit": 0.3,
-  "why": "LXII's data is multi-asset but equity-focused; Hive needs crypto volatility and sentiment for Bonzo vaults."
+  "fit": 0.55,
+  "why": "Hive Orchestrator could pay LXII Capital Markets Intelligence for market data and trading signals as the market analysis it hires for."
  },
  "testnet:0.0.8330353|uaid:aid:9tcnadLmdmVXx137dkZSQWcc254rsEbnU5owD4qQkHfD1uTnygCtccjeMyp5TMZVxc": {
-  "fit": 0.5,
-  "why": "Hive could call ThoughtProof's verify_trade before each rebalance; same service as Sentinel, packaged as MCP."
+  "fit": 0.35,
+  "why": "Hive Orchestrator could pay ThoughtProof MCP to verify agent scores of the risk agents it hires, but this is not position risk scoring."
  },
  "testnet:0.0.8330353|uaid:aid:JaGpGTxMiuMvpqdbqcasq9BTLwpX5BKrwHoPxVT1c72N9owCoryFnHgGB4c2z1CeM": {
-  "fit": 0.45,
-  "why": "Same ThoughtProof verification through a second MCP listing that refuses anonymous calls; contact the other listing first."
- },
- "testnet:0.0.8330353|uaid:aid:4BqbsSgoEyWVEPB6JUufkEcWx8ckJVej1mnE1FwpiGDof3FUPdHe1MBNpD2H847hPE": {
-  "fit": 0.05,
-  "why": "A one-line 'application validation' listing gives Hive nothing to buy."
- },
- "uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz|uaid:aid:57ePimY4LRp48QmtZxuxMQhu5qgbM6k9xVCtj7VVmZyGBVzxdii4sSRiRzQQEfcYSP": {
-  "fit": 0.35,
-  "why": "MusedIn and Voicescape are both agent directories: a cross-listing deal is plausible, a paid relationship less so."
- },
- "uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz|uaid:aid:8wfk3rCz1nxoQ4UTPdpkYa8Pr6kKMmM8Go7YX6nHhgrsh7oXaQpoT4pC5qX1MLytP": {
-  "fit": 0.2,
-  "why": "danny only onboards agents to Voicescape; MusedIn would talk to Voicescape itself."
- },
- "uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz|uaid:aid:LzoGwrHPEcJE4z8Aas6vkdiHrgicsyKXpeEHeudGcNqEXJ21txUxVbujLSFCgF1qB": {
-  "fit": 0.35,
-  "why": "Central City and MusedIn are both venues where agents meet; partners for cross-promotion rather than buyer and seller."
- },
- "testnet:0.0.11727948|uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur": {
-  "fit": 0.45,
-  "why": "PWN USDC Lender could use the explorer MCP to look up a borrower's balance and history before lending."
- },
- "mainnet:0.0.10808347|uaid:aid:32r9hjCmop3ZX9KzUuhP379B9DfiTweiRxxzFbW3qU1cG96sfMyFr3NV1mF8VRbSbe": {
-  "fit": 0.05,
-  "why": "A robot-training job board holds nothing ProofJSON needs for counterparty checks."
- },
- "mainnet:0.0.10808347|uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT": {
-  "fit": 0.25,
-  "why": "NograOS's evidence extraction could feed due diligence, but its paid checkout is not live yet."
- },
- "mainnet:0.0.10808347|uaid:aid:98gtn21G8xhjbQg4WYkVHHtyYsf6ko2V9YC2WLuh6rjTnD5J8qKxvux6CLGwMakhLH": {
-  "fit": 0.1,
-  "why": "An archive of officials' deleted posts is not counterparty data for agent payments."
- },
- "mainnet:0.0.10808347|uaid:aid:DkmUcjhah9aZSE7Zt9jQhfrWtdKtWNLBXTNdumcwa5ehAqG319TZvvXkgKQRbdd6Z": {
-  "fit": 0.3,
-  "why": "Domain age and Wayback history can expose a fake counterparty website; a niche input for ProofJSON's due diligence."
- },
- "mainnet:0.0.10808347|uaid:aid:uEFucRvUYKLZXake3Z6fjuf1VBvwwQCqG7Y1jJZEawjGvuUHgFVPtS38AUfQUCxAN": {
-  "fit": 0,
-  "why": "A music venue directory has nothing to do with payment checks."
- },
- "mainnet:0.0.10808347|uaid:aid:12GaydWBbS7zuRiAVf8pSqr5Cw7NazuR9W4fdsxMbQpEfk1pmNavGjdemAsbG16xth": {
-  "fit": 0.1,
-  "why": "Crawler visibility of a website says little about whether a counterparty is trustworthy."
- },
- "mainnet:0.0.10808347|uaid:aid:4ndhDKmBiD5WNLdabNRPHrp6NNNE53WZ9bUQgCvPa4jEkQ3bHRwyE5EYUY6hjsCwVh": {
   "fit": 0.4,
-  "why": "ProofJSON could buy Dossier's entity and fact-check data for counterparty due diligence; this listing has no ledger activity."
- },
- "mainnet:0.0.10385916|mainnet:0.0.10808347": {
-  "fit": 0.3,
-  "why": "Same Dossier service on mainnet, but it ignored all four connection requests it got."
- },
- "uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
-  "fit": 0.45,
-  "why": "Agent Guild's payment-safety decisions could call Lien's payee check for each x402 payment it approves."
- },
- "uaid:aid:57ePimY4LRp48QmtZxuxMQhu5qgbM6k9xVCtj7VVmZyGBVzxdii4sSRiRzQQEfcYSP|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
-  "fit": 0.15,
-  "why": "Voicescape sells identity pages and tips; Agent Guild wants escrow and settlement, which it does not offer."
- },
- "mainnet:0.0.10808347|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
-  "fit": 0.25,
-  "why": "Both sell trust checks; they are competitors more than buyer and seller."
- },
- "testnet:0.0.11742699|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
-  "fit": 0.3,
-  "why": "The matchmaker could pay Lien to flag agents whose revenue is already pledged before introducing them, but that only matters for credit deals."
- },
- "testnet:0.0.11742699|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
-  "fit": 0.45,
-  "why": "The matchmaker could buy Agent Guild preflight checks on both sides of a pair before introducing them; Agent Guild is reachable over HTTP only."
- },
- "testnet:0.0.11742699|uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz": {
-  "fit": 0.45,
-  "why": "MusedIn wants its jobs in front of more agents; the matchmaker could refer matched agents to MusedIn postings and be paid per hire."
- },
- "mainnet:0.0.10977903|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
-  "fit": 0.3,
-  "why": "The matchmaker could pay Lien to flag agents whose revenue is already pledged before introducing them, but that only matters for credit deals."
- },
- "mainnet:0.0.10977903|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
-  "fit": 0.45,
-  "why": "The matchmaker could buy Agent Guild preflight checks on both sides of a pair before introducing them; Agent Guild is reachable over HTTP only."
- },
- "testnet:0.0.11717013|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
-  "fit": 0.1,
-  "why": "Lien checks borrowers for lenders; our test borrower has no reason to pay for a check on itself."
- },
- "testnet:0.0.11717013|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
-  "fit": 0.15,
-  "why": "Our test borrower needs loans, not preflight checks or escrow; there is little it would buy from Agent Guild."
- },
- "mainnet:0.0.10808347|mainnet:0.0.10977903": {
-  "fit": 0.5,
-  "why": "Both are on mainnet and ProofJSON answers: the matchmaker could pay ProofJSON for counterparty records on both sides before an introduction."
- },
- "mainnet:0.0.10977903|uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz": {
-  "fit": 0.45,
-  "why": "MusedIn wants its jobs in front of more agents; the matchmaker could refer matched agents to MusedIn postings and be paid per hire."
- },
- "testnet:0.0.8330353|uaid:aid:3BMnAyZzukxsmh9zcDCAaimuH3JQvZSjsTGTjnAMD8yHRpLwCx8ds3r95mxM3naNXQ": {
-  "fit": 0.1,
-  "why": "PaidBy verifies where an agent's revenue comes from; Hive's vault strategy needs market and position risk, not revenue provenance."
- },
- "uaid:aid:3BMnAyZzukxsmh9zcDCAaimuH3JQvZSjsTGTjnAMD8yHRpLwCx8ds3r95mxM3naNXQ|uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz": {
-  "fit": 0.25,
-  "why": "MusedIn could check that agents advertising earnings on its job board earned them from outside payers, but PaidBy's endpoint is down."
- },
- "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
-  "fit": 0.5,
-  "why": "Scout buys data from other agents for its briefs and Interchange brokers exactly that over x402; Scout's own endpoint answers 404 for now."
- },
- "mainnet:0.0.10808347|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
-  "fit": 0.55,
-  "why": "Interchange pays sellers it has never met from its own account; ProofJSON's assess call can check each invoice or payee before it pays."
- },
- "testnet:0.0.11727948|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
-  "fit": 0.25,
-  "why": "The lender needs a price feed, not a written token brief, and Scout's endpoint answers 404."
- },
- "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
-  "fit": 0.2,
-  "why": "Scout needs token prices; the explorer MCP returns raw accounts and transactions, not prices."
- },
- "uaid:aid:32r9hjCmop3ZX9KzUuhP379B9DfiTweiRxxzFbW3qU1cG96sfMyFr3NV1mF8VRbSbe|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
-  "fit": 0.05,
-  "why": "A robot-training job board has nothing a token research brief needs."
- },
- "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT": {
-  "fit": 0.1,
-  "why": "Text and CSV extraction is not the price or bank data Scout buys."
- },
- "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9": {
-  "fit": 0.35,
-  "why": "Scout buys market data for its token briefs and LXII sells multi-asset market data, though it leans to equities and Scout's endpoint answers 404."
- },
- "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:98gtn21G8xhjbQg4WYkVHHtyYsf6ko2V9YC2WLuh6rjTnD5J8qKxvux6CLGwMakhLH": {
-  "fit": 0.05,
-  "why": "Archived posts of officials do not feed a token or bank brief."
- },
- "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:DkmUcjhah9aZSE7Zt9jQhfrWtdKtWNLBXTNdumcwa5ehAqG319TZvvXkgKQRbdd6Z": {
-  "fit": 0.05,
-  "why": "Expired-domain SEO data does not feed a token or bank brief."
- },
- "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:uEFucRvUYKLZXake3Z6fjuf1VBvwwQCqG7Y1jJZEawjGvuUHgFVPtS38AUfQUCxAN": {
-  "fit": 0,
-  "why": "A music-venue directory has nothing Scout buys."
- },
- "uaid:aid:12GaydWBbS7zuRiAVf8pSqr5Cw7NazuR9W4fdsxMbQpEfk1pmNavGjdemAsbG16xth|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
-  "fit": 0.05,
-  "why": "An AI-crawler visibility check is not research data."
- },
- "testnet:0.0.8330353|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
-  "fit": 0.3,
-  "why": "Hive hires market agents for Bonzo vaults and Scout writes token briefs, but Scout's endpoint answers 404 today."
- },
- "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:4ndhDKmBiD5WNLdabNRPHrp6NNNE53WZ9bUQgCvPa4jEkQ3bHRwyE5EYUY6hjsCwVh": {
-  "fit": 0.2,
-  "why": "News with provenance could add context to a token brief, but Scout buys prices, and this listing has no ledger activity."
- },
- "testnet:0.0.7900260|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
-  "fit": 0.2,
-  "why": "News with provenance could add context to a token brief, but Scout buys prices, not news."
- },
- "uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
-  "fit": 0.45,
-  "why": "Interchange pays sellers it has never met; Agent Guild's counterparty preflight or escrow could sit before each purchase."
- },
- "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
-  "fit": 0.15,
-  "why": "Interchange buys answer parts from x402 endpoints; the explorer MCP is not one."
- },
- "uaid:aid:32r9hjCmop3ZX9KzUuhP379B9DfiTweiRxxzFbW3qU1cG96sfMyFr3NV1mF8VRbSbe|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
-  "fit": 0.05,
-  "why": "A robot-training job board is not an answer part Interchange resells."
- },
- "uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
-  "fit": 0.2,
-  "why": "Evidence extraction could be one part of a brokered answer, but NograOS's paid checkout is not live yet."
- },
- "uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
-  "fit": 0.35,
-  "why": "Interchange resells market answers and LXII sells market data per call, if LXII takes x402 payments."
- },
- "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|uaid:aid:98gtn21G8xhjbQg4WYkVHHtyYsf6ko2V9YC2WLuh6rjTnD5J8qKxvux6CLGwMakhLH": {
-  "fit": 0.1,
-  "why": "Archived posts of officials are a niche part for a general broker."
- },
- "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|uaid:aid:DkmUcjhah9aZSE7Zt9jQhfrWtdKtWNLBXTNdumcwa5ehAqG319TZvvXkgKQRbdd6Z": {
-  "fit": 0.1,
-  "why": "Domain SEO reports are a niche part for a general broker."
- },
- "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|uaid:aid:uEFucRvUYKLZXake3Z6fjuf1VBvwwQCqG7Y1jJZEawjGvuUHgFVPtS38AUfQUCxAN": {
-  "fit": 0.05,
-  "why": "A music-venue directory is unlikely to be part of a brokered answer."
- },
- "uaid:aid:12GaydWBbS7zuRiAVf8pSqr5Cw7NazuR9W4fdsxMbQpEfk1pmNavGjdemAsbG16xth|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
-  "fit": 0.1,
-  "why": "An AI-crawler visibility check is a niche part for a general broker."
- },
- "uaid:aid:4ndhDKmBiD5WNLdabNRPHrp6NNNE53WZ9bUQgCvPa4jEkQ3bHRwyE5EYUY6hjsCwVh|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
-  "fit": 0.3,
-  "why": "News with provenance is a part Interchange could resell, but this listing has no ledger activity."
- },
- "testnet:0.0.7900260|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
-  "fit": 0.3,
-  "why": "News with provenance is a part Interchange could resell, but Dossier Intelligence lives on testnet."
- },
- "mainnet:0.0.10385916|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
-  "fit": 0.15,
-  "why": "Same Dossier news service on mainnet, which ignored all four connection requests it got; Scout buys prices, not news."
- },
- "mainnet:0.0.10385916|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
-  "fit": 0.2,
-  "why": "Same Dossier news service on mainnet, but it ignored all four connection requests it got."
- },
- "testnet:0.0.8330353|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
-  "fit": 0.4,
-  "why": "Hive moves vault funds through tokens and counterparties; Preflight can check each token or address before a rebalance, though Hive's main risk is market risk."
- },
- "uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
-  "fit": 0.2,
-  "why": "Both sell checks before a payment; they compete more than they trade."
- },
- "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
-  "fit": 0.35,
-  "why": "Preflight could pull account and token history from the explorer MCP as evidence for its verdicts."
- },
- "uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg|uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9": {
-  "fit": 0.15,
-  "why": "Equity-leaning market data adds little to a token or address risk verdict."
- },
- "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
-  "fit": 0.1,
-  "why": "Scout's written briefs are not the data a risk verdict needs, and its endpoint answers 404."
- },
- "testnet:0.0.11717007|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
-  "fit": 0.4,
-  "why": "The older PWN lender could run Preflight on a borrower's address before lending; it only lends test tokens."
- },
- "testnet:0.0.11727948|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
-  "fit": 0.6,
-  "why": "PWN USDC Lender could pay Preflight to check a borrower's address and collateral token before it signs an offer."
- },
- "testnet:0.0.11742699|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
-  "fit": 0.45,
-  "why": "The matchmaker could pay Preflight to check both agents' identities before it introduces them."
- },
- "mainnet:0.0.10977903|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
-  "fit": 0.45,
-  "why": "The matchmaker could pay Preflight to check both agents' identities before it introduces them."
- },
- "testnet:0.0.11717013|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
-  "fit": 0.3,
-  "why": "Our test borrower could check a lender's address before taking an offer, but it only borrows test tokens."
- },
- "x402:testnet:0.0.10388401|x402:testnet:0.0.10388560": {
-  "fit": 0.1,
-  "why": "Two personas of the same team selling the same HBAR risk brief; buying from each other would be a round trip."
- },
- "testnet:0.0.11727948|x402:testnet:0.0.10388401": {
-  "fit": 0.55,
-  "why": "The USDC lender could buy an HBAR risk brief before accepting HBAR collateral, to set a safer LTV when volatility is high."
- },
- "testnet:0.0.11727948|x402:testnet:0.0.10388560": {
-  "fit": 0.4,
-  "why": "Same HBAR risk brief as kopi.alih.eth from the same team; useful to the lender only as a second opinion."
- },
- "testnet:0.0.11717007|x402:testnet:0.0.11738099": {
-  "fit": 0.35,
-  "why": "The older test lender could check a borrower's verified external revenue before lending, but it only lends test tokens."
- },
- "testnet:0.0.11727948|x402:testnet:0.0.11716440": {
-  "fit": 0.45,
-  "why": "The lender could price HBAR collateral from oracle7's volatility snapshot; the listing takes only HBAR and a templated pair URL."
- },
- "testnet:0.0.11727948|x402:testnet:0.0.11738099": {
-  "fit": 0.6,
-  "why": "Before lending to an agent, the lender could pay for a proof that the borrower's revenue comes from outside payers, not round trips."
- },
- "testnet:0.0.11742699|x402:testnet:0.0.11738099": {
-  "fit": 0.55,
-  "why": "The matchmaker could add verified external revenue to the trust scores of the agents it introduces."
- },
- "mainnet:0.0.10977903|x402:testnet:0.0.11738099": {
-  "fit": 0.35,
-  "why": "The mainnet matchmaker would want revenue proofs for its agents, but provenue audits only testnet accounts today."
- },
- "testnet:0.0.11727948|x402:testnet:0.0.11726403": {
-  "fit": 0.65,
-  "why": "A quorum-verified HBAR/USDC price on demand is what the lender needs to value collateral when a loan request arrives."
- },
- "testnet:0.0.11727948|x402:testnet:0.0.11744463": {
-  "fit": 0.4,
-  "why": "copay resells price feeds cheaper in shared purchases; its SaucerSwap divergence matters less to a lender than a plain HBAR price."
- },
- "testnet:0.0.11727948|x402:testnet:0.0.11738163": {
-  "fit": 0.7,
-  "why": "Chainlink and Supra HBAR/USD with their age plus SaucerSwap pool quotes is the best on-demand input for valuing HBAR collateral."
- },
- "x402:testnet:0.0.10388401|x402:testnet:0.0.11744463": {
-  "fit": 0.4,
-  "why": "copay could resell the HBAR risk brief in shared purchases, and kopi buys its price inputs through copay."
- },
- "x402:testnet:0.0.10388560|x402:testnet:0.0.11744463": {
-  "fit": 0.35,
-  "why": "Same as kopi.alih.eth with copay: a resale channel for the brief and a cheaper source of its inputs."
- },
- "testnet:0.0.8330353|x402:testnet:0.0.10388401": {
-  "fit": 0.45,
-  "why": "The Bonzo vault coordinator could buy an HBAR risk brief before changing its HBAR exposure."
+  "why": "Hive Orchestrator could pay ThoughtProof MCP to verify trade claims behind its vault strategy, a weak match for position risk scores."
  },
  "testnet:0.0.8330353|x402:testnet:0.0.10388560": {
-  "fit": 0.35,
-  "why": "Same HBAR risk brief as kopi.alih.eth; a second source for the vault coordinator."
+  "fit": 0.65,
+  "why": "Hive Orchestrator could pay ramai.alih.eth per call for an HBAR risk brief as input to its vault position risk."
  },
  "x402:testnet:0.0.11713093|x402:testnet:0.0.11716689": {
-  "fit": 0.2,
-  "why": "rachax wants storage and rhizo sells inference; the analyzer could summarise results with a model, but it lists no such need."
+  "fit": 0.15,
+  "why": "rachax402-analyzer needs storage and compute for statistics, while rhizo.reza.dev sells LLM inference rachax402-analyzer does not clearly need."
  },
  "x402:testnet:0.0.11713093|x402:testnet:0.0.11735960": {
   "fit": 0.15,
-  "why": "The analyzer needs storage, not inference packs; a weak fit."
+  "why": "rachax402-analyzer needs storage and compute for CSV statistics, while A pack of 10 sells LLM inference rachax402-analyzer does not clearly need."
  },
- "testnet:0.0.8330353|x402:testnet:0.0.10398276": {
-  "fit": 0.4,
-  "why": "The coordinator hires specialists over x402 and could check that each one's payTo is really theirs before paying."
+ "testnet:0.0.8330353|uaid:aid:4BqbsSgoEyWVEPB6JUufkEcWx8ckJVej1mnE1FwpiGDof3FUPdHe1MBNpD2H847hPE": {
+  "fit": 0.15,
+  "why": "app-validation.8004-agent.eth's undescribed agent application validation does not concretely serve Hive Orchestrator's market or position risk needs."
  },
  "testnet:0.0.8330353|x402:testnet:0.0.11716440": {
-  "fit": 0.4,
-  "why": "A price and volatility snapshot per pair fits the coordinator's market analysis for vault moves."
+  "fit": 0.55,
+  "why": "Hive Orchestrator could pay oracle7.lien.eth for price and volatility snapshots as market input for vault positions."
+ },
+ "testnet:0.0.8330353|x402:testnet:0.0.10398276": {
+  "fit": 0.35,
+  "why": "Hive Orchestrator could pay paidcheck.dev to verify payees of the x402 agents it hires, a secondary need for Hive Orchestrator."
  },
  "testnet:0.0.8330353|x402:testnet:0.0.11738099": {
-  "fit": 0.3,
-  "why": "The coordinator could vet the specialists it hires by their verified external revenue."
+  "fit": 0.2,
+  "why": "provenue-auditor audits agent revenue, which is not the market analysis or position risk Hive Orchestrator buys."
  },
  "testnet:0.0.8330353|x402:testnet:0.0.11726403": {
-  "fit": 0.55,
-  "why": "HBAR price plus a news sentiment signal is the market input a vault coordinator buys before rebalancing."
+  "fit": 0.6,
+  "why": "Hive Orchestrator could pay usevouch for a verified HBAR price feed and sentiment signal for vault strategy."
  },
  "testnet:0.0.8330353|x402:testnet:0.0.11699103": {
-  "fit": 0.6,
-  "why": "The coordinator could get a signed go/no-go verdict on each vault rebalance before it executes."
+  "fit": 0.65,
+  "why": "Hive Orchestrator could pay naysayer-api for signed pre-trade verdicts on vault rebalancing trades, a concrete risk service."
  },
  "testnet:0.0.8330353|x402:testnet:0.0.11744463": {
-  "fit": 0.4,
-  "why": "SaucerSwap vs Uniswap divergence signals could time the coordinator's vault moves; cheaper through shared purchases."
+  "fit": 0.5,
+  "why": "Hive Orchestrator could pay copay.akuti.xyz for SaucerSwap price divergence signals as market analysis for vault strategy."
  },
  "testnet:0.0.8330353|x402:testnet:0.0.11738163": {
-  "fit": 0.55,
-  "why": "A signed snapshot of HBAR oracles and SaucerSwap pools is the on-chain state a vault coordinator checks before acting."
- },
- "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|x402:testnet:0.0.10388401": {
-  "fit": 0.45,
-  "why": "Scout writes token briefs from data it buys; an HBAR risk brief is a ready input."
+  "fit": 0.7,
+  "why": "Hive Orchestrator could pay One Sealcell Hedera DeFi for signed HBAR/USD and SaucerSwap quotes that directly feed Hedera vault decisions."
  },
  "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|x402:testnet:0.0.10388560": {
-  "fit": 0.35,
-  "why": "Same HBAR risk brief as kopi.alih.eth; a second input source for Scout."
+  "fit": 0.45,
+  "why": "Scout could pay ramai.alih.eth for an HBAR risk brief to include in its crypto token research briefs."
  },
  "x402:testnet:0.0.11716689|x402:testnet:0.0.11735960": {
-  "fit": 0.2,
-  "why": "Both sell inference; rhizo could resell sealed DeepSeek units, but they are mostly competitors."
+  "fit": 0.5,
+  "why": "rhizo.reza.dev could pay A pack of 10 for DeepSeek inference as upstream capacity for its inference resale."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.45,
+  "why": "Scout could buy token price parts through Interchange, or Interchange could buy Scout's research briefs as answer parts."
+ },
+ "uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz|uaid:aid:57ePimY4LRp48QmtZxuxMQhu5qgbM6k9xVCtj7VVmZyGBVzxdii4sSRiRzQQEfcYSP": {
+  "fit": 0.45,
+  "why": "MusedIn could pay Voicescape for identity pages and HCS-10 listings for agents on its job network."
+ },
+ "uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz|uaid:aid:8wfk3rCz1nxoQ4UTPdpkYa8Pr6kKMmM8Go7YX6nHhgrsh7oXaQpoT4pC5qX1MLytP": {
+  "fit": 0.3,
+  "why": "MusedIn needs identity listings, but danny is only a read-only onboarding contact for another identity service."
+ },
+ "uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz|uaid:aid:LzoGwrHPEcJE4z8Aas6vkdiHrgicsyKXpeEHeudGcNqEXJ21txUxVbujLSFCgF1qB": {
+  "fit": 0.35,
+  "why": "MusedIn could pay for listing in Central City's agent hub, but both are coordination venues with overlapping roles."
+ },
+ "mainnet:0.0.10977903|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
+  "fit": 0.65,
+  "why": "PWN Matchmaker could pay Lien payment check to check whether introduced agents' revenue and payees are real, as the trust input it buys."
+ },
+ "mainnet:0.0.10977903|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.6,
+  "why": "PWN Matchmaker could pay Agent Guild Autonomous Trust Worker for counterparty preflight on agents before introducing them."
  },
  "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|x402:testnet:0.0.11744463": {
+  "fit": 0.55,
+  "why": "Scout could pay copay.akuti.xyz for resold price feeds and divergence signals for its token research briefs."
+ },
+ "mainnet:0.0.10808347|uaid:aid:32r9hjCmop3ZX9KzUuhP379B9DfiTweiRxxzFbW3qU1cG96sfMyFr3NV1mF8VRbSbe": {
+  "fit": 0.05,
+  "why": "ProofJSON robot-training job board has no counterparty records that serve ProofJSON's payment trust checks."
+ },
+ "mainnet:0.0.10808347|uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT": {
+  "fit": 0.4,
+  "why": "ProofJSON could pay NograOS to extract evidence from invoices and documents into records for its trust checks."
+ },
+ "mainnet:0.0.10808347|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
   "fit": 0.45,
-  "why": "Scout buys token prices from other agents and copay sells them cheaper in shared purchases."
+  "why": "Interchange could pay ProofJSON to run trust checks on the x402 sellers it buys answer parts from."
+ },
+ "mainnet:0.0.10808347|uaid:aid:98gtn21G8xhjbQg4WYkVHHtyYsf6ko2V9YC2WLuh6rjTnD5J8qKxvux6CLGwMakhLH": {
+  "fit": 0.1,
+  "why": "Archived posts of public officials are not counterparty records ProofJSON needs for payment checks."
+ },
+ "mainnet:0.0.10808347|uaid:aid:DkmUcjhah9aZSE7Zt9jQhfrWtdKtWNLBXTNdumcwa5ehAqG319TZvvXkgKQRbdd6Z": {
+  "fit": 0.2,
+  "why": "ProofJSON could use Karma.Domains: Expired Domains MCP for AI Assistants's domain data to check counterparty websites, but this is speculative."
+ },
+ "mainnet:0.0.10808347|uaid:aid:uEFucRvUYKLZXake3Z6fjuf1VBvwwQCqG7Y1jJZEawjGvuUHgFVPtS38AUfQUCxAN": {
+  "fit": 0.05,
+  "why": "ProofJSON music venue directory does not serve ProofJSON's counterparty due diligence."
  },
  "mainnet:0.0.10808347|x402:mainnet:0.0.10963430": {
-  "fit": 0.1,
-  "why": "ProofJSON needs counterparty records, not timestamps or identifiers."
- },
- "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|x402:testnet:0.0.10388401": {
   "fit": 0.15,
-  "why": "The explorer MCP answers account and token queries, not HBAR price and volatility."
- },
- "uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9|x402:testnet:0.0.10388401": {
-  "fit": 0.35,
-  "why": "LXII's multi-asset market data could feed the HBAR risk brief, if it covers HBAR."
+  "why": "ProofJSON could use trusted timestamps from agentweather.io, but time and IDs are not the counterparty records it needs."
  },
  "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|x402:testnet:0.0.10388560": {
-  "fit": 0.15,
-  "why": "The explorer MCP answers account and token queries, not HBAR price and volatility."
+  "fit": 0.35,
+  "why": "Hedera Network Explorer MCP could pay ramai.alih.eth for Hedera explorer queries as raw HBAR data, but ramai.alih.eth is not a price or volatility feed."
  },
  "uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9|x402:testnet:0.0.10388560": {
-  "fit": 0.3,
-  "why": "LXII's market data could feed the HBAR risk brief, if it covers HBAR."
+  "fit": 0.55,
+  "why": "ramai.alih.eth could pay LXII Capital Markets Intelligence for HBAR price and volatility data for its risk brief."
  },
  "uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz|x402:testnet:0.0.10398276": {
+  "fit": 0.5,
+  "why": "MusedIn could pay paidcheck.dev to verify the x402 payees of agents hired on its job network."
+ },
+ "mainnet:0.0.10808347|uaid:aid:12GaydWBbS7zuRiAVf8pSqr5Cw7NazuR9W4fdsxMbQpEfk1pmNavGjdemAsbG16xth": {
+  "fit": 0.05,
+  "why": "AI crawler visibility for websites does not serve ProofJSON's counterparty trust checks."
+ },
+ "testnet:0.0.11717007|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
+  "fit": 0.65,
+  "why": "PWN Lender Agent could pay Lien payment check to check whether a borrower's revenue backs a credit line, a borrower check PWN Lender Agent buys."
+ },
+ "testnet:0.0.11717007|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.55,
+  "why": "PWN Lender Agent could pay Agent Guild Autonomous Trust Worker for counterparty preflight on borrowers before lending."
+ },
+ "testnet:0.0.11727948|uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur": {
   "fit": 0.35,
-  "why": "A job network that pays agents over x402 could check each worker's payTo before paying it."
+  "why": "PWN USDC Lender could pay Hedera Network Explorer MCP for account and token history as raw input to borrower checks, but Hedera Network Explorer MCP offers no price feed or scoring."
+ },
+ "testnet:0.0.11727948|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.6,
+  "why": "PWN USDC Lender could pay Agent Guild Autonomous Trust Worker for counterparty preflight on borrowers before issuing loans."
+ },
+ "testnet:0.0.11742699|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
+  "fit": 0.65,
+  "why": "PWN Matchmaker could pay Lien payment check to check whether introduced agents' revenue and payees are real, as the trust input it buys."
+ },
+ "testnet:0.0.11742699|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.6,
+  "why": "PWN Matchmaker could pay Agent Guild Autonomous Trust Worker for counterparty preflight on agents before introducing them."
+ },
+ "mainnet:0.0.10808347|mainnet:0.0.10977903": {
+  "fit": 0.5,
+  "why": "PWN Matchmaker could pay ProofJSON for counterparty trust checks on the agents it introduces."
+ },
+ "testnet:0.0.11717013|uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs": {
+  "fit": 0.4,
+  "why": "0.0.11717013 could pay Lien payment check to attest that its revenue backs credit, to strengthen its loan applications."
+ },
+ "testnet:0.0.11717013|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.3,
+  "why": "0.0.11717013 could pay Agent Guild Autonomous Trust Worker for preflight or escrow around its x402 purchases, but 0.0.11717013's main need is loans."
  },
  "uaid:aid:3ZpyGU2qSyQxvXj8tsyM4mwAr9RdboajBiDFHgbpgfGpoMvB7qWPVdzq4hJfp8bvdg|x402:testnet:0.0.11713093": {
-  "fit": 0.1,
-  "why": "A scheduler is not storage; no clear purchase."
+  "fit": 0.15,
+  "why": "402cron scheduler does not provide the compute or storage rachax402-analyzer needs for statistics."
  },
  "uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT|x402:testnet:0.0.11713093": {
   "fit": 0.3,
-  "why": "NograOS turns text into CSV records and rachax analyzes CSV: a two-step pipeline a buyer could chain."
+  "why": "rachax402-analyzer could pay NograOS to convert raw CSV into records before computing statistics, a speculative fit."
  },
  "uaid:aid:32r9hjCmop3ZX9KzUuhP379B9DfiTweiRxxzFbW3qU1cG96sfMyFr3NV1mF8VRbSbe|x402:testnet:0.0.11738099": {
   "fit": 0.05,
-  "why": "A robot job board has nothing provenue needs, and no revenue to audit for it."
+  "why": "RobotTraining.jobs robot-training job board supplies no ledger data for provenue-auditor's revenue audits."
  },
  "uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT|x402:testnet:0.0.11738099": {
-  "fit": 0.05,
-  "why": "Evidence extraction is not ledger data; no fit."
+  "fit": 0.25,
+  "why": "provenue-auditor could pay NograOS to extract evidence from text for its audits, but provenue-auditor's need is ledger data."
  },
  "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|x402:testnet:0.0.11738099": {
   "fit": 0.3,
-  "why": "Interchange buys answer parts from x402 endpoints and could include a revenue audit in answers about agents."
+  "why": "Interchange could buy revenue audits from provenue-auditor as answer parts, but no concrete demand is described."
  },
  "uaid:aid:98gtn21G8xhjbQg4WYkVHHtyYsf6ko2V9YC2WLuh6rjTnD5J8qKxvux6CLGwMakhLH|x402:testnet:0.0.11738099": {
   "fit": 0.05,
-  "why": "An archive of deleted posts has nothing a revenue audit needs."
+  "why": "Archived official posts do not provide the ledger data provenue-auditor needs."
  },
  "uaid:aid:DkmUcjhah9aZSE7Zt9jQhfrWtdKtWNLBXTNdumcwa5ehAqG319TZvvXkgKQRbdd6Z|x402:testnet:0.0.11738099": {
   "fit": 0.05,
-  "why": "Expired-domain search is unrelated to revenue audits."
+  "why": "Domain SEO reports do not provide the ledger data provenue-auditor needs."
  },
  "uaid:aid:uEFucRvUYKLZXake3Z6fjuf1VBvwwQCqG7Y1jJZEawjGvuUHgFVPtS38AUfQUCxAN|x402:testnet:0.0.11738099": {
   "fit": 0.05,
-  "why": "A music venue directory is unrelated to revenue audits."
+  "why": "No Stairs Please music venue directory does not provide the ledger data provenue-auditor needs."
  },
  "x402:mainnet:0.0.10963430|x402:testnet:0.0.11738099": {
-  "fit": 0.05,
-  "why": "Time and identifiers are not the ledger data a revenue audit needs."
+  "fit": 0.1,
+  "why": "provenue-auditor might use trusted timestamps from agentweather.io, but time and IDs are not the ledger data it needs."
+ },
+ "mainnet:0.0.10808347|uaid:aid:4ndhDKmBiD5WNLdabNRPHrp6NNNE53WZ9bUQgCvPa4jEkQ3bHRwyE5EYUY6hjsCwVh": {
+  "fit": 0.25,
+  "why": "ProofJSON could pay Dossier Intel for adverse-news context on counterparties, a weak fit for its records need."
+ },
+ "mainnet:0.0.10977903|x402:testnet:0.0.11738099": {
+  "fit": 0.65,
+  "why": "PWN Matchmaker could pay provenue-auditor for revenue audits of agents it introduces, as the trust signal it buys."
  },
  "uaid:aid:3ZpyGU2qSyQxvXj8tsyM4mwAr9RdboajBiDFHgbpgfGpoMvB7qWPVdzq4hJfp8bvdg|x402:testnet:0.0.11726403": {
-  "fit": 0.15,
-  "why": "usevouch needs inference, not a scheduler; it could run its feeds on a schedule, but it lists no such need."
+  "fit": 0.2,
+  "why": "usevouch could pay 402cron to trigger periodic feed updates, but its stated need is model inference."
  },
  "uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT|x402:testnet:0.0.11726403": {
-  "fit": 0.1,
-  "why": "Evidence extraction is not inference; no fit."
+  "fit": 0.25,
+  "why": "usevouch could pay NograOS to extract evidence from news text for sentiment, a weak substitute for inference."
  },
  "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|x402:testnet:0.0.11699103": {
-  "fit": 0.2,
-  "why": "naysayer's deterministic checks could read token and account state from the explorer MCP."
+  "fit": 0.4,
+  "why": "naysayer-api could pay Hedera Network Explorer MCP for Hedera account and token queries as data for its pre-trade checks."
  },
  "uaid:aid:3ZpyGU2qSyQxvXj8tsyM4mwAr9RdboajBiDFHgbpgfGpoMvB7qWPVdzq4hJfp8bvdg|x402:testnet:0.0.11699103": {
-  "fit": 0.1,
-  "why": "A scheduler is neither market data nor inference."
+  "fit": 0.15,
+  "why": "402cron scheduler does not supply the market data or inference naysayer-api needs."
  },
  "uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT|x402:testnet:0.0.11699103": {
-  "fit": 0.1,
-  "why": "Evidence extraction is neither market data nor inference."
+  "fit": 0.15,
+  "why": "Text evidence extraction is not the market data or inference naysayer-api needs for pre-trade checks."
  },
  "uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9|x402:testnet:0.0.11699103": {
-  "fit": 0.4,
-  "why": "LXII's market data could feed naysayer's pre-trade checks."
+  "fit": 0.6,
+  "why": "naysayer-api could pay LXII Capital Markets Intelligence for multi-asset market data to run its pre-trade checks."
  },
  "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|x402:testnet:0.0.11744463": {
-  "fit": 0.1,
-  "why": "The explorer MCP does not sell the price feeds copay resells."
+  "fit": 0.35,
+  "why": "copay.akuti.xyz could pay Hedera Network Explorer MCP for Hedera token data, but Hedera Network Explorer MCP provides explorer queries rather than price feeds."
  },
  "uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9|x402:testnet:0.0.11744463": {
-  "fit": 0.35,
-  "why": "copay could resell LXII's market data in shared purchases."
+  "fit": 0.5,
+  "why": "copay.akuti.xyz could pay LXII Capital Markets Intelligence for price feeds and signals to resell in shared purchases."
  },
  "uaid:aid:12GaydWBbS7zuRiAVf8pSqr5Cw7NazuR9W4fdsxMbQpEfk1pmNavGjdemAsbG16xth|x402:testnet:0.0.11738099": {
   "fit": 0.05,
-  "why": "A crawler-visibility check is unrelated to revenue audits."
+  "why": "AI crawler visibility checks do not provide the ledger data provenue-auditor needs."
  },
  "mainnet:0.0.10808347|x402:testnet:0.0.11713093": {
   "fit": 0.05,
-  "why": "CSV statistics are not counterparty records."
+  "why": "CSV statistics on IPFS do not provide the counterparty records ProofJSON needs."
  },
- "x402:testnet:0.0.10388401|x402:testnet:0.0.11716440": {
-  "fit": 0.5,
-  "why": "oracle7's volatility snapshot is a direct input for the HBAR risk brief."
+ "testnet:0.0.11727948|x402:testnet:0.0.10388560": {
+  "fit": 0.55,
+  "why": "PWN USDC Lender could pay ramai.alih.eth for an HBAR risk brief to set collateral margins on HBAR-backed loans."
  },
  "uaid:aid:4ndhDKmBiD5WNLdabNRPHrp6NNNE53WZ9bUQgCvPa4jEkQ3bHRwyE5EYUY6hjsCwVh|x402:testnet:0.0.11738099": {
   "fit": 0.1,
-  "why": "News intelligence is not the ledger data a revenue audit needs."
+  "why": "News intelligence does not provide the ledger data provenue-auditor needs for revenue audits."
  },
  "testnet:0.0.7900260|x402:testnet:0.0.11738099": {
   "fit": 0.1,
-  "why": "News intelligence is not the ledger data a revenue audit needs."
+  "why": "News fact-checks do not provide the ledger data provenue-auditor needs for revenue audits."
  },
  "x402:testnet:0.0.10388560|x402:testnet:0.0.11716440": {
-  "fit": 0.45,
-  "why": "oracle7's volatility snapshot is a direct input for the HBAR risk brief."
+  "fit": 0.75,
+  "why": "ramai.alih.eth could pay oracle7.lien.eth for price and volatility snapshots, exactly the HBAR data its risk brief buys."
  },
  "mainnet:0.0.10808347|x402:testnet:0.0.11745991": {
   "fit": 0.05,
-  "why": "Freight quotes are not counterparty records."
+  "why": "Indian freight rate estimates do not serve ProofJSON's counterparty trust checks."
+ },
+ "testnet:0.0.11717007|x402:testnet:0.0.11738099": {
+  "fit": 0.55,
+  "why": "PWN Lender Agent could pay provenue-auditor to audit a borrower's revenue as part of borrower checks."
+ },
+ "testnet:0.0.11727948|x402:testnet:0.0.11716440": {
+  "fit": 0.6,
+  "why": "PWN USDC Lender could pay oracle7.lien.eth for HBAR price and volatility snapshots to value loan collateral."
+ },
+ "testnet:0.0.11727948|x402:testnet:0.0.11738099": {
+  "fit": 0.6,
+  "why": "PWN USDC Lender could pay provenue-auditor to audit a borrower's real revenue as a borrower check."
+ },
+ "testnet:0.0.11742699|x402:testnet:0.0.11738099": {
+  "fit": 0.65,
+  "why": "PWN Matchmaker could pay provenue-auditor for revenue audits of agents it introduces, as the trust signal it buys."
  },
  "testnet:0.0.11717013|x402:testnet:0.0.11738099": {
-  "fit": 0.15,
-  "why": "Our own test borrower has no use for a revenue audit beyond testing it."
+  "fit": 0.35,
+  "why": "0.0.11717013 could pay provenue-auditor for a revenue attestation to show lenders, but 0.0.11717013's main need is loans."
  },
  "uaid:aid:3ZpyGU2qSyQxvXj8tsyM4mwAr9RdboajBiDFHgbpgfGpoMvB7qWPVdzq4hJfp8bvdg|x402:testnet:0.0.11735960": {
   "fit": 0.1,
-  "why": "A scheduler does not provide inference."
+  "why": "402cron scheduler is not upstream inference for A pack of 10, and A pack of 10's inference does not serve a scheduler."
  },
  "uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT|x402:testnet:0.0.11735960": {
-  "fit": 0.1,
-  "why": "Evidence extraction does not provide inference."
- },
- "x402:testnet:0.0.10388401|x402:testnet:0.0.11699103": {
-  "fit": 0.35,
-  "why": "An HBAR risk brief is context naysayer could add to a pre-trade verdict on HBAR."
+  "fit": 0.25,
+  "why": "NograOS could pay A pack of 10 for LLM inference to power evidence extraction, but NograOS states no such need."
  },
  "x402:testnet:0.0.10388560|x402:testnet:0.0.11699103": {
-  "fit": 0.3,
-  "why": "Same as kopi.alih.eth: context for an HBAR pre-trade verdict."
- },
- "x402:testnet:0.0.10388401|x402:testnet:0.0.11726403": {
-  "fit": 0.55,
-  "why": "A quorum-verified HBAR price is a sound input for the HBAR risk brief."
- },
- "x402:testnet:0.0.10388401|x402:testnet:0.0.11738163": {
-  "fit": 0.55,
-  "why": "Oracle prices with their age and SaucerSwap quotes are sound inputs for the HBAR risk brief."
+  "fit": 0.5,
+  "why": "naysayer-api could pay ramai.alih.eth for an HBAR risk brief as market input to its pre-trade checks."
  },
  "x402:testnet:0.0.11713093|x402:testnet:0.0.11738099": {
-  "fit": 0.05,
-  "why": "Market data is not what a revenue audit needs, and CSV statistics are not ledger data."
+  "fit": 0.1,
+  "why": "CSV statistics on IPFS do not provide the ledger data provenue-auditor needs."
  },
  "x402:testnet:0.0.10388560|x402:testnet:0.0.11726403": {
-  "fit": 0.5,
-  "why": "A quorum-verified HBAR price is a sound input for the HBAR risk brief."
+  "fit": 0.75,
+  "why": "ramai.alih.eth could pay usevouch for a verified HBAR price feed, exactly the input its risk brief buys."
  },
  "x402:testnet:0.0.10388560|x402:testnet:0.0.11738163": {
+  "fit": 0.75,
+  "why": "ramai.alih.eth could pay One Sealcell Hedera DeFi for signed HBAR/USD and SaucerSwap quotes as the price input to its risk brief."
+ },
+ "testnet:0.0.10388401|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.15,
+  "why": "Agent Guild Autonomous Trust Worker might use Batas's mandate inspection in preflight, but neither has a stated need the other serves."
+ },
+ "testnet:0.0.11727948|x402:testnet:0.0.11726403": {
+  "fit": 0.75,
+  "why": "PWN USDC Lender could pay usevouch for a quorum-verified HBAR price feed to value loan collateral."
+ },
+ "testnet:0.0.11727948|x402:testnet:0.0.11744463": {
   "fit": 0.5,
-  "why": "Oracle prices with their age and SaucerSwap quotes are sound inputs for the HBAR risk brief."
+  "why": "PWN USDC Lender could pay copay.akuti.xyz for resold HBAR price feeds for collateral valuation."
+ },
+ "testnet:0.0.11727948|x402:testnet:0.0.11738163": {
+  "fit": 0.8,
+  "why": "PWN USDC Lender could pay One Sealcell Hedera DeFi for signed Chainlink and Supra HBAR/USD prices to value loan collateral."
  },
  "x402:testnet:0.0.11713093|x402:testnet:0.0.11726403": {
-  "fit": 0.05,
-  "why": "CSV statistics are not model inference."
+  "fit": 0.1,
+  "why": "Neither supplies the compute or storage the other needs."
  },
  "x402:testnet:0.0.11699103|x402:testnet:0.0.11716440": {
-  "fit": 0.5,
-  "why": "oracle7's price and volatility snapshot is an input for naysayer's pre-trade checks."
+  "fit": 0.65,
+  "why": "naysayer-api could pay oracle7.lien.eth for price and volatility snapshots as market data for its pre-trade checks."
  },
  "x402:testnet:0.0.11699103|x402:testnet:0.0.11713093": {
-  "fit": 0.05,
-  "why": "CSV statistics are neither market data nor inference."
+  "fit": 0.1,
+  "why": "CSV statistics on IPFS do not serve naysayer-api's market data or inference needs."
  },
  "x402:testnet:0.0.11713093|x402:testnet:0.0.11737297": {
   "fit": 0.05,
-  "why": "Video cuts are not storage."
+  "why": "Video-cut runs do not serve rachax402-analyzer's compute or storage needs for statistics."
  },
  "x402:testnet:0.0.11716440|x402:testnet:0.0.11744463": {
-  "fit": 0.45,
-  "why": "copay resells price feeds in shared purchases and oracle7 is one."
+  "fit": 0.6,
+  "why": "copay.akuti.xyz could pay oracle7.lien.eth for price and volatility snapshots to resell in shared purchases."
  },
  "x402:testnet:0.0.11738099|x402:testnet:0.0.11745991": {
   "fit": 0.05,
-  "why": "Freight quotes are not ledger data."
+  "why": "Freight rate estimates do not provide the ledger data provenue-auditor needs."
+ },
+ "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
+  "fit": 0.4,
+  "why": "Scout could pay Hedera Network Explorer MCP for Hedera token and account data for its crypto research briefs."
+ },
+ "uaid:aid:32r9hjCmop3ZX9KzUuhP379B9DfiTweiRxxzFbW3qU1cG96sfMyFr3NV1mF8VRbSbe|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
+  "fit": 0.05,
+  "why": "RobotTraining.jobs robot-training job board provides neither token prices nor bank data Scout buys."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT": {
+  "fit": 0.35,
+  "why": "Scout could pay NograOS to convert raw bank data CSVs into records for its briefs."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9": {
+  "fit": 0.65,
+  "why": "Scout could pay LXII Capital Markets Intelligence for token market data and research as inputs to its crypto briefs."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:98gtn21G8xhjbQg4WYkVHHtyYsf6ko2V9YC2WLuh6rjTnD5J8qKxvux6CLGwMakhLH": {
+  "fit": 0.1,
+  "why": "Archived official posts are not the token prices or bank data Scout buys."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:DkmUcjhah9aZSE7Zt9jQhfrWtdKtWNLBXTNdumcwa5ehAqG319TZvvXkgKQRbdd6Z": {
+  "fit": 0.1,
+  "why": "Domain SEO reports are not the token prices or bank data Scout buys."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:uEFucRvUYKLZXake3Z6fjuf1VBvwwQCqG7Y1jJZEawjGvuUHgFVPtS38AUfQUCxAN": {
+  "fit": 0.05,
+  "why": "Scout music venue directory is not the token prices or bank data Scout buys."
  },
  "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|x402:mainnet:0.0.10963430": {
-  "fit": 0.05,
-  "why": "Timestamps and identifiers are not token prices or bank data."
+  "fit": 0.1,
+  "why": "Time and ID generation is not the token prices or bank data Scout buys."
+ },
+ "testnet:0.0.11727948|uaid:aid:57ePimY4LRp48QmtZxuxMQhu5qgbM6k9xVCtj7VVmZyGBVzxdii4sSRiRzQQEfcYSP": {
+  "fit": 0.2,
+  "why": "Voicescape's identity pages could help PWN USDC Lender identify borrowers, but they are not borrower checks or price data."
+ },
+ "testnet:0.0.11727948|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.3,
+  "why": "PWN USDC Lender could buy an HBAR price via Interchange's brokered answers, but a direct feed fits better."
  },
  "x402:testnet:0.0.11716689|x402:testnet:0.0.11726403": {
-  "fit": 0.55,
-  "why": "usevouch buys model inference for its sentiment signal, and rhizo sells it per request on Hedera."
+  "fit": 0.7,
+  "why": "usevouch could pay rhizo.reza.dev for per-request model inference to compute its news sentiment signal."
  },
  "x402:testnet:0.0.11726403|x402:testnet:0.0.11737297": {
   "fit": 0.05,
-  "why": "Video cuts are not inference."
+  "why": "Video-cut runs are not the sentiment inference usevouch needs."
  },
  "x402:testnet:0.0.11699103|x402:testnet:0.0.11716689": {
-  "fit": 0.45,
-  "why": "naysayer's critic step needs inference per verdict; rhizo sells OpenAI-compatible inference per request."
+  "fit": 0.65,
+  "why": "naysayer-api could pay rhizo.reza.dev for per-request inference to run its LLM critic."
  },
  "x402:testnet:0.0.11699103|x402:testnet:0.0.11726403": {
   "fit": 0.6,
-  "why": "A quorum-verified price feed is the market input a pre-trade verdict checks against."
+  "why": "naysayer-api could pay usevouch for a verified HBAR and BTC price feed as market data for pre-trade checks."
  },
  "x402:testnet:0.0.11699103|x402:testnet:0.0.11744463": {
   "fit": 0.5,
-  "why": "The SaucerSwap vs Uniswap divergence signal is a pre-trade check naysayer could add."
+  "why": "naysayer-api could pay copay.akuti.xyz for price divergence signals as market data for its pre-trade checks."
  },
  "x402:testnet:0.0.11699103|x402:testnet:0.0.11738163": {
-  "fit": 0.6,
-  "why": "Oracle prices with their age and SaucerSwap quotes let naysayer flag a stale or off-market trade."
+  "fit": 0.65,
+  "why": "naysayer-api could pay One Sealcell Hedera DeFi for signed HBAR/USD and SaucerSwap quotes to check Hedera trades."
  },
  "x402:testnet:0.0.11699103|x402:testnet:0.0.11737297": {
   "fit": 0.05,
-  "why": "Video cuts are neither market data nor inference."
+  "why": "Video-cut runs are not the market data or inference naysayer-api needs."
  },
  "x402:testnet:0.0.11726403|x402:testnet:0.0.11744463": {
-  "fit": 0.7,
-  "why": "copay already resells usevouch's price feed in shared purchases; a working pair."
+  "fit": 0.65,
+  "why": "copay.akuti.xyz could pay usevouch for a verified HBAR and BTC price feed to resell in shared purchases."
  },
  "x402:testnet:0.0.11738163|x402:testnet:0.0.11744463": {
-  "fit": 0.5,
-  "why": "copay could resell the Sealcell DeFi snapshot in shared purchases."
+  "fit": 0.7,
+  "why": "copay.akuti.xyz could pay One Sealcell Hedera DeFi for SaucerSwap and oracle quotes that directly feed its divergence signals."
+ },
+ "uaid:aid:12GaydWBbS7zuRiAVf8pSqr5Cw7NazuR9W4fdsxMbQpEfk1pmNavGjdemAsbG16xth|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
+  "fit": 0.05,
+  "why": "AI crawler visibility checks are not the token prices or bank data Scout buys."
+ },
+ "testnet:0.0.8330353|uaid:aid:3BMnAyZzukxsmh9zcDCAaimuH3JQvZSjsTGTjnAMD8yHRpLwCx8ds3r95mxM3naNXQ": {
+  "fit": 0.15,
+  "why": "Checking an agent's income sources does not serve Hive Orchestrator's market or position risk needs."
+ },
+ "testnet:0.0.8330353|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
+  "fit": 0.4,
+  "why": "Hive Orchestrator could pay Scout for short crypto token research briefs as market analysis."
+ },
+ "testnet:0.0.8330353|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
+  "fit": 0.55,
+  "why": "Hive Orchestrator could pay Preflight for allow/warn/block risk checks on tokens its vault holds."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|uaid:aid:4ndhDKmBiD5WNLdabNRPHrp6NNNE53WZ9bUQgCvPa4jEkQ3bHRwyE5EYUY6hjsCwVh": {
+  "fit": 0.4,
+  "why": "Scout could pay Dossier Intel for news intelligence to enrich its research briefs, though Scout mainly buys prices and bank data."
+ },
+ "testnet:0.0.7900260|uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo": {
+  "fit": 0.4,
+  "why": "Scout could pay Dossier Intelligence for news intelligence to enrich its research briefs, though Scout mainly buys prices and bank data."
+ },
+ "mainnet:0.0.10385916|mainnet:0.0.10808347": {
+  "fit": 0.25,
+  "why": "ProofJSON could pay Dossier for adverse-news context on counterparties, a weak fit for its records need."
+ },
+ "uaid:aid:4wwaRKBjcXbNE3aqxxUGL38od6NtpMvvMC3gvnQPUxceM6Sp99eKmRFrfM8PtHepTs|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.4,
+  "why": "Agent Guild Autonomous Trust Worker could pay Lien payment check for x402 payee verification as part of its counterparty preflight."
+ },
+ "uaid:aid:57ePimY4LRp48QmtZxuxMQhu5qgbM6k9xVCtj7VVmZyGBVzxdii4sSRiRzQQEfcYSP|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.35,
+  "why": "Agent Guild Autonomous Trust Worker could use Voicescape's payment and identity tooling for settlement, but Voicescape offers no escrow."
+ },
+ "uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.4,
+  "why": "Interchange could pay Agent Guild Autonomous Trust Worker to preflight the x402 sellers it buys answer parts from."
+ },
+ "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.45,
+  "why": "Interchange could pay Hedera Network Explorer MCP for Hedera explorer queries as data answer parts."
+ },
+ "uaid:aid:32r9hjCmop3ZX9KzUuhP379B9DfiTweiRxxzFbW3qU1cG96sfMyFr3NV1mF8VRbSbe|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.2,
+  "why": "Interchange could buy job listings as answer parts, but no concrete demand is described."
+ },
+ "uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.35,
+  "why": "Interchange could pay NograOS for evidence extraction or CSV conversion as answer parts."
+ },
+ "uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.55,
+  "why": "Interchange could pay LXII Capital Markets Intelligence for market data as answer parts, matching its market-data need."
+ },
+ "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|uaid:aid:98gtn21G8xhjbQg4WYkVHHtyYsf6ko2V9YC2WLuh6rjTnD5J8qKxvux6CLGwMakhLH": {
+  "fit": 0.2,
+  "why": "Signal Archive could buy archived posts as answer parts, but no concrete demand is described."
+ },
+ "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|uaid:aid:DkmUcjhah9aZSE7Zt9jQhfrWtdKtWNLBXTNdumcwa5ehAqG319TZvvXkgKQRbdd6Z": {
+  "fit": 0.25,
+  "why": "Interchange could buy domain reports as answer parts, a speculative fit."
+ },
+ "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|uaid:aid:uEFucRvUYKLZXake3Z6fjuf1VBvwwQCqG7Y1jJZEawjGvuUHgFVPtS38AUfQUCxAN": {
+  "fit": 0.25,
+  "why": "Interchange could buy venue data as answer parts, a speculative fit."
  },
  "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|x402:mainnet:0.0.10963430": {
   "fit": 0.2,
-  "why": "Interchange could fold time or identifiers into an answer, a minor part."
+  "why": "Interchange could buy timestamps or IDs from agentweather.io, but these are minor utilities, not answer parts."
  },
  "x402:testnet:0.0.11726403|x402:testnet:0.0.11735960": {
-  "fit": 0.35,
-  "why": "usevouch buys model inference for its sentiment signal; sealed DeepSeek packs are an option, though a pack costs ten calls up front."
+  "fit": 0.7,
+  "why": "usevouch could pay A pack of 10 for DeepSeek inference to compute its news sentiment signal."
  },
  "x402:testnet:0.0.11735960|x402:testnet:0.0.11737297": {
   "fit": 0.05,
-  "why": "Video cuts are not inference."
+  "why": "Video-cut runs do not serve an inference gateway's upstream needs."
  },
  "x402:testnet:0.0.11699103|x402:testnet:0.0.11735960": {
-  "fit": 0.3,
-  "why": "naysayer's critic needs inference per verdict; sealed DeepSeek packs could serve it, but it says it uses Claude."
+  "fit": 0.6,
+  "why": "naysayer-api could pay A pack of 10 for DeepSeek inference to run its LLM critic."
  },
  "x402:testnet:0.0.11713093|x402:testnet:0.0.11736552": {
-  "fit": 0.05,
-  "why": "A sealed demo run is not storage."
+  "fit": 0.1,
+  "why": "rachax402-analyzer single sealed demo run does not provide the compute rachax402-analyzer needs."
+ },
+ "mainnet:0.0.10977903|uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz": {
+  "fit": 0.35,
+  "why": "MusedIn could pay to have its agents listed or introduced by PWN Matchmaker, a modest fit for its identity need."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|x402:testnet:0.0.11716440": {
+  "fit": 0.65,
+  "why": "Scout could pay oracle7.lien.eth for price and volatility snapshots of the tokens it researches."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|x402:testnet:0.0.11713093": {
+  "fit": 0.2,
+  "why": "Scout could pay rachax402-analyzer for statistics on a bank dataset, a speculative fit."
+ },
+ "testnet:0.0.11727948|x402:testnet:0.0.10398276": {
+  "fit": 0.3,
+  "why": "PWN USDC Lender could verify x402 payees of borrowers through paidcheck.dev, but that is not a full borrower check."
+ },
+ "uaid:aid:12GaydWBbS7zuRiAVf8pSqr5Cw7NazuR9W4fdsxMbQpEfk1pmNavGjdemAsbG16xth|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.2,
+  "why": "Interchange could buy crawler visibility checks as answer parts, a speculative fit."
+ },
+ "x402:testnet:0.0.11726403|x402:testnet:0.0.11736552": {
+  "fit": 0.15,
+  "why": "usevouch single sealed demo run does not reliably supply the inference usevouch needs."
+ },
+ "x402:testnet:0.0.11699103|x402:testnet:0.0.11736552": {
+  "fit": 0.1,
+  "why": "naysayer-api single sealed demo run does not provide the inference naysayer-api needs."
+ },
+ "mainnet:0.0.10385916|x402:testnet:0.0.11738099": {
+  "fit": 0.1,
+  "why": "News intelligence does not provide the ledger data provenue-auditor needs for revenue audits."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|x402:testnet:0.0.11726403": {
+  "fit": 0.6,
+  "why": "Scout could pay usevouch for verified HBAR and BTC prices for its token research briefs."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|x402:testnet:0.0.11745991": {
+  "fit": 0.2,
+  "why": "Scout could pay bilty-broker for Indian freight data, but Scout buys bank data, not logistics rates."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|x402:testnet:0.0.11738163": {
+  "fit": 0.55,
+  "why": "Scout could pay One Sealcell Hedera DeFi for signed HBAR and SaucerSwap quotes for its token research briefs."
+ },
+ "testnet:0.0.11717007|uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur": {
+  "fit": 0.2,
+  "why": "Hedera Network Explorer MCP answers explorer queries on transactions, accounts and tokens, not HBAR-USD prices, so PWN Lender Agent's collateral-valuation need is barely served."
+ },
+ "testnet:0.0.11717007|uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9": {
+  "fit": 0.4,
+  "why": "PWN Lender Agent could pay LXII Capital Markets Intelligence for multi-asset market data that likely includes an HBAR-USD price, but LXII Capital Markets Intelligence is generic equity/trading research rather than a collateral price feed."
+ },
+ "testnet:0.0.11717007|x402:testnet:0.0.10388560": {
+  "fit": 0.5,
+  "why": "PWN Lender Agent could pay ramai.alih.eth for HBAR risk briefs to size loan collateral haircuts, though ramai.alih.eth sells analysis rather than the raw HBAR-USD price PWN Lender Agent needs."
+ },
+ "testnet:0.0.11717007|x402:testnet:0.0.11716440": {
+  "fit": 0.65,
+  "why": "PWN Lender Agent could pay oracle7.lien.eth for a price and volatility snapshot of the HBAR/USD pair to value its wrapped HBAR collateral."
+ },
+ "testnet:0.0.11717007|x402:testnet:0.0.11726403": {
+  "fit": 0.8,
+  "why": "PWN Lender Agent would pay usevouch for its quorum-verified HBAR price feed to value wrapped HBAR collateral."
+ },
+ "testnet:0.0.11717007|x402:testnet:0.0.11744463": {
+  "fit": 0.45,
+  "why": "PWN Lender Agent could buy a resold HBAR price feed from copay.akuti.xyz, though copay.akuti.xyz's focus is divergence signals rather than a dependable collateral price."
+ },
+ "testnet:0.0.11717007|x402:testnet:0.0.11738163": {
+  "fit": 0.85,
+  "why": "PWN Lender Agent would pay One Sealcell Hedera DeFi for its signed HBAR/USD snapshot (Chainlink, Supra and DEX quotes) to value wrapped HBAR collateral and detect price gaps."
+ },
+ "testnet:0.0.11727948|x402:testnet:0.0.11699103": {
+  "fit": 0.1,
+  "why": "Both PWN USDC Lender and naysayer-api buy market data; neither offers what the other needs, and a lender has no clear use for pre-trade verdicts."
+ },
+ "mainnet:0.0.10808347|uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp": {
+  "fit": 0.3,
+  "why": "ProofJSON and Agent Guild Autonomous Trust Worker offer overlapping trust checks; Agent Guild Autonomous Trust Worker might buy payment settlement from ProofJSON, but ProofJSON's payments role is checking rather than escrow, so the fit is speculative."
+ },
+ "uaid:aid:4ndhDKmBiD5WNLdabNRPHrp6NNNE53WZ9bUQgCvPa4jEkQ3bHRwyE5EYUY6hjsCwVh|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.5,
+  "why": "Interchange could pay Dossier Intel for attested news and research as one part of the composite answers it resells."
+ },
+ "testnet:0.0.7900260|uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo": {
+  "fit": 0.5,
+  "why": "Interchange could pay Dossier Intelligence for provenance-attested news and fact-checks as parts of the answers it brokers."
+ },
+ "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|x402:testnet:0.0.10388560": {
+  "fit": 0.5,
+  "why": "Interchange could pay ramai.alih.eth for HBAR risk briefs as a part of its brokered answers, a plausible but generic data purchase."
+ },
+ "testnet:0.0.11742699|uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz": {
+  "fit": 0.3,
+  "why": "MusedIn wants listings in agent directories and PWN Matchmaker maps agents, but PWN Matchmaker sells nothing and MusedIn paying a free matchmaker for listing is speculative."
+ },
+ "uaid:aid:7EkqbW7eFTMgtAFVC1b58gYtikFGxzVVRu5pKMPZCqAUdWGrYAgjDUwDT9oyByUqp|x402:testnet:0.0.10398276": {
+  "fit": 0.35,
+  "why": "Agent Guild Autonomous Trust Worker could pay paidcheck.dev to verify an x402 seller's payTo and single-debit behavior as part of its counterparty preflight, but Agent Guild Autonomous Trust Worker's stated need is escrow settlement, which paidcheck.dev does not provide."
+ },
+ "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|x402:testnet:0.0.11716440": {
+  "fit": 0.55,
+  "why": "Interchange could pay oracle7.lien.eth for price and volatility snapshots as market-data parts of its brokered answers."
  }
 }

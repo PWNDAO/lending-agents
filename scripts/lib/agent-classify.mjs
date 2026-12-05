@@ -197,7 +197,7 @@ For each pair return {"id", "fit": 0-1, "why": one sentence naming who would pay
 Be strict: a shared broad category (data, risk, identity) is not enough; the concrete service must serve the buyer's concrete work.
 Answer with JSON only: {"pairs":[...]}`;
 
-const side = (a) => ({ name: a.name, does: a.ai?.summary || (a.bio ?? "").slice(0, 200), buys: a.ai?.buys ?? "", pwn: a.ai?.pwn ?? "none" });
+const side = (a) => ({ name: a.name, does: a.ai?.summary || (a.bio ?? "").slice(0, 200), buys: a.ai?.buys ?? "" });
 
 // pairs: from pairTable(); byId: Map id -> scored agent. Returns Map "a|b" -> { fit, why }.
 export async function judgePairs(pairs, byId, {

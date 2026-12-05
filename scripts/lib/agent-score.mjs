@@ -65,7 +65,7 @@ export function assess(a, now = Date.now()) {
   const age = days(f.created, now);
   const ageText = age === 0 ? "less than a day old" : age === 1 ? "1 day old" : `${age} days old`;
   if (age != null && age < 7) R(5, `its account is ${ageText}`);
-  if (a.net === "testnet" && !a.ours) R(10, "lives on testnet, where no real money moves");
+  if (a.net === "testnet") R(10, "lives on testnet, where no real money moves");
   if (a.ai && a.ai.real < 0.4 && !a.demo) R(15, `reads like a demo or placeholder, not a working service (model: ${a.ai.real})`);
 
   // Evidence of a real counterparty.
@@ -157,9 +157,7 @@ export function demandFor(buyer, seller, byId) {
   const again = overlap([...new Set(bought.flatMap(offersOf))], sells);
   if (again.length && !bought.includes(seller)) why.push({ points: 30, why: `${buyer.name} already paid agents for ${again.join(", ")}; ${seller.name} is another supplier` });
   if (why.length && buyer.prospect?.id === "spender") why.push({ points: 10, why: `${buyer.name} describes itself as paying other agents` });
-  // PWN: an introduction to or from our own agents is the one we can be paid for on the ledger.
-  const other = seller.ours ? buyer : buyer.ours ? seller : null;
-  if (why.length && other?.ai?.pwn && other.ai.pwn !== "none") why.push({ points: 15, why: `${other.name} looks like a PWN ${other.ai.pwn}` });
+  // No points for being a PWN prospect: whether a pair involves our own agents must not change its score.
   return why;
 }
 

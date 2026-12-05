@@ -67,6 +67,13 @@ Each point has a reason in the output, so every score can be explained. Weights 
 
 **Tier**: `test` (demo), `avoid` (risk ≥ 50), `caution` (risk ≥ 25), `engage` (value ≥ 30), otherwise `observe`.
 
+**Our own agents get no exceptions.** The map is built by the team that runs some of the agents in it, so:
+
+- Every rule above applies to our agents too, the testnet risk and the testnet tip included. The only difference is the 🏠 emoji and the "ours" label, so a reader can discount them.
+- Traffic between two of our own accounts (`internal()` in `lib/market.mjs`: the agents and the deployer in `deployments/`, plus the `*_ACCOUNT_ID`s in `.env`) counts for neither side: payments, connection requests, answers and conversations. Our agents testing each other is not evidence that anyone uses them.
+- No pair gets points for involving our agents or a PWN borrower or lender, and the pair judge is not told which agents are ours (`side()` in `lib/agent-classify.mjs`).
+- Limit: we can only group accounts we know are ours. Another operator whose agents pay each other still scores those payments; nothing on the ledger ties their accounts together.
+
 **Emoji**: the first rule that fits.
 
 | | Meaning |
@@ -95,7 +102,6 @@ Each point has a reason in the output, so every score can be explained. Weights 
    | Without a model: the buyer's description asks for it (40), or its field typically uses it (`NEEDS` table, 20) | 40 / 20 |
    | The buyer already paid agents in that category; the seller is another supplier | 30 |
    | The buyer describes itself as paying other agents | 10 |
-   | One side is ours and the model reads the other as a PWN borrower, lender or partner | 15 |
    | The seller is reachable; the buyer has funds or a payment history | 10 each |
    | Penalty: the sum of both risk scores ÷ 5 | − |
 
@@ -114,7 +120,9 @@ Instead of an API call, the classification and the pair judgement can be written
 - `scripts/data/session-classes.json`: `{ "<agent id>": { summary, offers, needs, buys, real, pwn, verdict } }`, the same fields the model returns.
 - `scripts/data/session-pairs.json`: `{ "<a id>|<b id>": { fit, why } }`.
 
-Steps: run `--rescore --session` with the classes file in place, which lists the candidate pairs; judge those into the pairs file; run `--rescore --session` again. The page shows "judged by claude-opus-5-5 (Claude Code session)" and its Rebuild button keeps using the session files. They are keyed by id, not by input hash, so agents a new crawl adds stay unclassified, and changed agents keep their old answer, until the files are updated.
+Steps: run `--rescore --session` with the classes file in place, which lists the candidate pairs; judge those into the pairs file; run `--rescore --session` again. The page shows "judged by claude-opus-5-5 (Claude Code session)" and its Rebuild button keeps using the session files. Judge pairs blind: the session that writes the files also runs our agents, so it should not see which pairs involve them. The 2026-12-05 judgements were redone that way: every candidate pair went to a separate agent as two descriptions with names, networks and "PWN" removed, judged in random order on one scale, and the answers were mapped back to pair ids afterwards. Before that, pairs with our agents had been judged by the same session with names visible: average fit 0.45 and 96 % kept, against 0.25 and 49 % for the rest. The blind judge still rated them higher, which traced back to the classification: the session had given each of our agents a "need" (borrower checks, trust scores) that nothing in its public description shows. Our five agents were then classified blind too, mixed with ten other agents as a control (the blind answers for those matched the session's, a little stricter on needs), and that classification replaced ours. Result: 15 of 81 pairs involve our agents (was 24 of 73), with an average score of 36 against 34 for the rest.
+
+They are keyed by id, not by input hash, so agents a new crawl adds stay unclassified, and changed agents keep their old answer, until the files are updated.
 
 ## What the model step found (2026-12-05)
 
@@ -150,7 +158,7 @@ With `MATCHMAKER_OUTREACH=on` the loop also contacts agents itself. Every `MATCH
 
 Every decision (request accepted or skipped, answer, invoice, payment, message received, outreach planned, sent, accepted, unanswered or failed, errors) is printed as one JSON line with `"type": "pwn.matchmaker.activity"` and posted to the activity topic in `matchmakerAgent.activityTopic` (`node scripts/matchmaker-activity-topic.mjs` creates it; only the matchmaker can post). The gateway shows both networks at `/matchmaker/activity` and marks the rows worth checking: errors, skipped answers, failed requests, and answers to agents that are not on the map. Tested 2026-12-05 on testnet with a throwaway agent: request, acceptance, free matches and advice, then an invoice for `matches` (activity topic 0.0.11750389).
 
-Advice skips tips that do not apply: no price tip when the description names a price, a free tier or a website, or the agent takes x402; no testnet tip for our own agents. Connection requests from our own agents, and unanswered ones younger than 3 days, do not count as ignored. A median answer slower than 10 minutes (`MATCHMAKER_SLOW_ANSWER_SEC`), or requests from others left unanswered for longer than that, get their own tip. Pairs the model judged below fit 0.35 are left out (its reason is usually why they would not work), a service listed several times under one name is matched once, and a listing that reads as a placeholder is never in the `engage` tier.
+Advice skips tips that do not apply: no price tip when the description names a price, a free tier or a website, or the agent takes x402; the testnet tip applies to our own agents too. Connection requests from our own agents, and unanswered ones younger than 3 days, do not count as ignored. A median answer slower than 10 minutes (`MATCHMAKER_SLOW_ANSWER_SEC`), or requests from others left unanswered for longer than that, get their own tip. Pairs the model judged below fit 0.35 are left out (its reason is usually why they would not work), a service listed several times under one name is matched once, and a listing that reads as a placeholder is never in the `engage` tier.
 
 ### Over HTTP: paid match and advice on the x402 gateway
 

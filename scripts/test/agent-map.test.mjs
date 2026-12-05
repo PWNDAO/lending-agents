@@ -96,7 +96,7 @@ test("matches need a reason for demand and skip known pairs, demos and our own p
   assert.deepEqual(findMatches(ours, new Map(ours.map(a => [a.id, assess(a, NOW)]))), []);
 });
 
-test("model categories replace keywords, and PWN fit is named", () => {
+test("model categories replace keywords, and a pair with our agent gets no PWN bonus", () => {
   const ai = (offers, needs, extra = {}) => ({ summary: "s", offers, needs, buys: "", real: 0.9, pwn: "none", verdict: "", ...extra });
   const lender = agent({ id: "testnet:0.0.1", name: "Our lender", net: "testnet", ours: true, offers: ["lending"], ai: ai(["lending"], ["credit"]) });
   // Keywords would read "credit" here; the model says it sells casino research.
@@ -106,7 +106,9 @@ test("model categories replace keywords, and PWN fit is named", () => {
   assert.deepEqual(demandFor(lender, casino, byId), []);
   const why = demandFor(lender, scorer, byId).map(w => w.why).join(" | ");
   assert.match(why, /would pay for credit/);
-  assert.match(why, /looks like a PWN borrower/);
+  assert.doesNotMatch(why, /PWN/);
+  // The same buyer, not ours, scores the same reasons.
+  assert.deepEqual(demandFor({ ...lender, ours: false }, scorer, byId), demandFor(lender, scorer, byId));
 });
 
 test("pairs fold both directions; the model judgement rescales and filters them", () => {
@@ -136,4 +138,16 @@ test("model input leaves out response times so the cache survives reruns", () =>
   const later = { ...a, ...assess({ ...a, probe: { ok: true, status: 405, ms: 999 } }, NOW) };
   assert.deepEqual(inputOf(scored), inputOf(later));
   assert.ok(inputOf(scored).facts.some(f => f.includes("HTTP 405")));
+});
+
+test("our agents are scored like anyone else's, and traffic between them is internal", async () => {
+  const { internal, OUR_ACCOUNTS } = await import("../lib/market.mjs");
+  const lender = agent({ id: "testnet:0.0.1", name: "Lender", net: "testnet", behaviour: { received: 1, answered: 1, answerSec: 5 } });
+  const a = assess(lender, NOW), b = assess({ ...lender, ours: true }, NOW);
+  assert.deepEqual([b.risk.score, b.value.score, b.tier], [a.risk.score, a.value.score, a.tier]);
+  assert.ok(b.risk.reasons.some(r => /testnet/.test(r.why)));
+  // The borrower and the auto-lender are ours too; a payment between two of ours is not evidence of use.
+  assert.ok(OUR_ACCOUNTS.has("0.0.11717013") && OUR_ACCOUNTS.has("0.0.11731359"));
+  assert.ok(internal("testnet:0.0.11717013", "testnet:0.0.11742699"));
+  assert.ok(!internal("testnet:0.0.11727948", "testnet:0.0.10388401"));
 });
