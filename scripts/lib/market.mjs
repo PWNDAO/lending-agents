@@ -146,7 +146,9 @@ export async function fetchAgents({ queries = [], registries = [], keepDemo = fa
 }
 
 // Our own agents and accounts (PWN lending-agents team), from the deployments file and .env.
-const ourAgents = [D.lenderAgent, D.lenderAgentV1, D.matchmakerAgent].filter(Boolean);
+const mainnetFile = new URL("../../deployments/hedera-mainnet.json", import.meta.url);
+const DM = fs.existsSync(mainnetFile) ? JSON.parse(fs.readFileSync(mainnetFile)) : {};
+const ourAgents = [D.lenderAgent, D.lenderAgentV1, D.matchmakerAgent, DM.matchmakerAgent].filter(Boolean);
 const ourUaids = ourAgents.map(a => a.uaid).filter(Boolean).map(u => u.split(";")[0]);
 export const OUR_ACCOUNTS = new Set([...ourAgents.map(a => a.accountId), D.deployer,
   process.env.LENDER_AGENT_ACCOUNT_ID, process.env.MATCHMAKER_ACCOUNT_ID, process.env.BORROWER_AGENT_ACCOUNT_ID, process.env.DEPLOYER_ACCOUNT_ID].filter(Boolean));

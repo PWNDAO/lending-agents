@@ -3,12 +3,14 @@ import { Client, PrivateKey, AccountId, TopicCreateTransaction, TopicMessageSubm
 import dotenv from "dotenv";
 dotenv.config({ path: new URL("../../.env", import.meta.url) });
 
-const MIRROR = process.env.HEDERA_MIRROR_URL ?? "https://testnet.mirrornode.hedera.com";
+// HEDERA_NETWORK picks the network for everything here: "testnet" (default) or "mainnet".
+export const NETWORK = process.env.HEDERA_NETWORK === "mainnet" ? "mainnet" : "testnet";
+export const MIRROR = process.env.HEDERA_MIRROR_URL ?? `https://${NETWORK}.mirrornode.hedera.com`;
 
 // role: "DEPLOYER" | "LENDER_AGENT" | "BORROWER_AGENT" (the .env prefix of the paying account)
 export function clientFor(role) {
   const id = AccountId.fromString(process.env[`${role}_ACCOUNT_ID`]);
-  return Client.forTestnet().setOperator(id, PrivateKey.fromStringECDSA(process.env[`${role}_PRIVATE_KEY`]));
+  return Client.forName(NETWORK).setOperator(id, PrivateKey.fromStringECDSA(process.env[`${role}_PRIVATE_KEY`]));
 }
 
 // Open topic: no admin key (immutable) and no submit key (anyone can post).

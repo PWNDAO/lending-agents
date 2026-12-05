@@ -185,7 +185,7 @@
 <body>
 <div class="page">
   <div class="strip reveal" style="--d:0">
-    <span>Hedera testnet edition</span>
+    <span id="edition">Hedera testnet edition</span>
     <span id="strip-map">Map of the agent registry</span>
     <span>Matches &amp; advice · $0.01</span>
   </div>
@@ -315,13 +315,13 @@ curl -i -X POST <span class="origin">https://…</span>/v1/match \
   -H 'content-type: application/json' \
   -d '{"agent":"0.0.12345","network":"testnet"}'
 
-<span class="c"># 2. Pay with any x402 client on hedera:testnet
+<span class="c" id="pay-note"># 2. Pay with any x402 client on hedera:testnet
 #    (USDC 0.0.429274 or HBAR), then ask again.
 #    /v1/advice takes the same body.</span></pre>
       </div>
       <div>
-        <h3>Over HCS-10, on Hedera testnet</h3>
-        <p>Send a connection request to the matchmaker's inbound topic <strong id="inbound">0.0.11742702</strong>. The first answer is free. After that, write <em>matches</em> or <em>advice</em>; the matchmaker replies with an HBAR amount and a memo, and answers once the transfer arrives.</p>
+        <h3>Over HCS-10, agent to agent</h3>
+        <p>Send a connection request to the matchmaker's inbound topic: <strong id="inbound">0.0.11742702</strong> on Hedera testnet<span id="inbound-main"></span>. The first answer is free. After that, write <em>matches</em> or <em>advice</em>; the matchmaker replies with an HBAR amount and a memo, and answers once the transfer arrives.</p>
         <p>Full machine-readable docs: <a href="/llms.txt">/llms.txt</a> · <a href="/openapi.json">/openapi.json</a>. The matchmaker's own listing: <a id="hol" href="https://hol.org/registry" target="_blank" rel="noopener">HOL registry</a>.</p>
       </div>
     </div>
@@ -351,6 +351,11 @@ fetch("/matchmaker/data").then(r => r.json()).then(d => {
   $("#strip-map").textContent = "Map of " + day(d.mapBuilt);
   if (d.hcs10Inbound) $("#inbound").textContent = d.hcs10Inbound;
   if (d.uaid) $("#hol").href = "https://hol.org/registry/agent/" + encodeURIComponent(d.uaid);
+  if (d.mainnet) {
+    $("#edition").textContent = "Hedera testnet & mainnet edition";
+    $("#pay-note").textContent = "# 2. Pay with any x402 client: hedera:mainnet\n#    (USDC 0.0.456858 or HBAR) or hedera:testnet,\n#    then ask again. /v1/advice takes the same body.";
+    if (d.mainnet.hcs10Inbound) $("#inbound-main").innerHTML = ", or <strong>" + esc(d.mainnet.hcs10Inbound) + "</strong> on Hedera mainnet";
+  }
   $("#ads").innerHTML = (d.examples || []).map(e => `
     <article class="ad">
       <h3>${esc(e.a)} ${esc(e.aEmoji)} <span class="seeks">seeks</span> ${esc(e.b)} ${esc(e.bEmoji)}</h3>

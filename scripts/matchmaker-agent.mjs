@@ -1,4 +1,4 @@
-// The matchmaker's HCS-10 loop on Hedera testnet:
+// The matchmaker's HCS-10 loop on Hedera testnet, or mainnet with HEDERA_NETWORK=mainnet:
 //   node matchmaker-agent.mjs            # loop, polling every 30 s
 //   node matchmaker-agent.mjs --once     # one pass, then exit
 // 1. reads connection_request messages on its inbound topic and accepts each one: creates a connection topic
@@ -11,21 +11,22 @@
 // Answers come from the latest map (.cache/agent-map-latest.json), re-read on every pass. No model is called.
 // Limits keep a spammer from spending our HBAR: one connection per account, a few replies per connection per hour.
 // State is rebuilt from the ledger when the state file is missing (a fresh container), so restarts never answer twice.
-// Env: MATCHMAKER_ACCOUNT_ID, MATCHMAKER_PRIVATE_KEY; optional MATCHMAKER_STATE_FILE, MATCHMAKER_MAP_FILE
+// Env: MATCHMAKER_ACCOUNT_ID, MATCHMAKER_PRIVATE_KEY (on mainnet: MATCHMAKER_MAINNET_ACCOUNT_ID, MATCHMAKER_MAINNET_PRIVATE_KEY);
+// optional HEDERA_NETWORK, MATCHMAKER_STATE_FILE, MATCHMAKER_MAP_FILE
 // (default: .cache/agent-map-latest.json when present, else the committed snapshot data/agent-map.json).
 import { KeyList, PublicKey, TopicCreateTransaction } from "@hiero-ledger/sdk";
-import { clientFor, publish, readTopic } from "./lib/hcs.mjs";
+import { clientFor, publish, readTopic, NETWORK, MIRROR } from "./lib/hcs.mjs";
 import { replyFor, paidKind, invoiceText, parseInvoice, paidMarker } from "./lib/matchmaker.mjs";
 import fs from "fs";
 import crypto from "crypto";
 
-const MIRROR = process.env.HEDERA_MIRROR_URL ?? "https://testnet.mirrornode.hedera.com";
-const D = JSON.parse(fs.readFileSync(new URL("../deployments/hedera-testnet.json", import.meta.url)));
-const me = { account: process.env.MATCHMAKER_ACCOUNT_ID, ...D.matchmakerAgent };
+const ROLE = NETWORK === "mainnet" ? "MATCHMAKER_MAINNET" : "MATCHMAKER";
+const D = JSON.parse(fs.readFileSync(new URL(`../deployments/hedera-${NETWORK}.json`, import.meta.url)));
+const me = { account: process.env[`${ROLE}_ACCOUNT_ID`], ...D.matchmakerAgent };
 if (!me.account || !me.inboundTopic) { console.error("run register-matchmaker.mjs first"); process.exit(1); }
-if (!process.env.MATCHMAKER_PRIVATE_KEY) { console.error("MATCHMAKER_PRIVATE_KEY is not set"); process.exit(1); }
+if (!process.env[`${ROLE}_PRIVATE_KEY`]) { console.error(`${ROLE}_PRIVATE_KEY is not set`); process.exit(1); }
 const operatorId = `${me.inboundTopic}@${me.account}`;
-const stateFile = process.env.MATCHMAKER_STATE_FILE ?? new URL("./.cache/matchmaker-state.json", import.meta.url);
+const stateFile = process.env.MATCHMAKER_STATE_FILE ?? new URL(`./.cache/matchmaker-state${NETWORK === "mainnet" ? "-mainnet" : ""}.json`, import.meta.url);
 const localMap = new URL("./.cache/agent-map-latest.json", import.meta.url);
 const mapFile = process.env.MATCHMAKER_MAP_FILE ?? (fs.existsSync(localMap) ? localMap : new URL("./data/agent-map.json", import.meta.url));
 const PRICE_USD = Number(process.env.MATCHMAKER_PRICE_USD ?? 0.01);
@@ -36,7 +37,7 @@ const load = () => { try { return JSON.parse(fs.readFileSync(stateFile)); } catc
 let saveWarned = false;
 const save = (s) => { try { fs.writeFileSync(stateFile, JSON.stringify(s, null, 1)); } catch (e) { if (!saveWarned) log(`state not saved (${e.message}); kept in memory`); saveWarned = true; } };
 const log = (m) => console.log(`${new Date().toISOString()} ${m}`);
-const client = clientFor("MATCHMAKER");
+const client = clientFor(ROLE);
 
 // The requester's key, so it can post to the connection topic too. Unknown key: the topic stays open to anyone.
 async function keyOf(account) {
@@ -83,14 +84,14 @@ async function answer(topic, state, map, text, { first = false } = {}) {
   const c = state.connections[topic], hour = Date.now() - 3600e3;
   c.replies = c.replies.filter(t => t > hour);
   if (c.replies.length >= LIMITS.repliesPerHour) { log(`${topic}: reply limit reached, skipped`); return; }
-  const kind = first ? null : paidKind(map, c.account, text);
+  const kind = first ? null : paidKind(map, c.account, text, NETWORK);
   if (kind) {
     const inv = { code: `mm-${crypto.randomBytes(4).toString("hex")}`, tinybars: await priceTinybars(), kind, to: me.account };
     await say(topic, invoiceText(inv));
     (c.invoices ??= []).push({ ...inv, at: Date.now() });
     log(`${topic}: invoice ${inv.code} for ${kind}, ${inv.tinybars / 1e8} HBAR`);
   } else {
-    let data = replyFor(map, c.account, text, { fallback: first ? "matches" : "help" });
+    let data = replyFor(map, c.account, text, { fallback: first ? "matches" : "help", net: NETWORK });
     if (first) data += `\n\nThis first answer is free. Next: "matches" or "advice" cost about $${PRICE_USD} in HBAR each (I send the amount and a memo); help and find <word> are free.`;
     await say(topic, data);
     log(`${topic}: answered ${c.account} (${JSON.stringify(String(text).slice(0, 40))})`);
@@ -111,7 +112,7 @@ async function collect(state, map) {
       && (t.transfers ?? []).some(x => x.account === me.account && x.amount >= i.tinybars));
     if (!tx) continue;
     i.paidTx = tx.transaction_id; save(state);
-    await say(topic, `${paidMarker(i.code)} ${replyFor(map, c.account, i.kind)}`);
+    await say(topic, `${paidMarker(i.code)} ${replyFor(map, c.account, i.kind, { net: NETWORK })}`);
     log(`${topic}: paid ${i.code} (${tx.transaction_id}), sent ${i.kind}`);
   }
 }
@@ -167,7 +168,7 @@ async function rebuild() {
 
 const state = load() ?? await rebuild();
 const once = process.argv.includes("--once");
-log(`matchmaker ${me.account}, inbound ${me.inboundTopic}${once ? ", one pass" : ", polling every 30 s"}`);
+log(`matchmaker ${me.account} on ${NETWORK}, inbound ${me.inboundTopic}${once ? ", one pass" : ", polling every 30 s"}`);
 do {
   try { await pass(state); } catch (e) { log(`pass failed: ${e.message}`); }
   if (!once) await new Promise(r => setTimeout(r, 30_000));

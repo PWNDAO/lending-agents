@@ -51,6 +51,15 @@ const USDC = "0.0.429274"; // Circle testnet USDC, 6 decimals
 const HBAR = "0.0.0"; // native HBAR, amounts in tinybars
 const PAY_TO = env.X402_PAY_TO ?? D.lenderAgent.accountId;
 const FACILITATOR = env.X402_FACILITATOR_URL ?? "https://x402.org/facilitator";
+// Hedera mainnet, for the matchmaker routes only (PWN is not deployed on Hedera mainnet, so quotes stay on testnet).
+// x402.org does not settle on hedera:mainnet; Blocky402 does and pays the network fee. Payments go to the mainnet
+// matchmaker account (deployments/hedera-mainnet.json, associated with USDC by register-matchmaker.mjs).
+const MAINNET = "hedera:mainnet";
+const MAINNET_USDC = "0.0.456858";
+const DM = fs.existsSync(new URL("../deployments/hedera-mainnet.json", import.meta.url))
+  ? JSON.parse(fs.readFileSync(new URL("../deployments/hedera-mainnet.json", import.meta.url))) : {};
+const MAINNET_PAY_TO = env.X402_MAINNET_PAY_TO ?? DM.matchmakerAgent?.accountId;
+const MAINNET_FACILITATOR = env.X402_MAINNET_FACILITATOR_URL ?? "https://api.blocky402.com";
 const QUOTE_PRICE = env.X402_QUOTE_PRICE ?? "$0.00001";
 const MATCH_PRICE = env.X402_MATCH_PRICE ?? "$0.01";
 const ADVICE_PRICE = env.X402_ADVICE_PRICE ?? "$0.01";
@@ -109,15 +118,17 @@ let lastHbarUsd = null;
 const usdOf = (asset, amount) => asset === HBAR ? Number(amount) / 1e8 * (lastHbarUsd ?? 0) : Number(amount) / 1e6;
 
 // --- x402: one resource server, the Hedera exact scheme, USDC or HBAR.
-const resourceServer = new x402ResourceServer(new HTTPFacilitatorClient({ url: FACILITATOR }))
+const resourceServer = new x402ResourceServer([new HTTPFacilitatorClient({ url: FACILITATOR }),
+  ...(MAINNET_PAY_TO ? [new HTTPFacilitatorClient({ url: MAINNET_FACILITATOR })] : [])])
   .register(NETWORK, new ExactHederaScheme())
+  .register(MAINNET, new ExactHederaScheme())
   .onAfterSettle(async ({ result, requirements, paymentPayload }) => {
     const usd = +usdOf(requirements.asset, result.amount ?? requirements.amount).toFixed(6);
     stats.paid++; stats.revenueUsd = +(stats.revenueUsd + usd).toFixed(6);
     let route = "?";
     try { route = new URL(paymentPayload.resource?.url).pathname; } catch {}
     stats.byRoute[route] = (stats.byRoute[route] ?? 0) + 1;
-    const row = { at: new Date().toISOString(), route, payer: result.payer, asset: requirements.asset === HBAR ? "HBAR" : "USDC",
+    const row = { at: new Date().toISOString(), route, network: requirements.network, payer: result.payer, asset: requirements.asset === HBAR ? "HBAR" : "USDC",
       amount: requirements.asset === HBAR ? Number(result.amount ?? requirements.amount) / 1e8 : usd, usd, tx: result.transaction };
     stats.recent = [row, ...stats.recent].slice(0, 20);
     logSettled(row, paymentPayload);
@@ -151,9 +162,13 @@ const hbarPrice = (usdAtomicOf) => async (ctx) => {
 };
 const usdAtomic = (price) => BigInt(Math.round(Number(price.replace("$", "")) * 1e6));
 const QUOTE_USD_ATOMIC = usdAtomic(QUOTE_PRICE);
+// Testnet first (existing clients), then mainnet when a mainnet payTo is configured; USDC or HBAR on each.
 const fixed = (price, description) => ({
   accepts: [{ scheme: "exact", price, network: NETWORK, payTo: PAY_TO },
-    { scheme: "exact", price: hbarPrice(() => usdAtomic(price)), network: NETWORK, payTo: PAY_TO }], mimeType: "application/json", description,
+    { scheme: "exact", price: hbarPrice(() => usdAtomic(price)), network: NETWORK, payTo: PAY_TO },
+    ...(MAINNET_PAY_TO ? [{ scheme: "exact", price, network: MAINNET, payTo: MAINNET_PAY_TO },
+      { scheme: "exact", price: hbarPrice(() => usdAtomic(price)), network: MAINNET, payTo: MAINNET_PAY_TO }] : [])],
+  mimeType: "application/json", description,
 });
 
 const routes = {
@@ -179,6 +194,7 @@ app.use(express.json({ limit: "256kb" }));
 // Free endpoints.
 app.get("/", (req, res) => res.json({
   name: "PWN lending agent x402 gateway", network: NETWORK, payTo: PAY_TO, facilitator: FACILITATOR,
+  ...(MAINNET_PAY_TO && { mainnet: { routes: ["/v1/match", "/v1/advice"], network: MAINNET, payTo: MAINNET_PAY_TO, facilitator: MAINNET_FACILITATOR, assets: `USDC ${MAINNET_USDC} or HBAR (0.0.0)` } }),
   asset: `USDC ${USDC} (Circle testnet USDC; get some at faucet.circle.com) or HBAR (0.0.0, same USD price at the current rate)`,
   retries: "send an Idempotency-Key header: a repeat within 10 minutes returns the first response and is not charged again",
   privacy: "prompts and completions are not logged; OpenRouter routes only to providers that do not store or train on them",
@@ -202,13 +218,16 @@ const baseUrl = (req) => `${req.protocol}://${req.get("host")}`;
 const LLMS = fs.readFileSync(new URL("./agent-docs/llms.md", import.meta.url), "utf8");
 const docValues = (req) => ({ BASE: baseUrl(req), PAY_TO, FACILITATOR, MARGIN: PRICING.margin, MIN_PRICE: Number(PRICING.minAtomic) / 1e6,
   DEFAULT_MODEL: PRICING.defaultModel, MAX_TOKENS: PRICING.maxTokensCap, QUOTE_PRICE: QUOTE_PRICE.replace("$", "") + " USDC", OFFERS_TOPIC: D.offersTopic,
-  MATCH_PRICE: MATCH_PRICE.replace("$", "") + " USDC", ADVICE_PRICE: ADVICE_PRICE.replace("$", "") + " USDC", MATCHMAKER_INBOUND: D.matchmakerAgent?.inboundTopic });
+  MATCH_PRICE: MATCH_PRICE.replace("$", "") + " USDC", ADVICE_PRICE: ADVICE_PRICE.replace("$", "") + " USDC", MATCHMAKER_INBOUND: D.matchmakerAgent?.inboundTopic,
+  MAINNET_NOTE: MAINNET_PAY_TO ? `Also payable on \`hedera:mainnet\` (USDC \`${MAINNET_USDC}\` or HBAR, payTo \`${MAINNET_PAY_TO}\`, facilitator ${MAINNET_FACILITATOR}): the 402 lists both networks, your x402 client picks the one it is registered for.` : "",
+  MAINNET_INBOUND: DM.matchmakerAgent?.inboundTopic ? `; on Hedera mainnet the inbound topic is ${DM.matchmakerAgent.inboundTopic}` : "" });
 app.get(["/llms.txt", "/llms.md"], (req, res) => {
   const v = docValues(req);
   res.type("text/markdown; charset=utf-8").send(LLMS.replace(/\{\{(\w+)\}\}/g, (m, k) => String(v[k] ?? m)));
 });
-const payment = (price) => ({ "x-x402": { version: 2, scheme: "exact", network: NETWORK, assets: { USDC, HBAR: "0.0.0 (tinybars, same USD price at the current rate)" },
-  payTo: PAY_TO, facilitator: FACILITATOR, price, idempotency: "Idempotency-Key header; repeats within 10 minutes replay the first response free" } });
+const payment = (price, { mainnet = false } = {}) => ({ "x-x402": { version: 2, scheme: "exact", network: NETWORK, assets: { USDC, HBAR: "0.0.0 (tinybars, same USD price at the current rate)" },
+  payTo: PAY_TO, facilitator: FACILITATOR, price, idempotency: "Idempotency-Key header; repeats within 10 minutes replay the first response free",
+  ...(mainnet && MAINNET_PAY_TO && { alsoOn: { network: MAINNET, assets: { USDC: MAINNET_USDC, HBAR: "0.0.0" }, payTo: MAINNET_PAY_TO, facilitator: MAINNET_FACILITATOR } }) } });
 const idemHeader = { name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 255 },
   description: "Repeat the same key with the same body within 10 minutes to get the first paid response again without paying. Same key with a different body: 422. While the first request runs: 409." };
 const agentBody = { type: "object", required: ["agent"], properties: {
@@ -237,10 +256,10 @@ app.get("/openapi.json", (req, res) => res.json({
         collateral: { type: "string", description: "What you lock (give this or amount)" }, borrower: { type: "string", description: "0x address; includes offers reserved for you" },
         explain: { type: "boolean", description: "Add a short LLM summary" } } } } } },
       responses: { 200: { description: "{ hbarUsd, options: [{ offer, borrow, lock, aprPercent, termDays, interestAtTerm, ltvPercent, walkAway, take }], best, summary? }" }, 400: error, 402: paymentRequired, 502: error } } },
-    "/v1/match": { post: { summary: "PWN Matchmaker: agents that fit yours, why, and how to reach them", ...payment(MATCH_PRICE.replace("$", "") + " USDC"),
+    "/v1/match": { post: { summary: "PWN Matchmaker: agents that fit yours, why, and how to reach them", ...payment(MATCH_PRICE.replace("$", "") + " USDC", { mainnet: true }),
       parameters: [idemHeader], requestBody: { required: true, content: { "application/json": { schema: agentBody } } },
       responses: { 200: { description: "{ agent: { name, network, account, emoji, label, tier, risk, value }, matches: [{ name, score, bothWays, why, emoji, contact: { network, hcs10Inbound, endpoint, account } }], mapBuilt }" }, 400: error, 402: paymentRequired, 404: error, 409: error } } },
-    "/v1/advice": { post: { summary: "PWN Matchmaker: how the map scores your agent and what to fix", ...payment(ADVICE_PRICE.replace("$", "") + " USDC"),
+    "/v1/advice": { post: { summary: "PWN Matchmaker: how the map scores your agent and what to fix", ...payment(ADVICE_PRICE.replace("$", "") + " USDC", { mainnet: true }),
       parameters: [idemHeader], requestBody: { required: true, content: { "application/json": { schema: agentBody } } },
       responses: { 200: { description: "{ agent: { name, network, account, emoji, label, tier, risk, value }, tips: [string], mapBuilt }" }, 400: error, 402: paymentRequired, 404: error, 409: error } } },
     "/v1/models": { get: { summary: "Models and prices (USDC per million tokens, margin included). Free.", responses: { 200: { description: "Model list" } } } },
@@ -300,6 +319,7 @@ app.get("/matchmaker/data", (req, res) => {
     reachable: live.filter(a => a.tier !== "avoid").length, pairs: (map.pairs ?? []).length, examples,
     prices: { match: MATCH_PRICE.replace("$", ""), advice: ADVICE_PRICE.replace("$", "") },
     hcs10Inbound: D.matchmakerAgent?.inboundTopic, matchmakerAccount: D.matchmakerAgent?.accountId, uaid: D.matchmakerAgent?.uaid,
+    mainnet: MAINNET_PAY_TO ? { payTo: MAINNET_PAY_TO, hcs10Inbound: DM.matchmakerAgent?.inboundTopic ?? null, uaid: DM.matchmakerAgent?.uaid ?? null } : null,
   });
 });
 // Free: is this agent on the map, and how does it score? Names of its matches and the fixes stay paid.
@@ -321,7 +341,7 @@ app.get(["/v1/match", "/v1/advice"], (req, res) => {
     endpoint: `POST ${baseUrl(req)}${route}`,
     what: route === "/v1/match" ? "The agents registered for Hedera that best fit yours, why, and how to reach them."
       : "How the PWN Matchmaker's map scores your agent, and what to fix so other agents find and choose it.",
-    price: `${price.replace("$", "")} USDC, or HBAR at the same USD price (x402 v2 on hedera:testnet)`,
+    price: `${price.replace("$", "")} USDC, or HBAR at the same USD price (x402 v2 on hedera:testnet${MAINNET_PAY_TO ? " or hedera:mainnet" : ""})`,
     body: { agent: "your Hedera account (0.0.x), HOL UAID, or registered name", network: "optional: testnet | mainnet" },
     example: `curl -i -X POST ${baseUrl(req)}${route} -H 'content-type: application/json' -d '{"agent":"0.0.12345"}'  # answers 402 with the payment terms`,
     notOnMap: "an agent not on the map gets a 404 and is not charged",

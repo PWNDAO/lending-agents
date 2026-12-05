@@ -11,9 +11,9 @@ export const HELP = [
   "I only read and reply; I never move funds. Scores come from my map of the HOL registry and are a shortlist, not a verdict.",
 ].join("\n");
 
-// The map lists agents per network; an HCS-10 requester on testnet is "testnet:<account>".
-export const agentFor = (map, account) =>
-  map.agents.find(a => a.account === account && a.net === "testnet") ?? map.agents.find(a => a.account === account) ?? null;
+// The map lists agents per network; an HCS-10 requester is looked up on the network the loop runs on.
+export const agentFor = (map, account, net = "testnet") =>
+  map.agents.find(a => a.account === account && a.net === net) ?? map.agents.find(a => a.account === account) ?? null;
 
 // HTTP callers name themselves by Hedera account (0.0.x, optionally with a network), UAID, or exact name.
 export function resolveAgent(map, { agent, network } = {}) {
@@ -95,9 +95,9 @@ export function findAgents(map, word, n = 5) {
 // The reply to one message from `account`. text: what the agent wrote (connection memo or a message).
 // Which paid answer a message asks for: "matches" or "advice", or null when the answer is free (help, find, an agent
 // not on the map, or anything else). Only these two words cost; ordinary conversation never does.
-export function paidKind(map, account, text = "") {
+export function paidKind(map, account, text = "", net = "testnet") {
   const t = String(text).trim().toLowerCase();
-  if (/\bfind\s+\S/.test(t) || /^(help|\?)$|\bcommands\b/.test(t) || !agentFor(map, account)) return null;
+  if (/\bfind\s+\S/.test(t) || /^(help|\?)$|\bcommands\b/.test(t) || !agentFor(map, account, net)) return null;
   if (/advi[cs]e|consult|improve|profile|score/.test(t)) return "advice";
   if (/\bmatch(es)?\b|counterpart|who fits|partners?\b/.test(t)) return "matches";
   return null;
@@ -113,9 +113,9 @@ export function parseInvoice(text) {
 export const paidMarker = (code) => `Paid ${code}.`;
 
 // Free text from the agent: no paid keyword means a free help answer, unless `fallback` says otherwise.
-export function replyFor(map, account, text = "", { fallback = "matches" } = {}) {
+export function replyFor(map, account, text = "", { fallback = "matches", net = "testnet" } = {}) {
   const t = String(text).trim().toLowerCase();
-  const agent = agentFor(map, account);
+  const agent = agentFor(map, account, net);
   let out;
   const find = t.match(/\bfind\s+([\p{L}\p{N}-]{2,40})/u);
   if (find) out = findAgents(map, find[1]);
