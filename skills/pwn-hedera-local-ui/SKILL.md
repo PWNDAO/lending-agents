@@ -1,6 +1,6 @@
 ---
 name: pwn-hedera-local-ui
-description: Build a self-contained PWN lending UI on the user's own machine from the PWNDAO/lending-agents borrower app, restyle it, and open it in a browser with no server and no private key on any host. Use when a user wants to borrow or lend on Hedera testnet through a UI they can restyle and run locally, when an agent must hand a human a reviewable loan without operating a backend, or when someone wants the borrower app built as static files they own.
+description: Build a self-contained PWN borrowing UI on the user's own machine from the PWNDAO/lending-agents borrower app, restyle it, and open it in a browser with no server and no private key on any host. Use when a user wants to borrow on Hedera testnet through a UI they can restyle and run locally, when an agent must hand a human a reviewable loan without operating a backend, or when someone wants the borrower app built as static files they own.
 license: MIT
 compatibility: Needs Node.js 22 and git. The build reads Hedera testnet over HTTPS (Hashio JSON-RPC, mirror node, CoinGecko); no API key and no backend. Wallet connection uses the user's browser extension or a WalletConnect project ID.
 metadata:
@@ -9,7 +9,7 @@ metadata:
   source-repo: PWNDAO/lending-agents
 ---
 
-# PWN lending UI, built on the user's device
+# PWN borrowing UI, built on the user's device
 
 The borrower app in `borrower-app/` is a SvelteKit single-page app. Two builds come from it:
 
