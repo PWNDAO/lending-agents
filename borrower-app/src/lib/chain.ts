@@ -138,7 +138,13 @@ export async function myLoans(evm: Hex) {
 	return out;
 }
 
-export const toMirrorTxId = (id: string): string => id.replace('@', '-').replace(/\./g, '-');
+// `0.0.1001@1796499130.123456789` (the SDK's id) to `0.0.1001-1796499130-123456789` (the mirror node's).
+// Only the separators around the seconds and nanos become dashes; the account's own dots must stay.
+export const toMirrorTxId = (id: string): string => {
+	const at = id.lastIndexOf('@');
+	if (at < 0) return id; // already a mirror id, or a consensus timestamp
+	return `${id.slice(0, at)}-${id.slice(at + 1).replace('.', '-')}`;
+};
 
 // Mirror-node result for a consensus timestamp or transaction id; null while it is not indexed yet.
 export async function mirrorResult(
