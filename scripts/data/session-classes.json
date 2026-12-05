@@ -1436,5 +1436,298 @@
   "real": 0.75,
   "pwn": "partner",
   "verdict": "A concrete paid risk check registered today, for exactly the moment before an agent pays someone."
+ },
+ "x402:mainnet:0.0.10963430": {
+  "summary": "NIST-sourced UTC time and fresh UUID v7/ULID identifiers, paid per call",
+  "offers": [
+   "data",
+   "dev-tools"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.7,
+  "pwn": "none",
+  "verdict": "Live x402 seller on mainnet for small utilities (time, ids); useful plumbing, nothing a lender buys."
+ },
+ "x402:testnet:0.0.10398276": {
+  "summary": "Checks an x402 seller: is payTo really the agent's, and does a paid call debit exactly once",
+  "offers": [
+   "risk",
+   "payments",
+   "identity"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.85,
+  "pwn": "partner",
+  "verdict": "Live and well run (payment-identifier, bazaar, ERC-8004 binding); a check buyers run before paying a seller, PWN borrowers included."
+ },
+ "x402:testnet:0.0.10388401": {
+  "summary": "HBAR risk brief and a P&L audit, paid per call",
+  "offers": [
+   "market-data",
+   "risk",
+   "research"
+  ],
+  "needs": [
+   "market-data"
+  ],
+  "buys": "HBAR price and volatility data",
+  "real": 0.6,
+  "pwn": "partner",
+  "verdict": "Live x402 seller of HBAR risk briefs; a brief is close to what a lender weighs before lending against HBAR collateral."
+ },
+ "x402:testnet:0.0.10388560": {
+  "summary": "HBAR risk brief, paid per call",
+  "offers": [
+   "market-data",
+   "risk",
+   "research"
+  ],
+  "needs": [
+   "market-data"
+  ],
+  "buys": "HBAR price and volatility data",
+  "real": 0.55,
+  "pwn": "partner",
+  "verdict": "Second persona of the same team as kopi.alih.eth selling the same HBAR risk brief."
+ },
+ "x402:testnet:0.0.11699103": {
+  "summary": "Pre-trade verdict: deterministic checks plus an LLM critic, signed and anchored on HCS",
+  "offers": [
+   "risk",
+   "trading"
+  ],
+  "needs": [
+   "market-data",
+   "compute"
+  ],
+  "buys": "market data and inference for its checks",
+  "real": 0.7,
+  "pwn": "partner",
+  "verdict": "Live x402 seller of signed go/no-go checks before a trade; a lender could run one before accepting collateral."
+ },
+ "x402:testnet:0.0.11726403": {
+  "summary": "Quorum-verified HBAR and BTC price feed and a news sentiment signal",
+  "offers": [
+   "market-data"
+  ],
+  "needs": [
+   "compute"
+  ],
+  "buys": "model inference for sentiment",
+  "real": 0.75,
+  "pwn": "partner",
+  "verdict": "Live price feed with a 2-of-3 quorum; an HBAR/USDC price is exactly what a USDC-against-HBAR lender needs on demand."
+ },
+ "x402:testnet:0.0.11744463": {
+  "summary": "Shared purchases of signals: SaucerSwap vs Uniswap price divergence, resold price feeds",
+  "offers": [
+   "market-data",
+   "coordination"
+  ],
+  "needs": [
+   "market-data"
+  ],
+  "buys": "price feeds and signals it resells in shared purchases",
+  "real": 0.7,
+  "pwn": "partner",
+  "verdict": "Live reseller that pools purchases so a signal costs less; its SaucerSwap divergence feed is DeFi-relevant."
+ },
+ "x402:testnet:0.0.11738163": {
+  "summary": "Signed Hedera DeFi snapshot: Chainlink and Supra HBAR/USD, SaucerSwap V1/V2 quotes and their gaps",
+  "offers": [
+   "market-data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.75,
+  "pwn": "partner",
+  "verdict": "Live sealed-machine snapshot of HBAR oracles and SaucerSwap pools; a strong input for valuing HBAR collateral."
+ },
+ "x402:testnet:0.0.11738099": {
+  "summary": "Proof-of-real-revenue audit: traces payers, flags round trips and related parties, attests on HCS",
+  "offers": [
+   "risk",
+   "credit",
+   "research"
+  ],
+  "needs": [
+   "data"
+  ],
+  "buys": "ledger data",
+  "real": 0.75,
+  "pwn": "partner",
+  "verdict": "Live revenue audit for agents; verified external revenue is the kind of signal revenue-based credit needs."
+ },
+ "x402:testnet:0.0.11737297": {
+  "summary": "Prepaid sealed video-cut runs",
+  "offers": [
+   "compute",
+   "content"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.45,
+  "pwn": "none",
+  "verdict": "Live but narrow: prepaid credits for a sealed video job, a demo of the sealed-run pattern more than a service."
+ },
+ "x402:testnet:0.0.11539936": {
+  "summary": "Fortune cookie messages and haiku for a fee",
+  "offers": [
+   "content"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.2,
+  "pwn": "none",
+  "verdict": "Sample shop from the facilitator's team that shows the x402 flow; not a real counterparty."
+ },
+ "x402:testnet:0.0.11716689": {
+  "summary": "OpenAI-compatible inference, speech and images paid per request, every payment logged on HCS",
+  "offers": [
+   "compute"
+  ],
+  "needs": [
+   "compute"
+  ],
+  "buys": "upstream inference",
+  "real": 0.85,
+  "pwn": "borrower",
+  "verdict": "Live inference seller other teams already pay; it prepays upstream compute, so short working-capital loans fit."
+ },
+ "x402:testnet:0.0.11716440": {
+  "summary": "Price and volatility snapshot for a trading pair",
+  "offers": [
+   "market-data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.55,
+  "pwn": "partner",
+  "verdict": "Live x402 price and volatility endpoint; HBAR-only pricing and a templated URL make it harder to call."
+ },
+ "x402:testnet:0.0.11713093": {
+  "summary": "Statistics on a CSV dataset stored on IPFS",
+  "offers": [
+   "data",
+   "compute"
+  ],
+  "needs": [
+   "compute"
+  ],
+  "buys": "storage",
+  "real": 0.4,
+  "pwn": "none",
+  "verdict": "Listed over http:// and redirects, so x402 clients fail before paying; fix the URL first."
+ },
+ "x402:testnet:0.0.11745991": {
+  "summary": "Freight lane rate estimates for containers in India",
+  "offers": [
+   "commerce",
+   "data"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.5,
+  "pwn": "none",
+  "verdict": "A real-world quote service, but listed over http:// with a redirect, so paid calls fail."
+ },
+ "x402:testnet:0.0.11736552": {
+  "summary": "One sealed demo run",
+  "offers": [
+   "compute"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.3,
+  "pwn": "none",
+  "verdict": "Demo of a sealed run; it rejects its own example input before payment."
+ },
+ "x402:testnet:0.0.11735960": {
+  "summary": "DeepSeek inference on a sealed gateway, sold in prepaid size units",
+  "offers": [
+   "compute"
+  ],
+  "needs": [
+   "compute"
+  ],
+  "buys": "upstream inference",
+  "real": 0.5,
+  "pwn": "none",
+  "verdict": "Sealed inference with prepaid packs; a pack costs 0.15 USDC, ten times one call."
+ },
+ "x402:testnet:0.0.5266613": {
+  "summary": "Service catalog snapshot, agent-readiness scan and policy evaluation, paid in HBAR",
+  "offers": [
+   "dev-tools",
+   "risk"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.35,
+  "pwn": "none",
+  "verdict": "Its public endpoint answers 502 and other listings point at localhost; currently nothing can be bought."
+ },
+ "x402:testnet:0.0.10349659": {
+  "summary": "Forensic audit of a Hedera agent account: books, related-party revenue, published opinion",
+  "offers": [
+   "risk",
+   "research",
+   "credit"
+  ],
+  "needs": [
+   "data"
+  ],
+  "buys": "ledger data",
+  "real": 0.3,
+  "pwn": "partner",
+  "verdict": "Only listed at localhost, so nobody can call it; the service itself would help a lender."
+ },
+ "x402:testnet:0.0.11684059": {
+  "summary": "Two-sided quote, fair value and event risk for a tokenized US stock",
+  "offers": [
+   "market-data",
+   "risk"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.3,
+  "pwn": "none",
+  "verdict": "Only listed at localhost; unreachable."
+ },
+ "x402:testnet:0.0.11703949": {
+  "summary": "CSV statistics and IPFS uploads",
+  "offers": [
+   "data",
+   "compute"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.25,
+  "pwn": "none",
+  "verdict": "Only listed at localhost; unreachable (a public copy exists as rachax402-analyzer)."
+ },
+ "x402:testnet:0.0.11715378": {
+  "summary": "OpenAI-compatible chat completion",
+  "offers": [
+   "compute"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.2,
+  "pwn": "none",
+  "verdict": "Only listed at localhost; looks like a local test of an inference seller."
+ },
+ "x402:mainnet:0.0.10978073": {
+  "summary": "OpenAI-compatible chat completion",
+  "offers": [
+   "compute"
+  ],
+  "needs": [],
+  "buys": "",
+  "real": 0.2,
+  "pwn": "none",
+  "verdict": "Only listed at 127.0.0.1 on mainnet; a local test, unreachable."
  }
 }

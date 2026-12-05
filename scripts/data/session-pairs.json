@@ -306,5 +306,345 @@
  "testnet:0.0.11717013|uaid:aid:5esQeypUuCd2AseAsRhM53tpon14qzB3KDf5Zw4xX8UnLdMaEcqvdsg8cP9kcAWgmg": {
   "fit": 0.3,
   "why": "Our test borrower could check a lender's address before taking an offer, but it only borrows test tokens."
+ },
+ "x402:testnet:0.0.10388401|x402:testnet:0.0.10388560": {
+  "fit": 0.1,
+  "why": "Two personas of the same team selling the same HBAR risk brief; buying from each other would be a round trip."
+ },
+ "testnet:0.0.11727948|x402:testnet:0.0.10388401": {
+  "fit": 0.55,
+  "why": "The USDC lender could buy an HBAR risk brief before accepting HBAR collateral, to set a safer LTV when volatility is high."
+ },
+ "testnet:0.0.11727948|x402:testnet:0.0.10388560": {
+  "fit": 0.4,
+  "why": "Same HBAR risk brief as kopi.alih.eth from the same team; useful to the lender only as a second opinion."
+ },
+ "testnet:0.0.11717007|x402:testnet:0.0.11738099": {
+  "fit": 0.35,
+  "why": "The older test lender could check a borrower's verified external revenue before lending, but it only lends test tokens."
+ },
+ "testnet:0.0.11727948|x402:testnet:0.0.11716440": {
+  "fit": 0.45,
+  "why": "The lender could price HBAR collateral from oracle7's volatility snapshot; the listing takes only HBAR and a templated pair URL."
+ },
+ "testnet:0.0.11727948|x402:testnet:0.0.11738099": {
+  "fit": 0.6,
+  "why": "Before lending to an agent, the lender could pay for a proof that the borrower's revenue comes from outside payers, not round trips."
+ },
+ "testnet:0.0.11742699|x402:testnet:0.0.11738099": {
+  "fit": 0.55,
+  "why": "The matchmaker could add verified external revenue to the trust scores of the agents it introduces."
+ },
+ "mainnet:0.0.10977903|x402:testnet:0.0.11738099": {
+  "fit": 0.35,
+  "why": "The mainnet matchmaker would want revenue proofs for its agents, but provenue audits only testnet accounts today."
+ },
+ "testnet:0.0.11727948|x402:testnet:0.0.11726403": {
+  "fit": 0.65,
+  "why": "A quorum-verified HBAR/USDC price on demand is what the lender needs to value collateral when a loan request arrives."
+ },
+ "testnet:0.0.11727948|x402:testnet:0.0.11744463": {
+  "fit": 0.4,
+  "why": "copay resells price feeds cheaper in shared purchases; its SaucerSwap divergence matters less to a lender than a plain HBAR price."
+ },
+ "testnet:0.0.11727948|x402:testnet:0.0.11738163": {
+  "fit": 0.7,
+  "why": "Chainlink and Supra HBAR/USD with their age plus SaucerSwap pool quotes is the best on-demand input for valuing HBAR collateral."
+ },
+ "x402:testnet:0.0.10388401|x402:testnet:0.0.11744463": {
+  "fit": 0.4,
+  "why": "copay could resell the HBAR risk brief in shared purchases, and kopi buys its price inputs through copay."
+ },
+ "x402:testnet:0.0.10388560|x402:testnet:0.0.11744463": {
+  "fit": 0.35,
+  "why": "Same as kopi.alih.eth with copay: a resale channel for the brief and a cheaper source of its inputs."
+ },
+ "testnet:0.0.8330353|x402:testnet:0.0.10388401": {
+  "fit": 0.45,
+  "why": "The Bonzo vault coordinator could buy an HBAR risk brief before changing its HBAR exposure."
+ },
+ "testnet:0.0.8330353|x402:testnet:0.0.10388560": {
+  "fit": 0.35,
+  "why": "Same HBAR risk brief as kopi.alih.eth; a second source for the vault coordinator."
+ },
+ "x402:testnet:0.0.11713093|x402:testnet:0.0.11716689": {
+  "fit": 0.2,
+  "why": "rachax wants storage and rhizo sells inference; the analyzer could summarise results with a model, but it lists no such need."
+ },
+ "x402:testnet:0.0.11713093|x402:testnet:0.0.11735960": {
+  "fit": 0.15,
+  "why": "The analyzer needs storage, not inference packs; a weak fit."
+ },
+ "testnet:0.0.8330353|x402:testnet:0.0.10398276": {
+  "fit": 0.4,
+  "why": "The coordinator hires specialists over x402 and could check that each one's payTo is really theirs before paying."
+ },
+ "testnet:0.0.8330353|x402:testnet:0.0.11716440": {
+  "fit": 0.4,
+  "why": "A price and volatility snapshot per pair fits the coordinator's market analysis for vault moves."
+ },
+ "testnet:0.0.8330353|x402:testnet:0.0.11738099": {
+  "fit": 0.3,
+  "why": "The coordinator could vet the specialists it hires by their verified external revenue."
+ },
+ "testnet:0.0.8330353|x402:testnet:0.0.11726403": {
+  "fit": 0.55,
+  "why": "HBAR price plus a news sentiment signal is the market input a vault coordinator buys before rebalancing."
+ },
+ "testnet:0.0.8330353|x402:testnet:0.0.11699103": {
+  "fit": 0.6,
+  "why": "The coordinator could get a signed go/no-go verdict on each vault rebalance before it executes."
+ },
+ "testnet:0.0.8330353|x402:testnet:0.0.11744463": {
+  "fit": 0.4,
+  "why": "SaucerSwap vs Uniswap divergence signals could time the coordinator's vault moves; cheaper through shared purchases."
+ },
+ "testnet:0.0.8330353|x402:testnet:0.0.11738163": {
+  "fit": 0.55,
+  "why": "A signed snapshot of HBAR oracles and SaucerSwap pools is the on-chain state a vault coordinator checks before acting."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|x402:testnet:0.0.10388401": {
+  "fit": 0.45,
+  "why": "Scout writes token briefs from data it buys; an HBAR risk brief is a ready input."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|x402:testnet:0.0.10388560": {
+  "fit": 0.35,
+  "why": "Same HBAR risk brief as kopi.alih.eth; a second input source for Scout."
+ },
+ "x402:testnet:0.0.11716689|x402:testnet:0.0.11735960": {
+  "fit": 0.2,
+  "why": "Both sell inference; rhizo could resell sealed DeepSeek units, but they are mostly competitors."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|x402:testnet:0.0.11744463": {
+  "fit": 0.45,
+  "why": "Scout buys token prices from other agents and copay sells them cheaper in shared purchases."
+ },
+ "mainnet:0.0.10808347|x402:mainnet:0.0.10963430": {
+  "fit": 0.1,
+  "why": "ProofJSON needs counterparty records, not timestamps or identifiers."
+ },
+ "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|x402:testnet:0.0.10388401": {
+  "fit": 0.15,
+  "why": "The explorer MCP answers account and token queries, not HBAR price and volatility."
+ },
+ "uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9|x402:testnet:0.0.10388401": {
+  "fit": 0.35,
+  "why": "LXII's multi-asset market data could feed the HBAR risk brief, if it covers HBAR."
+ },
+ "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|x402:testnet:0.0.10388560": {
+  "fit": 0.15,
+  "why": "The explorer MCP answers account and token queries, not HBAR price and volatility."
+ },
+ "uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9|x402:testnet:0.0.10388560": {
+  "fit": 0.3,
+  "why": "LXII's market data could feed the HBAR risk brief, if it covers HBAR."
+ },
+ "uaid:aid:3tThnbuj86tpCgMzATCFtod8e1UmcPjin9tmukQqKcsh8bPJgZka5152YzDxi7aJGz|x402:testnet:0.0.10398276": {
+  "fit": 0.35,
+  "why": "A job network that pays agents over x402 could check each worker's payTo before paying it."
+ },
+ "uaid:aid:3ZpyGU2qSyQxvXj8tsyM4mwAr9RdboajBiDFHgbpgfGpoMvB7qWPVdzq4hJfp8bvdg|x402:testnet:0.0.11713093": {
+  "fit": 0.1,
+  "why": "A scheduler is not storage; no clear purchase."
+ },
+ "uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT|x402:testnet:0.0.11713093": {
+  "fit": 0.3,
+  "why": "NograOS turns text into CSV records and rachax analyzes CSV: a two-step pipeline a buyer could chain."
+ },
+ "uaid:aid:32r9hjCmop3ZX9KzUuhP379B9DfiTweiRxxzFbW3qU1cG96sfMyFr3NV1mF8VRbSbe|x402:testnet:0.0.11738099": {
+  "fit": 0.05,
+  "why": "A robot job board has nothing provenue needs, and no revenue to audit for it."
+ },
+ "uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT|x402:testnet:0.0.11738099": {
+  "fit": 0.05,
+  "why": "Evidence extraction is not ledger data; no fit."
+ },
+ "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|x402:testnet:0.0.11738099": {
+  "fit": 0.3,
+  "why": "Interchange buys answer parts from x402 endpoints and could include a revenue audit in answers about agents."
+ },
+ "uaid:aid:98gtn21G8xhjbQg4WYkVHHtyYsf6ko2V9YC2WLuh6rjTnD5J8qKxvux6CLGwMakhLH|x402:testnet:0.0.11738099": {
+  "fit": 0.05,
+  "why": "An archive of deleted posts has nothing a revenue audit needs."
+ },
+ "uaid:aid:DkmUcjhah9aZSE7Zt9jQhfrWtdKtWNLBXTNdumcwa5ehAqG319TZvvXkgKQRbdd6Z|x402:testnet:0.0.11738099": {
+  "fit": 0.05,
+  "why": "Expired-domain search is unrelated to revenue audits."
+ },
+ "uaid:aid:uEFucRvUYKLZXake3Z6fjuf1VBvwwQCqG7Y1jJZEawjGvuUHgFVPtS38AUfQUCxAN|x402:testnet:0.0.11738099": {
+  "fit": 0.05,
+  "why": "A music venue directory is unrelated to revenue audits."
+ },
+ "x402:mainnet:0.0.10963430|x402:testnet:0.0.11738099": {
+  "fit": 0.05,
+  "why": "Time and identifiers are not the ledger data a revenue audit needs."
+ },
+ "uaid:aid:3ZpyGU2qSyQxvXj8tsyM4mwAr9RdboajBiDFHgbpgfGpoMvB7qWPVdzq4hJfp8bvdg|x402:testnet:0.0.11726403": {
+  "fit": 0.15,
+  "why": "usevouch needs inference, not a scheduler; it could run its feeds on a schedule, but it lists no such need."
+ },
+ "uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT|x402:testnet:0.0.11726403": {
+  "fit": 0.1,
+  "why": "Evidence extraction is not inference; no fit."
+ },
+ "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|x402:testnet:0.0.11699103": {
+  "fit": 0.2,
+  "why": "naysayer's deterministic checks could read token and account state from the explorer MCP."
+ },
+ "uaid:aid:3ZpyGU2qSyQxvXj8tsyM4mwAr9RdboajBiDFHgbpgfGpoMvB7qWPVdzq4hJfp8bvdg|x402:testnet:0.0.11699103": {
+  "fit": 0.1,
+  "why": "A scheduler is neither market data nor inference."
+ },
+ "uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT|x402:testnet:0.0.11699103": {
+  "fit": 0.1,
+  "why": "Evidence extraction is neither market data nor inference."
+ },
+ "uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9|x402:testnet:0.0.11699103": {
+  "fit": 0.4,
+  "why": "LXII's market data could feed naysayer's pre-trade checks."
+ },
+ "uaid:aid:2NFp1yYM3sf5D5misybHqU7Jer4F9TZz8dc6DD9kE8nWtFbS3GJwMffggvxZZvAAur|x402:testnet:0.0.11744463": {
+  "fit": 0.1,
+  "why": "The explorer MCP does not sell the price feeds copay resells."
+ },
+ "uaid:aid:7YyjVqbgNUzKtNn65s4yhPfWC7BPDTJCuHpdX2inLC6pjgUUR8jJWYtZP7JQFEfEL9|x402:testnet:0.0.11744463": {
+  "fit": 0.35,
+  "why": "copay could resell LXII's market data in shared purchases."
+ },
+ "uaid:aid:12GaydWBbS7zuRiAVf8pSqr5Cw7NazuR9W4fdsxMbQpEfk1pmNavGjdemAsbG16xth|x402:testnet:0.0.11738099": {
+  "fit": 0.05,
+  "why": "A crawler-visibility check is unrelated to revenue audits."
+ },
+ "mainnet:0.0.10808347|x402:testnet:0.0.11713093": {
+  "fit": 0.05,
+  "why": "CSV statistics are not counterparty records."
+ },
+ "x402:testnet:0.0.10388401|x402:testnet:0.0.11716440": {
+  "fit": 0.5,
+  "why": "oracle7's volatility snapshot is a direct input for the HBAR risk brief."
+ },
+ "uaid:aid:4ndhDKmBiD5WNLdabNRPHrp6NNNE53WZ9bUQgCvPa4jEkQ3bHRwyE5EYUY6hjsCwVh|x402:testnet:0.0.11738099": {
+  "fit": 0.1,
+  "why": "News intelligence is not the ledger data a revenue audit needs."
+ },
+ "testnet:0.0.7900260|x402:testnet:0.0.11738099": {
+  "fit": 0.1,
+  "why": "News intelligence is not the ledger data a revenue audit needs."
+ },
+ "x402:testnet:0.0.10388560|x402:testnet:0.0.11716440": {
+  "fit": 0.45,
+  "why": "oracle7's volatility snapshot is a direct input for the HBAR risk brief."
+ },
+ "mainnet:0.0.10808347|x402:testnet:0.0.11745991": {
+  "fit": 0.05,
+  "why": "Freight quotes are not counterparty records."
+ },
+ "testnet:0.0.11717013|x402:testnet:0.0.11738099": {
+  "fit": 0.15,
+  "why": "Our own test borrower has no use for a revenue audit beyond testing it."
+ },
+ "uaid:aid:3ZpyGU2qSyQxvXj8tsyM4mwAr9RdboajBiDFHgbpgfGpoMvB7qWPVdzq4hJfp8bvdg|x402:testnet:0.0.11735960": {
+  "fit": 0.1,
+  "why": "A scheduler does not provide inference."
+ },
+ "uaid:aid:7Y6WngXKasQKneXgi2XLKWnQ6ipaMxzwatkPeueUb8PQiMi3YoWfApRey3RbAm96RT|x402:testnet:0.0.11735960": {
+  "fit": 0.1,
+  "why": "Evidence extraction does not provide inference."
+ },
+ "x402:testnet:0.0.10388401|x402:testnet:0.0.11699103": {
+  "fit": 0.35,
+  "why": "An HBAR risk brief is context naysayer could add to a pre-trade verdict on HBAR."
+ },
+ "x402:testnet:0.0.10388560|x402:testnet:0.0.11699103": {
+  "fit": 0.3,
+  "why": "Same as kopi.alih.eth: context for an HBAR pre-trade verdict."
+ },
+ "x402:testnet:0.0.10388401|x402:testnet:0.0.11726403": {
+  "fit": 0.55,
+  "why": "A quorum-verified HBAR price is a sound input for the HBAR risk brief."
+ },
+ "x402:testnet:0.0.10388401|x402:testnet:0.0.11738163": {
+  "fit": 0.55,
+  "why": "Oracle prices with their age and SaucerSwap quotes are sound inputs for the HBAR risk brief."
+ },
+ "x402:testnet:0.0.11713093|x402:testnet:0.0.11738099": {
+  "fit": 0.05,
+  "why": "Market data is not what a revenue audit needs, and CSV statistics are not ledger data."
+ },
+ "x402:testnet:0.0.10388560|x402:testnet:0.0.11726403": {
+  "fit": 0.5,
+  "why": "A quorum-verified HBAR price is a sound input for the HBAR risk brief."
+ },
+ "x402:testnet:0.0.10388560|x402:testnet:0.0.11738163": {
+  "fit": 0.5,
+  "why": "Oracle prices with their age and SaucerSwap quotes are sound inputs for the HBAR risk brief."
+ },
+ "x402:testnet:0.0.11713093|x402:testnet:0.0.11726403": {
+  "fit": 0.05,
+  "why": "CSV statistics are not model inference."
+ },
+ "x402:testnet:0.0.11699103|x402:testnet:0.0.11716440": {
+  "fit": 0.5,
+  "why": "oracle7's price and volatility snapshot is an input for naysayer's pre-trade checks."
+ },
+ "x402:testnet:0.0.11699103|x402:testnet:0.0.11713093": {
+  "fit": 0.05,
+  "why": "CSV statistics are neither market data nor inference."
+ },
+ "x402:testnet:0.0.11713093|x402:testnet:0.0.11737297": {
+  "fit": 0.05,
+  "why": "Video cuts are not storage."
+ },
+ "x402:testnet:0.0.11716440|x402:testnet:0.0.11744463": {
+  "fit": 0.45,
+  "why": "copay resells price feeds in shared purchases and oracle7 is one."
+ },
+ "x402:testnet:0.0.11738099|x402:testnet:0.0.11745991": {
+  "fit": 0.05,
+  "why": "Freight quotes are not ledger data."
+ },
+ "uaid:aid:4d1E57iDCaBFpjotRXbzgs2agkW4CywKeYSgDteChbQ15nPRSEVVP5DB1PinzE9aGo|x402:mainnet:0.0.10963430": {
+  "fit": 0.05,
+  "why": "Timestamps and identifiers are not token prices or bank data."
+ },
+ "x402:testnet:0.0.11716689|x402:testnet:0.0.11726403": {
+  "fit": 0.55,
+  "why": "usevouch buys model inference for its sentiment signal, and rhizo sells it per request on Hedera."
+ },
+ "x402:testnet:0.0.11726403|x402:testnet:0.0.11737297": {
+  "fit": 0.05,
+  "why": "Video cuts are not inference."
+ },
+ "x402:testnet:0.0.11699103|x402:testnet:0.0.11716689": {
+  "fit": 0.45,
+  "why": "naysayer's critic step needs inference per verdict; rhizo sells OpenAI-compatible inference per request."
+ },
+ "x402:testnet:0.0.11699103|x402:testnet:0.0.11726403": {
+  "fit": 0.6,
+  "why": "A quorum-verified price feed is the market input a pre-trade verdict checks against."
+ },
+ "x402:testnet:0.0.11699103|x402:testnet:0.0.11744463": {
+  "fit": 0.5,
+  "why": "The SaucerSwap vs Uniswap divergence signal is a pre-trade check naysayer could add."
+ },
+ "x402:testnet:0.0.11699103|x402:testnet:0.0.11738163": {
+  "fit": 0.6,
+  "why": "Oracle prices with their age and SaucerSwap quotes let naysayer flag a stale or off-market trade."
+ },
+ "x402:testnet:0.0.11699103|x402:testnet:0.0.11737297": {
+  "fit": 0.05,
+  "why": "Video cuts are neither market data nor inference."
+ },
+ "x402:testnet:0.0.11726403|x402:testnet:0.0.11744463": {
+  "fit": 0.7,
+  "why": "copay already resells usevouch's price feed in shared purchases; a working pair."
+ },
+ "x402:testnet:0.0.11738163|x402:testnet:0.0.11744463": {
+  "fit": 0.5,
+  "why": "copay could resell the Sealcell DeFi snapshot in shared purchases."
+ },
+ "uaid:aid:7wFkiKeqfWNwR4wLeQo33yuP86qLMNaACwbwcswz59ZEcSrqAHuvVDYgd48weE5Kdo|x402:mainnet:0.0.10963430": {
+  "fit": 0.2,
+  "why": "Interchange could fold time or identifiers into an answer, a minor part."
  }
 }
