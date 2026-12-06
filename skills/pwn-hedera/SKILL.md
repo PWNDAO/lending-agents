@@ -79,11 +79,19 @@ Look for a verified Simple offer marked as a reply to your request sequence. Che
 
 ### Lend: hand the human a prefilled link, do not make them fill a form
 
-A lender never has to choose terms in the UI. Decide them here, validate them, and give the person a link:
+A lender never has to choose terms in the UI. Decide them here, validate them, and give the person a link.
+
+First size the offer to what the lender's wallet holds. The page refuses to publish an offer the wallet cannot back, and it opens with the button disabled ("You can back 0.5 USDC but the offer promises 10"). Ask for the account id or EVM address, then read it from the public mirror node. No key is needed:
 
 ```sh
 cd scripts
-node lend-link.mjs --credit HBAR --collateral USDC --per-credit 10 --min 1 --limit 1 --apr 15 --days 3
+node balances.mjs 0.0.12345          # HBAR, WHBAR, USDC (or "not associated"), key type, and the largest offer it can back
+```
+
+The limit it can back is the USDC balance for a USDC offer, and only once USDC is associated. For an HBAR offer it is the WHBAR held plus the HBAR above a 5 HBAR fee reserve, because the page wraps the rest. This is the page's own rule. Keep `--limit` at or below it, then build the link with `--account` so the builder checks again:
+
+```sh
+node lend-link.mjs --account 0.0.12345 --credit HBAR --collateral USDC --per-credit 10 --min 1 --limit 1 --apr 15 --days 3
 ```
 
 The link it prints has this shape (the page prefills every field from it; the human only connects a wallet and approves):
