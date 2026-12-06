@@ -150,3 +150,18 @@ test("matchList serves only pairs the model has checked", async () => {
     pairs: [{ a: "a", b: "b", score: 40, fit: null }, { a: "a", b: "c", score: 30, fit: 0.6, fitWhy: "C could pay A" }] };
   assert.deepEqual(matchList(map, { id: "a" }, 5).map(m => m.name), ["C"]);
 });
+
+test("match list says which way each kept direction goes, from the asking agent's side", async () => {
+  const { matchList, matchesFor } = await import("../lib/matchmaker.mjs");
+  const map = {
+    minFit: 0.35, minConfidence: 0.35,
+    agents: [{ id: "a", name: "Alpha" }, { id: "b", name: "Beta", endpoint: "https://beta.example/x" }],
+    pairs: [{ a: "a", b: "b", score: 60, fit: 0.8, mutual: false, fitWhy: "Alpha needs Beta's data.",
+      dirs: [{ buyer: "a", seller: "b", fit: 0.8, confidence: 0.7, type: "data", why: "Alpha needs Beta's data.", next: "Try one call." },
+        { buyer: "b", seller: "a", fit: 0.2, confidence: 0.5, why: "No." }] }],
+  };
+  const [m] = matchList(map, map.agents[0]);
+  assert.deepEqual(m.directions, [{ you: "buyer", fit: 0.8, confidence: 0.7, type: "data", why: "Alpha needs Beta's data.", next: "Try one call." }]);
+  assert.equal(matchList(map, map.agents[1])[0].directions[0].you, "seller");
+  assert.match(matchesFor(map, map.agents[0]), /you would pay them/);
+});

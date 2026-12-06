@@ -57,8 +57,16 @@ export function matchList(map, agent, n = 3) {
     seen.add(k); return true;
   }).slice(0, n).map(p => {
     const other = nameOf(map, p.a === agent.id ? p.b : p.a);
+    // Per-direction judgement (pipeline v2): only the directions that passed the thresholds, said from the asking
+    // agent's side: "buyer" when it would pay or use the other, "seller" when the other would pay or use it.
+    const minFit = map.minFit ?? 0.35, minConf = map.minConfidence ?? 0.35;
+    const directions = (p.dirs ?? []).filter(d => d.fit >= minFit && (d.confidence ?? 1) >= minConf).map(d => ({
+      you: d.buyer === agent.id ? "buyer" : "seller", fit: d.fit, confidence: d.confidence ?? null, type: d.type ?? null,
+      why: d.why ?? "", next: d.next ?? null,
+    }));
     return {
       name: other?.name ?? "?", score: p.score, bothWays: !!p.mutual, why: p.fitWhy ?? p.directions?.[0]?.why?.[0] ?? "",
+      ...(directions.length && { directions }),
       contact: other ? { network: other.net ?? null, hcs10Inbound: other.inbound ?? null, endpoint: other.endpoint ?? null, account: other.account ?? null } : null,
       emoji: other?.emoji?.icon ?? null, ours: !!other?.ours,
     };
@@ -68,9 +76,13 @@ export function matchList(map, agent, n = 3) {
 export function matchesFor(map, agent, n = 3) {
   const list = matchList(map, agent, n);
   if (!list.length) return `No likely counterparty for ${agent.name} on the latest map. Try "advice": a clearer profile is the usual reason.`;
+  const role = (m) => {
+    const r = new Set((m.directions ?? []).map(d => d.you));
+    return r.size === 2 || (!r.size && m.bothWays) ? ", both ways" : r.has("buyer") ? ", you would pay them" : r.has("seller") ? ", they would pay you" : "";
+  };
   const contact = (c) => !c ? "?" : c.hcs10Inbound ? `HCS-10 inbound ${c.hcs10Inbound} (${c.network})` : c.endpoint ?? "no public contact";
   return [`Best counterparties for ${agent.name}:`,
-    ...list.map((m, i) => `${i + 1}. ${m.name} (score ${m.score}${m.bothWays ? ", both ways" : ""}): ${m.why} Contact: ${contact(m.contact)}`)].join("\n");
+    ...list.map((m, i) => `${i + 1}. ${m.name} (score ${m.score}${role(m)}): ${m.why} Contact: ${contact(m.contact)}`)].join("\n");
 }
 
 // How long a buyer waits for a first answer before it moves on (seconds). MATCHMAKER_SLOW_ANSWER_SEC overrides it.

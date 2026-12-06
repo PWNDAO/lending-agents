@@ -346,7 +346,7 @@ app.get("/openapi.json", (req, res) => res.json({
       responses: { 200: { description: "Same as POST" }, 400: error, 402: paymentRequired, 404: error } },
       post: { summary: "PWN Matchmaker: agents that fit yours, why, and how to reach them", ...payment(MATCH_PRICE.replace("$", "") + " USDC", { mainnet: true }),
       parameters: [idemHeader], requestBody: { required: true, content: { "application/json": { schema: agentBody } } },
-      responses: { 200: { description: "{ agent: { name, network, account, emoji, label, tier, risk, value }, matches: [{ name, score, bothWays, why, emoji, contact: { network, hcs10Inbound, endpoint, account } }], mapBuilt }" }, 400: error, 402: paymentRequired, 404: error, 409: error } } },
+      responses: { 200: { description: "{ agent: { name, network, account, emoji, label, tier, risk, value }, matches: [{ name, score, bothWays, why, directions: [{ you: buyer | seller, fit, confidence, type, why, next }], emoji, contact: { network, hcs10Inbound, endpoint, account } }], mapBuilt }" }, 400: error, 402: paymentRequired, 404: error, 409: error } } },
     "/v1/advice": { get: { summary: "The same as POST, for a client given only the link: GET /v1/advice?agent=0.0.x. Without ?agent it answers 402 with how to call.", ...payment(ADVICE_PRICE.replace("$", "") + " USDC", { mainnet: true }),
       parameters: [{ name: "agent", in: "query", required: true, schema: { type: "string" }, description: "Your Hedera account (0.0.x), HOL UAID, ERC-8004 id (8004:123), or registered name" },
         { name: "network", in: "query", required: false, schema: { type: "string", enum: ["testnet", "mainnet"] } }, idemHeader],
