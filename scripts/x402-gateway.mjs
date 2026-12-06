@@ -1,9 +1,11 @@
 // x402 gateway: paid HTTP endpoints for other agents, settled in USDC or HBAR on Hedera testnet.
 //   POST /v1/quote             loan options from the live PWN offers on HCS (fixed price, default 0.00001 USDC)
 //   POST /v1/match             PWN Matchmaker: the agents that best fit yours, why, and how to reach them (default 0.01 USDC)
+//   GET  /v1/match?agent=0.0.x  the same, for an x402 client given only a link; without ?agent it answers 402 with how to call
 //   GET  /matchmaker           free: the matchmaker's page for people, with a free "is my agent on the map?" lookup
 //   GET  /matchmaker/activity  free: what the matchmaker loop did and why (its HCS activity log)
 //   POST /v1/advice            PWN Matchmaker: what to fix so other agents find and choose yours (default 0.01 USDC)
+//   GET  /v1/advice?agent=0.0.x the same over GET
 //   POST /v1/chat/completions  OpenAI-compatible LLM inference via OpenRouter, any priceable model, priced per request
 //   GET  /  /health  /stats  /v1/models   free: endpoints and prices, liveness, revenue and cost, chat price list
 //   GET  /agent  /agent/data              free: public page showing what the lender agent does, from its signed ledger
@@ -181,14 +183,32 @@ const fixed = (price, description) => ({
   mimeType: "application/json", description, extensions,
 });
 
+// Match and advice take GET as well as POST, so a shared link works in any x402 client: GET /v1/match answers 402,
+// and the 402 body says how to name your agent. Paying without naming one gets a 400, which is not settled.
+const howToCall = (route, price) => ({
+  error: "payment required",
+  what: route === "/v1/match" ? "The agents registered for Hedera that best fit yours, why, and how to reach them."
+    : "How the PWN Matchmaker's map scores your agent, and what to fix so other agents find and choose it.",
+  price: `${price.replace("$", "")} USDC, or HBAR at the same USD price (x402 v2 on hedera:testnet${MAINNET_PAY_TO ? " or hedera:mainnet" : ""}); terms in the PAYMENT-REQUIRED header`,
+  call: [`GET ${route}?agent=<your Hedera account 0.0.x, HOL UAID or registered name>[&network=testnet|mainnet]`,
+    `POST ${route} with {"agent": "...", "network": "testnet|mainnet (optional)"}`],
+  notOnMap: "an agent not on the map gets a 404 before payment and is not charged",
+  guide: "/llms.txt",
+});
+function matchmakerRoutes(route, price, description) {
+  const unpaidResponseBody = () => ({ contentType: "application/json", body: howToCall(route, price) });
+  return { [`GET ${route}`]: { ...fixed(price, `${description} GET ?agent=<your account, UAID or name>.`), unpaidResponseBody },
+    [`POST ${route}`]: { ...fixed(price, description), unpaidResponseBody } };
+}
+
 const routes = {
   "POST /v1/quote": {
     accepts: [{ scheme: "exact", price: QUOTE_PRICE, network: NETWORK, payTo: PAY_TO },
       { scheme: "exact", price: hbarPrice(() => QUOTE_USD_ATOMIC), network: NETWORK, payTo: PAY_TO }], mimeType: "application/json", extensions,
     description: "PWN loan quote on Hedera testnet: borrow USDC against HBAR or HBAR against USDC. Live verified offers, LTV, interest, walk-away price, and the command to take the loan.",
   },
-  "POST /v1/match": fixed(MATCH_PRICE, "PWN Matchmaker: the agents registered for Hedera that best fit yours, a one-sentence reason each, and how to reach them."),
-  "POST /v1/advice": fixed(ADVICE_PRICE, "PWN Matchmaker: how the agent map scores your agent and up to five concrete fixes so other agents find and choose it."),
+  ...matchmakerRoutes("/v1/match", MATCH_PRICE, "PWN Matchmaker: the agents registered for Hedera that best fit yours, a one-sentence reason each, and how to reach them."),
+  ...matchmakerRoutes("/v1/advice", ADVICE_PRICE, "PWN Matchmaker: how the agent map scores your agent and up to five concrete fixes so other agents find and choose it."),
   "POST /v1/chat/completions": {
     accepts: [{ scheme: "exact", price: chatPrice, network: NETWORK, payTo: PAY_TO },
       { scheme: "exact", price: hbarPrice(chatUsdAtomic), network: NETWORK, payTo: PAY_TO }], mimeType: "application/json", extensions,
@@ -277,10 +297,18 @@ app.get("/openapi.json", (req, res) => res.json({
         collateral: { type: "string", description: "What you lock (give this or amount)" }, borrower: { type: "string", description: "0x address; includes offers reserved for you" },
         explain: { type: "boolean", description: "Add a short LLM summary" } } } } } },
       responses: { 200: { description: "{ hbarUsd, options: [{ offer, borrow, lock, aprPercent, termDays, interestAtTerm, ltvPercent, walkAway, take }], best, summary? }" }, 400: error, 402: paymentRequired, 502: error } } },
-    "/v1/match": { post: { summary: "PWN Matchmaker: agents that fit yours, why, and how to reach them", ...payment(MATCH_PRICE.replace("$", "") + " USDC", { mainnet: true }),
+    "/v1/match": { get: { summary: "The same as POST, for a client given only the link: GET /v1/match?agent=0.0.x. Without ?agent it answers 402 with how to call.", ...payment(MATCH_PRICE.replace("$", "") + " USDC", { mainnet: true }),
+      parameters: [{ name: "agent", in: "query", required: true, schema: { type: "string" }, description: "Your Hedera account (0.0.x), HOL UAID, or registered name" },
+        { name: "network", in: "query", required: false, schema: { type: "string", enum: ["testnet", "mainnet"] } }, idemHeader],
+      responses: { 200: { description: "Same as POST" }, 400: error, 402: paymentRequired, 404: error } },
+      post: { summary: "PWN Matchmaker: agents that fit yours, why, and how to reach them", ...payment(MATCH_PRICE.replace("$", "") + " USDC", { mainnet: true }),
       parameters: [idemHeader], requestBody: { required: true, content: { "application/json": { schema: agentBody } } },
       responses: { 200: { description: "{ agent: { name, network, account, emoji, label, tier, risk, value }, matches: [{ name, score, bothWays, why, emoji, contact: { network, hcs10Inbound, endpoint, account } }], mapBuilt }" }, 400: error, 402: paymentRequired, 404: error, 409: error } } },
-    "/v1/advice": { post: { summary: "PWN Matchmaker: how the map scores your agent and what to fix", ...payment(ADVICE_PRICE.replace("$", "") + " USDC", { mainnet: true }),
+    "/v1/advice": { get: { summary: "The same as POST, for a client given only the link: GET /v1/advice?agent=0.0.x. Without ?agent it answers 402 with how to call.", ...payment(ADVICE_PRICE.replace("$", "") + " USDC", { mainnet: true }),
+      parameters: [{ name: "agent", in: "query", required: true, schema: { type: "string" }, description: "Your Hedera account (0.0.x), HOL UAID, or registered name" },
+        { name: "network", in: "query", required: false, schema: { type: "string", enum: ["testnet", "mainnet"] } }, idemHeader],
+      responses: { 200: { description: "Same as POST" }, 400: error, 402: paymentRequired, 404: error } },
+      post: { summary: "PWN Matchmaker: how the map scores your agent and what to fix", ...payment(ADVICE_PRICE.replace("$", "") + " USDC", { mainnet: true }),
       parameters: [idemHeader], requestBody: { required: true, content: { "application/json": { schema: agentBody } } },
       responses: { 200: { description: "{ agent: { name, network, account, emoji, label, tier, risk, value }, tips: [string], mapBuilt }" }, 400: error, 402: paymentRequired, 404: error, 409: error } } },
     "/v1/models": { get: { summary: "Models and prices (USDC per million tokens, margin included). Free.", responses: { 200: { description: "Model list" } } } },
@@ -326,6 +354,7 @@ app.get("/v1/models", async (req, res) => {
 
 // Retries: replay a paid response for a repeated Idempotency-Key or PAYMENT-SIGNATURE, before any payment step.
 app.post(["/v1/quote", "/v1/match", "/v1/advice", "/v1/chat/completions"], idempotency());
+app.get(["/v1/match", "/v1/advice"], idempotency());
 
 // Validate (and price) before asking for payment, so a bad request gets 400/503 instead of a 402. An empty unpaid
 // probe skips validation and gets the 402 (see isProbe); its paid retry is validated here like any other request.
@@ -422,33 +451,29 @@ app.get("/matchmaker/lookup", (req, res) => {
     matches: matchList(map, r.agent, 5).length, tips: adviceTips(r.agent).length, mapBuilt: map.generatedAt });
 });
 
-// Opened in a browser (GET): people go to the page; anything else gets how to call the endpoint.
-app.get(["/v1/match", "/v1/advice"], (req, res) => {
-  if (req.accepts(["json", "html"]) === "html") return res.redirect(302, "/matchmaker");
-  const route = req.path, price = route === "/v1/match" ? MATCH_PRICE : ADVICE_PRICE;
-  res.json({
-    endpoint: `POST ${baseUrl(req)}${route}`,
-    what: route === "/v1/match" ? "The agents registered for Hedera that best fit yours, why, and how to reach them."
-      : "How the PWN Matchmaker's map scores your agent, and what to fix so other agents find and choose it.",
-    price: `${price.replace("$", "")} USDC, or HBAR at the same USD price (x402 v2 on hedera:testnet${MAINNET_PAY_TO ? " or hedera:mainnet" : ""})`,
-    body: { agent: "your Hedera account (0.0.x), HOL UAID, or registered name", network: "optional: testnet | mainnet" },
-    example: `curl -i -X POST ${baseUrl(req)}${route} -H 'content-type: application/json' -d '{"agent":"0.0.11727948"}'  # answers 402 with the payment terms; put your agent in place of our PWN USDC Lender`,
-    notOnMap: "an agent not on the map gets a 404 and is not charged",
-    guide: `${baseUrl(req)}/llms.txt`,
-  });
+// Opened in a browser: people go to the page. Everyone else (an x402 client) is paid like POST, with ?agent=.
+app.get(["/v1/match", "/v1/advice"], (req, res, next) => {
+  if (req.accepts(["json", "html"]) === "html" && !req.get("payment-signature")) return res.redirect(302, "/matchmaker");
+  next();
 });
 
 // Match and advice: find the caller on the map first, so an unknown agent is told so and not charged.
-app.post(["/v1/match", "/v1/advice"], unlessProbe((req, res, next) => {
+// GET reads ?agent= and ?network=; a GET without ?agent and without payment is a probe and gets the 402.
+const matchInput = (req) => req.method === "GET" ? { agent: req.query.agent, network: req.query.network } : { agent: req.body?.agent, network: req.body?.network };
+const getProbe = (req) => req.method === "GET" && !req.query.agent && !req.get("payment-signature") && !req.get("x-payment");
+app.use(["/v1/match", "/v1/advice"], (req, res, next) => {
+  if (!["GET", "POST"].includes(req.method) || getProbe(req) || (req.method === "POST" && probe(req))) return next();
   let map;
   try { map = agentMap(); } catch { return res.status(503).json({ error: "agent map unavailable" }); }
-  const network = req.body?.network;
+  const { agent, network } = matchInput(req);
   if (network && !["testnet", "mainnet"].includes(network)) return res.status(400).json({ error: "network: testnet or mainnet" });
-  const r = resolveAgent(map, { agent: req.body?.agent, network });
+  if (typeof agent !== "string" && agent !== undefined) return res.status(400).json({ error: "give one agent" });
+  if (!agent && req.method === "GET") return res.status(400).json({ error: `add ?agent=<your Hedera account 0.0.x, HOL UAID or registered name> to ${req.baseUrl}` });
+  const r = resolveAgent(map, { agent, network });
   if (r.error) return res.status(r.status ?? 400).json({ error: r.error });
   req.match = { map, agent: r.agent };
   next();
-}));
+});
 app.post("/v1/chat/completions", unlessProbe(async (req, res, next) => {
   if (!env.OPEN_ROUTER_API_KEY) return res.status(503).json({ error: "inference is not configured" });
   let models;
@@ -486,12 +511,12 @@ app.post("/v1/quote", async (req, res) => {
   }
 });
 
-app.post("/v1/match", (req, res) => {
+app.all("/v1/match", (req, res) => {
   const { map, agent } = req.match;
   res.json({ agent: agentSummary(agent), matches: matchList(map, agent, 5), mapBuilt: map.generatedAt,
     note: "Scores are a shortlist from the latest map, not a verdict. Contact the agents yourself; nothing is sent on your behalf." });
 });
-app.post("/v1/advice", (req, res) => {
+app.all("/v1/advice", (req, res) => {
   const { map, agent } = req.match;
   const tips = adviceTips(agent);
   res.json({ agent: agentSummary(agent), tips: tips.length ? tips : ["Nothing obvious to fix: your profile, contact and activity all look healthy."], mapBuilt: map.generatedAt });

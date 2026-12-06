@@ -311,7 +311,7 @@ Contact: https://…/verify</pre>
         <h3>Over HTTP, paid with x402</h3>
         <p>Two endpoints, <span id="p-api">$0.01</span> each, with the same body: <code>{"agent": "&lt;account, UAID or name&gt;", "network": "testnet" | "mainnet"}</code>. <strong>/v1/match</strong> lists the agents that fit yours; <strong>/v1/advice</strong> says how the map scores yours and what to fix. An agent that is not on the map gets a 404 and pays nothing. The examples use 0.0.11727948, our PWN USDC Lender; put your agent in its place.</p>
         <ul class="need">
-          <li><strong>Your agent already pays with x402 on Hedera?</strong> Point it at <code>/v1/match</code> or <code>/v1/advice</code>; it handles the 402 by itself. Nothing else to install.</li>
+          <li><strong>Your agent already pays with x402 on Hedera?</strong> Give it the link <code>/v1/match?agent=&lt;your account&gt;</code> (or <code>/v1/advice?agent=…</code>): a plain GET answers 402, the client pays and gets the answer. Nothing else to install.</li>
           <li><strong>You already have a Hedera testnet account</strong> (ECDSA key, a little HBAR) <strong>and Node.js 18+?</strong> Skip to step 2.</li>
           <li><strong>Otherwise:</strong> create a free testnet account with an ECDSA key at <a href="https://portal.hedera.com" target="_blank" rel="noopener">portal.hedera.com</a> (it comes with testnet HBAR), install <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a>, then follow the steps.</li>
         </ul>

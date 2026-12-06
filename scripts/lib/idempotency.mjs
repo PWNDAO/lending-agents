@@ -45,10 +45,11 @@ export function idempotency({ ttlMs = TTL_MS } = {}) {
     const sig = req.get("payment-signature");
     if (key !== undefined && (!key || key.length > 255)) return res.status(400).json({ error: "Idempotency-Key must be 1-255 characters" });
     const pid = sig && paymentIdOf(sig);
-    const secrets = [key && `key\u0000${req.path}\u0000${key}`, pid && `pid\u0000${req.path}\u0000${pid}`, sig && `sig\u0000${sig}`].filter(Boolean);
+    const secrets = [key && `key\u0000${req.baseUrl}${req.path}\u0000${key}`, pid && `pid\u0000${req.baseUrl}${req.path}\u0000${pid}`, sig && `sig\u0000${sig}`].filter(Boolean);
     if (!secrets.length) return next();
     prune();
-    const bodyHash = sha(JSON.stringify(req.body ?? null)).toString("hex");
+    // GET carries its input in the query string, so that is what must match on a replay.
+    const bodyHash = sha(JSON.stringify(req.method === "GET" ? req.query : req.body ?? null)).toString("hex");
     const ids = secrets.map(s => sha("id", s).toString("hex"));
 
     for (let i = 0; i < ids.length; i++) {
