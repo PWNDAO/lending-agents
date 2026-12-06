@@ -43,11 +43,25 @@ test("topic fees split HBAR from tokens", () => {
 });
 
 test("a live, answering, paying agent is low risk and worth engaging", () => {
-  const a = assess(agent({ behaviour: { sent: 2, received: 4, answered: 4, answerSec: 30, messagesSent: 10, paidAgents: 3, paidAgentsHbar: 12, paidByAgents: 0, paidOthers: 3, payees: 2, lastSeen: daysAgo(1) } }), NOW);
+  const a = assess(agent({ behaviour: { sent: 2, received: 4, answered: 4, answerSec: 30, messagesSent: 10, paidAgents: 3, paidAgentsHbar: 12, payeeAgents: 2, paidByAgents: 0, paidOthers: 3, payees: 2, lastSeen: daysAgo(1) } }), NOW);
   assert.equal(a.risk.level, "low");
   assert.equal(a.tier, "engage");
   assert.equal(a.emoji.icon, "🛒");
-  assert.match(reasons(a.value), /paid other agents 3 times/);
+  assert.ok(a.value.reasons.some(r => r.points === 10 && /paid 2 other agents \(3 payments, 12 HBAR\)/.test(r.why)));
+});
+
+test("payments between agents count per counterparty and stay small; value has no ceiling", () => {
+  const one = assess(agent({ behaviour: { paidAgents: 1, paidAgentsHbar: 0.2, payeeAgents: 1, paidByAgents: 9, payerAgents: 1 } }), NOW);
+  assert.deepEqual(one.value.reasons.filter(r => /paid/.test(r.why)).map(r => r.points), [5, 5]);
+  const many = assess(agent({ behaviour: { paidAgents: 40, paidAgentsHbar: 100, payeeAgents: 12, paidByAgents: 0 } }), NOW);
+  assert.equal(many.value.reasons.find(r => /paid 12 other agents/.test(r.why)).points, 15);
+  const old = assess(agent({ behaviour: { paidAgents: 2, paidAgentsHbar: 1, paidByAgents: 0 } }), NOW); // a map from before payeeAgents
+  assert.equal(old.value.reasons.find(r => /paid 1 other agent /.test(r.why)).points, 5);
+  const rich = assess(agent({ channel: "http", endpoint: "https://x.app", endpointKind: "public", probe: { ok: true, status: 402 }, priceUsd: 0.01,
+    behaviour: { sent: 3, received: 5, answered: 5, messagesSent: 9, paidAgents: 9, paidAgentsHbar: 5, payeeAgents: 3, paidByAgents: 9, payerAgents: 3 },
+    erc8004: { agentId: "1", reputation: { clients: 5, knownClients: 3, tags: [] }, validation: { passedBy: 2, tags: [] } } }), NOW);
+  assert.ok(rich.value.score > 100, `value ${rich.value.score}`);
+  assert.ok(rich.risk.score <= 100);
 });
 
 test("a costly, silent agent is separated from the rest", () => {

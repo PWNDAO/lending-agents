@@ -317,7 +317,7 @@ function analyse({ agents, requests, created, outboundRecords, connections, paym
       waiting: requests.filter(r => r.to === a.key && !fromUs(r) && !r.answered
         && (started ?? Date.now()) - Date.parse(r.ts) > SLOW_ANSWER_SEC * 1000 && !countsAgainst(r)).length, conversations: myConv.length, messagesSent: said.length,
       paidAgents: paid.length, paidAgentsHbar: paid.filter(p => p.asset === "HBAR").reduce((s, p) => s + p.amount, 0),
-      paidByAgents: got.length, paidOthers: spent.length, paidOthersHbar: spent.filter(p => p.asset === "HBAR").reduce((s, p) => s + p.amount, 0),
+      paidByAgents: got.length, payeeAgents: new Set(paid.map(p => p.to)).size, payerAgents: new Set(got.map(p => p.from)).size, paidOthers: spent.length, paidOthersHbar: spent.filter(p => p.asset === "HBAR").reduce((s, p) => s + p.amount, 0),
       payees: [...new Set(spent.map(p => p.to))].length, test: isTest(a.key), roles,
       firstSeen: [...sent, ...recv].map(r => r.ts).sort()[0] ?? null, lastSeen: [...sent, ...recv].map(r => r.ts).sort().at(-1) ?? null,
     };

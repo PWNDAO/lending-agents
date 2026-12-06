@@ -108,7 +108,7 @@ function record(b, c) {
     behaviour: c ? {
       sent: c.sent, received: c.received, answered: c.answered, answerSec: c.answerSec ?? null, waiting: c.waiting ?? 0,
       conversations: c.conversations, messagesSent: c.messagesSent,
-      paidAgents: c.paidAgents, paidAgentsHbar: c.paidAgentsHbar, paidByAgents: c.paidByAgents,
+      paidAgents: c.paidAgents, paidAgentsHbar: c.paidAgentsHbar, paidByAgents: c.paidByAgents, payeeAgents: c.payeeAgents, payerAgents: c.payerAgents,
       paidOthers: c.paidOthers, paidOthersHbar: c.paidOthersHbar, payees: c.payees,
       roles: c.roles, firstSeen: c.firstSeen, lastSeen: c.lastSeen,
     } : null,

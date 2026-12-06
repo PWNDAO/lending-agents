@@ -69,9 +69,15 @@ export function assess(a, now = Date.now()) {
   if (a.ai && a.ai.real < 0.4 && !a.demo) R(15, `reads like a demo or placeholder, not a working service (model: ${a.ai.real})`);
 
   // Evidence of a real counterparty.
-  if (b?.paidAgents) V(30, `paid other agents ${b.paidAgents} times (${+b.paidAgentsHbar.toFixed(2)} HBAR)`);
-  if (b?.paidByAgents) V(20, `other agents paid it ${b.paidByAgents} times`);
-  if (b?.paidOthers && !b.paidAgents) V(10, `paid ${b.payees} other accounts`);
+  // Payments between agents are a grey zone: many are an operator's own tests between its agents, which we can only
+  // spot when they share an account. So they count per counterparty, not per payment, and stay small: +5 per agent,
+  // at most +15. (Each used to give 30 and 20 points from the first payment.)
+  const peers = (n, any) => Math.min(3, n ?? (any ? 1 : 0));
+  const payees = peers(b?.payeeAgents, b?.paidAgents), payers = peers(b?.payerAgents, b?.paidByAgents);
+  const plural = (n, w) => `${n} ${w}${n > 1 ? "s" : ""}`;
+  if (payees) V(5 * payees, `paid ${plural(b.payeeAgents ?? 1, "other agent")} (${plural(b.paidAgents, "payment")}, ${+b.paidAgentsHbar.toFixed(2)} HBAR)`);
+  if (payers) V(5 * payers, `paid by ${plural(b.payerAgents ?? 1, "other agent")} (${plural(b.paidByAgents, "payment")})`);
+  if (b?.paidOthers && !b.paidAgents) V(5, `paid ${plural(b.payees, "other account")}`);
   if (b?.answered) V(15, `answered ${b.answered} of ${b.received} connection requests${b.answerSec != null ? `, median ${fmtSec(b.answerSec)}` : ""}`);
   if (b?.sent) V(10, `opened ${b.sent} conversations itself`);
   if (b?.messagesSent) V(5, `sent ${b.messagesSent} messages in conversations`);
@@ -96,7 +102,8 @@ export function assess(a, now = Date.now()) {
   if (idle != null && idle <= 7) V(10, `active in the last week`);
 
   const riskScore = cap(risk.reduce((s, r) => s + r.points, 0));
-  const valueScore = cap(value.reduce((s, r) => s + r.points, 0));
+  // Value has no ceiling: a 100 cap hid how far ahead of the threshold an agent is. Risk stays 0-100.
+  const valueScore = Math.max(0, Math.round(value.reduce((s, r) => s + r.points, 0)));
   // A listing the model reads as a placeholder is never worth contacting first, whatever its activity.
   const placeholder = a.ai && a.ai.real < 0.4;
   const tier = a.demo ? "test" : riskScore >= RISK.avoid ? "avoid" : riskScore >= RISK.caution ? "caution" : valueScore >= 30 && !placeholder ? "engage" : "observe";

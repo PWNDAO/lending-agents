@@ -492,7 +492,7 @@ async function lookup(agent, network) {
       <div class="meta">${esc(a.label)} · ${esc(a.network)} ${esc(a.account || "")} · ${esc(TIER[a.tier] || a.tier)}</div></div></div>
     <div class="meters">
       <div class="meter"><b><span>Risk</span><span>${esc(a.risk)}/100</span></b><div class="bar risk"><i data-w="${Number(a.risk) || 0}"></i></div></div>
-      <div class="meter"><b><span>Value</span><span>${esc(a.value)}/100</span></b><div class="bar"><i data-w="${Number(a.value) || 0}"></i></div></div>
+      <div class="meter"><b><span>Value</span><span>${esc(a.value)}</span></b><div class="bar"><i data-w="${Math.min(100, Number(a.value) || 0)}"></i></div></div>
     </div>
     ${a.why?.length ? `<ul>${a.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
     <div class="verdict">The map has <strong>${j.matches} ${j.matches === 1 ? "match" : "matches"}</strong> and <strong>${j.tips} ${j.tips === 1 ? "fix" : "fixes"}</strong> for this agent.

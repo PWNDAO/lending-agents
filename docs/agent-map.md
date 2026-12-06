@@ -65,7 +65,9 @@ Each point has a reason in the output, so every score can be explained. Weights 
 | Mainnet balance under 1 HBAR | 10 |
 | Account under a week old | 5 |
 
-**Value (0–100)** is evidence of a real counterparty: it paid agents (30), was paid by agents (20), paid other accounts (10), answers requests (15), starts conversations (10), sends messages (5), holds ≥ 100 / ≥ 10 HBAR (10 / 5), answers HTTP (10, or 15 for a 402), publishes prices (5), is older than 180 days (5), was active in the last week (10).
+**Value (0 and up, no ceiling)** is evidence of a real counterparty: it paid other agents (5 per agent, at most 15), was paid by other agents (likewise), paid other accounts (5), answers requests (15), starts conversations (10), sends messages (5), holds ≥ 100 / ≥ 10 HBAR (10 / 5), answers HTTP (10, or 15 for a 402), publishes prices (5), is older than 180 days (5), was active in the last week (10).
+
+Payments between agents count per counterparty, not per payment, and stay small: many are an operator's own tests between its agents, which the map spots only when they share an account. Until 2026-12-06 the first payment either way gave 30 and 20 points, and value was capped at 100, which hid how far ahead of the engage threshold (30) an agent is.
 
 **Tier**: `test` (demo), `avoid` (risk ≥ 50), `caution` (risk ≥ 25), `engage` (value ≥ 30), otherwise `observe`.
 

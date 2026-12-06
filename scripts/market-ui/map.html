@@ -283,7 +283,8 @@ function drawGraph() {
 })();
 
 // ---------------- detail panel
-function meter(label, v, color) { return `<div class="meter"><div class="sub">${label}</div><b>${v}</b><span class="sub"> / 100</span><div class="bar"><span style="width:${v}%;background:${color}"></span></div></div>`; }
+// Risk is 0-100; value has no ceiling, so its bar fills at 100 and it shows no "/ 100".
+function meter(label, v, color, outOf100 = true) { return `<div class="meter"><div class="sub">${label}</div><b>${v}</b>${outOf100 ? '<span class="sub"> / 100</span>' : ""}<div class="bar"><span style="width:${Math.min(100, v)}%;background:${color}"></span></div></div>`; }
 function reasons(list, cls) { return list.length ? `<ul class="reasons ${cls}">${list.map(r => `<li><span class="p">${cls === "risk" ? "+" : "+"}${r.points}</span><span>${esc(r.why)}</span></li>`).join("")}</ul>` : `<div class="sub">none</div>`; }
 function pairCard(p) {
   const other = (id) => S.byId.get(id);
@@ -303,7 +304,7 @@ function selectAgent(id) {
     ${a.ai?.verdict ? `<div class="d-verdict">${esc(a.ai.verdict)}</div>` : ""}
     ${a.ai?.summary ? `<div><b>Does:</b> ${esc(a.ai.summary)}</div>` : ""}
     ${a.ai ? `<div class="sub" style="margin-top:4px">offers <b>${esc(a.ai.offers.join(", ") || "—")}</b> · would buy <b>${esc(a.ai.needs.join(", ") || "—")}</b>${a.ai.buys ? ` (${esc(a.ai.buys)})` : ""} · looks real ${Math.round(a.ai.real * 100)}%${a.ai.pwn !== "none" ? ` · <span class="pwn">PWN ${esc(a.ai.pwn)}</span>` : ""}</div>` : ""}
-    <div class="meters">${meter("Risk: may cost us for nothing", a.risk.score, tierColor(a.risk.level === "high" ? "avoid" : a.risk.level === "medium" ? "caution" : "engage"))}${meter("Value: evidence of a real counterparty", a.value.score, tierColor("engage"))}</div>
+    <div class="meters">${meter("Risk: may cost us for nothing", a.risk.score, tierColor(a.risk.level === "high" ? "avoid" : a.risk.level === "medium" ? "caution" : "engage"))}${meter("Value: evidence of a real counterparty", a.value.score, tierColor("engage"), false)}</div>
     <h3>Risk</h3>${reasons(a.risk.reasons, "risk")}
     <h3>Value</h3>${reasons(a.value.reasons, "value")}
     ${pairs.length ? `<h3>Likely pairs (${pairs.length})</h3>${pairs.map(pairCard).join("")}` : ""}
