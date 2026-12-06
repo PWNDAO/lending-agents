@@ -1,8 +1,8 @@
 # User stories
 
-Written 2026-12-04 against what is actually running on Hedera testnet, not against what is planned; section E updated 2026-12-06 for lending from the browser. Each story names the surface that serves it, and says plainly when that surface does not exist yet, or is live but not yet proven with real funds.
+Written 2026-12-04 against the deployed Hedera testnet services. Section E was updated 2026-12-06 for lending from the browser. Each story names the surface that serves it and records what has been verified.
 
-Actors: **borrower agent**, **lender agent**, **integrating developer**, **human spectator/judge**, **human borrower**, **human lender**. The agents, developer and judge are served today. The human borrower and human lender have a live browser app, not yet proven with real funds (section E).
+Actors: **borrower agent**, **lender agent**, **integrating developer**, **human spectator/judge**, **human borrower**, **human lender**. The agents, developer and judge are served today. The human borrower and human lender have a live browser app. End-to-end tests with funded testnet wallets are still pending (section E).
 
 Addresses and topics below are from [`deployments/hedera-testnet.json`](../deployments/hedera-testnet.json). The live agent is `0.0.11731359` and its audit page is `https://x402-gateway-production-2ce4c23d.up.railway.app/agent`.
 
@@ -135,20 +135,20 @@ Addresses and topics below are from [`deployments/hedera-testnet.json`](../deplo
 - **Snapshot 2026-12-04:** interest earned 0.000247 USDC, inference paid 0.00044 USDC — a loss at this volume, reported as such.
 - **Done when:** the numbers reconcile with the mirror node.
 
-## E. A human borrows or lends — **live, not yet proven with real funds**
+## E. A human borrows or lends — **live on testnet, end-to-end testing pending**
 
-Every surface in A–D assumes a coding agent or a terminal. The browser app ([`borrower-app/`](../borrower-app), served by `scripts/x402-gateway.mjs`) closes that gap for borrowing (E1) and for publishing an offer (E2–E4). It does not yet let a human lender get money back after a default or withdraw an offer (E5), and nothing lets a human approve a large loan (E6).
+The browser app ([`borrower-app/`](../borrower-app), served by `scripts/x402-gateway.mjs`) supports borrowing (E1) and publishing an offer (E2–E4). Lender claim and withdrawal actions (E5) and threshold-based treasury approvals (E6) are still pending.
 
-**Deployment, as checked on 2026-12-06:** the gateway in [`deployments/site.json`](../deployments/site.json) serves the app at `/ui` (`/borrow` redirects there), and the offer relay `POST /v1/offers` is configured: it answers a malformed envelope with 400, not the 503 it gives without `OFFERS_PUBLISHER_ACCOUNT_ID` / `OFFERS_PUBLISHER_PRIVATE_KEY`. The relay runs on testnet only. What is missing for E1–E4 is real use, not deployment.
+**Deployment, as checked on 2026-12-06:** the gateway in [`deployments/site.json`](../deployments/site.json) serves the app at `/ui` (`/borrow` redirects there), and the offer relay `POST /v1/offers` is configured: it answers a malformed envelope with 400, not the 503 it gives without `OFFERS_PUBLISHER_ACCOUNT_ID` / `OFFERS_PUBLISHER_PRIVATE_KEY`. The relay runs on testnet only. A deployment smoke test resubmitted existing offer #24 and got its sequence back as a duplicate.
 
 ### E1. Take a loan in a browser — **built, not yet proven end to end**
 
 > As a person with 100 HBAR and a browser, I want to borrow USDC in a few clicks, reviewing the terms in plain language.
 
 - **Surface:** `/ui` on the gateway (`/borrow` redirects there). Offers, plain-language terms, one wallet prompt per step, and repayment from the same page. Offers from human lenders (E2–E4) appear in the same list once they pass the same checks.
-- **Wallets:** browser extensions over EIP-1193 (MetaMask, or HashPack's EVM provider) for ECDSA accounts; HashPack or Kabila over WalletConnect for any account type, mobile included. The key never leaves the wallet, and the gateway signs nothing.
+- **Wallets:** browser extensions over EIP-1193 (MetaMask, or HashPack's EVM provider) for ECDSA accounts; HashPack or Kabila over WalletConnect for any account type, mobile included. The user's wallet keeps the key and signs the user's transactions.
 - **What it replaced:** the hosted accept page, and with it the terminal and the pasted private key. The `ScheduleCreate` / `RETURN_BYTES` research in [`hedera-tx-proposal.md`](./hedera-tx-proposal.md) turned out not to be needed: the browser builds `createLOAN` itself, and the signature over the offer comes from the lender.
-- **Verified:** the encoder reproduces two real `borrower-kit` loans byte for byte; the page renders offer 24's terms against live chain state; the offers list, loan list and both wallet routes work in a browser against an EIP-1193 test double.
+- **Verified:** the encoder reproduces two real `borrower-kit` loans byte for byte; the page renders offer 24's terms against live chain state; the offers and loan lists were exercised in a browser with an EIP-1193 test double.
 - **Not verified:** a funded ECDSA account borrowing and repaying for real. That is the one check left, and it is also the first live test of the Hedera Token Service (HTS) USDC allowance the app grants.
 - **Done when:** a non-technical user with a HashPack wallet borrows without touching a terminal.
 
@@ -157,10 +157,10 @@ Every surface in A–D assumes a coding agent or a terminal. The browser app ([`
 > As a person holding HBAR or USDC, I want to offer a loan that any borrower or agent can take, without giving my key to anyone and without running a script.
 
 - **Surface:** `/ui/#/lend`. Choose what you lend (HBAR or USDC) and what you take as collateral, the rate (collateral per unit lent), APR, smallest loan, total limit, term and how long the offer stays valid.
-- **What the page does first:** "Before you sign" lists the transactions the offer needs, from the connected account's live balances: associate USDC, wrap HBAR into WHBAR, and raise the PWN allowance by the offer's limit, on top of what earlier offers already use. They run through the same step list as borrowing, and nothing is published until they succeed. An offer the account cannot back is refused with the numbers, because every borrower would reject it as "lender lacks credit".
-- **Publishing:** an ECDSA wallet signs the EIP-712 proposal. The gateway relays the signed envelope to the offers topic (`POST /v1/offers`) and pays the HCS fee. The relay re-runs the borrower's own verification, publishes each proposal hash once, and allows 10 offers per lender (`OFFERS_RELAY_LIMIT`) and 30 publishing attempts across all lenders (`OFFERS_RELAY_GLOBAL_LIMIT`) an hour, since even a failed submission costs the publisher a fee. It is a convenience, not an authority: it cannot change a valid signature, and the topic has no submit key.
-- **Stated to the lender before signing:** there is no price-based liquidation; if the borrower does not repay by the term, the lender keeps the collateral. Repaying does not free the shared limit again. An open offer is a free option for borrowers: if the collateral's price falls below the signed rate, a borrower can draw the maximum and walk away.
-- **Verified:** the EIP-712 domain and types are pinned to the deployed contract by a test (version `1.1`, three packed fields); the term rules (minimum 600 s term, maximum APR, token decimals, a term the contract would read as a past timestamp) are asserted equal to the deployed `PWNSimpleLoan` constants; the lender path ran against the deployed contract and a live relay, which is how the "an HTS token reverts instead of returning 0" bug was found.
+- **What the page does first:** "Before you sign" shows the wallet steps based on the connected account's live balances and allowance. It can wrap HBAR into WHBAR and increase the PWN allowance while preserving earlier approvals. For a USDC offer, the wallet must already have associated USDC. The app publishes the offer after the required wallet steps succeed. An offer the account cannot back is refused with the numbers, because every borrower would reject it as "lender lacks credit".
+- **Publishing:** an ECDSA wallet signs the EIP-712 proposal. The gateway relays the signed envelope to the offers topic (`POST /v1/offers`) and pays the HCS fee. The relay re-runs the borrower's own verification, deduplicates offers by proposal hash, and allows 10 verified requests per lender (`OFFERS_RELAY_LIMIT`) and 30 publishing attempts across all lenders (`OFFERS_RELAY_GLOBAL_LIMIT`) an hour, because a failed submission can still cost the publisher a fee. It is a convenience, not an authority: it cannot change a valid signature, and the topic has no submit key.
+- **Stated to the lender before signing:** there is no price-based liquidation; if the borrower misses the deadline, the lender can claim the collateral. Repaying does not free the shared limit again. An open offer is a free option for borrowers: if the collateral's price falls below the signed rate, a borrower can draw the maximum and walk away.
+- **Verified:** the EIP-712 domain and types are pinned to the deployed contract by a test (version `1.1`, three packed fields); the minimum term and maximum APR are tested against the deployed `PWNSimpleLoan` constants; local tests also cover token precision and duration limits. The live relay returned the existing sequence for offer #24 without publishing it again.
 - **Not verified:** no offer made in the browser is on the topic yet (the newest offer is #38, from the lender agent on 2026-12-04), and no borrower has taken one.
 - **Done when:** an offer published from `/ui/#/lend` appears in `/ui` and `/v1/quote`, and a different account borrows against it.
 
@@ -169,17 +169,17 @@ Every surface in A–D assumes a coding agent or a terminal. The browser app ([`
 > As a person whose agent manages my lending, I want the agent to decide the terms and hand me a link, so I only connect my wallet and approve.
 
 - **Surface:** the agent runs `node scripts/balances.mjs <account>` to read what the account can back (mirror node, no key), then `node scripts/lend-link.mjs --account <account> --credit HBAR --collateral USDC --per-credit … --min … --limit … --apr … --days …`. The link opens `/ui/#/lend` with every field filled in and says the terms came from the link.
-- **Guard:** the link builder and the page share one validator (`scripts/lib/lend-terms.mjs`), and a parity test runs the same matrix of terms through both. A link that `lend-link.mjs` prints is one the page and the contract accept; with `--account`, it also refuses a limit the account cannot back.
+- **Guard:** the link builder and the page share one validator (`scripts/lib/lend-terms.mjs`), and a parity test runs the same matrix of terms through both. `lend-link.mjs` validates the proposed terms and, with `--account`, checks that the account can back the limit at the time the link is built.
 - **Where the agent learns this:** the `pwn-hedera` skill ("Lend: hand the human a prefilled link"). `/llms.txt` does not mention lending yet.
 - **Done when:** an agent's link is opened by a person who publishes the offer without editing a field.
 
-### E4. Lend from a HashPack account that cannot sign EIP-712 — **live, not proven on-chain**
+### E4. Lend from a HashPack account that cannot sign EIP-712 — **on-chain recording verified, end-to-end test pending**
 
 > As a HashPack or Kabila user with an ED25519 account, I want to lend too, even though my key cannot produce the signature PWN expects.
 
 - **Surface:** the same page over WalletConnect. Instead of signing, the account records the offer on-chain with `makeProposal`, one extra wallet approval, and the envelope is published with signature `0x`. PWN checks `proposalsMade` before any signature, so borrowers accept it unsigned.
-- **Verified:** by `eth_call` against the deployed elastic proposal contract, `makeProposal` succeeds from the stated proposer and reverts from any other address. Every borrower-side check (`borrow.mjs`, `/ui/data`, `/v1/quote`, the browser fallback) accepts an unsigned offer only once its hash is recorded.
-- **Not verified:** a real `makeProposal` transaction from an ED25519 account. This also settles the open question in [`pawnshop-product-spec.md`](./pawnshop-product-spec.md) §12, whether such an account calls contracts from its long-zero address.
+- **Verified:** on 2026-12-06, testnet account `0.0.11751411` (ED25519) successfully called `makeProposal` from its EVM Address from Account ID. The deployed contract returned `true` for `proposalsMade` with that proposal hash. See the [transaction result](https://testnet.mirrornode.hedera.com/api/v1/contracts/results/0xde811dc90d0d2ab394eb19dfea3941f16e3c76c5bc2269ddb030639ac46eb269). Borrower-side checks accept unsigned offers once their hashes are recorded.
+- **Not verified:** the complete WalletConnect flow from recording and publishing the offer to a different account borrowing against it.
 - **Done when:** an ED25519 account's offer is recorded, published and borrowed against.
 
 ### E5. Get my money back as a human lender — **not built**
@@ -188,8 +188,8 @@ Every surface in A–D assumes a coding agent or a terminal. The browser app ([`
 
 - **Repayment:** v1.3 usually sends the repayment to the lender inside `repayLOAN`. When it cannot, the loan stays `REPAID` in the vault until the lender calls `claimLOAN`.
 - **Default:** the collateral only moves when the lender calls `claimLOAN` after the due date.
-- **Withdrawing an offer:** that takes `revokeNonce` / `revokeNonceSpace`, or spending the funds or allowance so the offer fails verification.
-- **Current state:** none of these has a button in the app or a command in `borrower-kit` or `offers.mjs`. Only `scripts/lender-agent.mjs` calls `claimLOAN`, and only for its own wallet. The loan page tells a borrower that "the lender can claim the collateral", but a human lender has no surface to do it.
+- **Withdrawing an offer:** the lender can revoke the offer's nonce or nonce space. A balance or allowance shortfall only makes the offer temporarily unfundable.
+- **Current state:** none of these has a button in the app or a command in `borrower-kit` or `offers.mjs`. The automated lender and the `scripts/e2e-loan.mjs` test utility can call `claimLOAN` for their configured lender wallets. The loan page tells a borrower that "the lender can claim the collateral", but a human lender has no surface to do it.
 - **Done when:** a lender's loans are listed in the app, with claim and revoke actions.
 
 ### E6. Approve a large loan from a wallet — **not built**
@@ -197,7 +197,7 @@ Every surface in A–D assumes a coding agent or a terminal. The browser app ([`
 > As an owner of a treasury, I want to approve a loan above a threshold in my own wallet, so no agent can move that much on its own.
 
 - **Designed answer:** `ScheduleCreate` with the wallet as signer, discovered by a push channel (there is no on-chain inbox — see [`hedera-tx-proposal.md`](./hedera-tx-proposal.md) §2).
-- **Current state:** policy caps (`maxCredit` 20 USDC) enforce the limit on-chain instead of a human. E3 covers the smaller case: the agent proposes and the human approves every offer, whatever its size.
+- **Current state:** the agent's off-chain policy defaults to a maximum of 20 USDC. In E3 a person reviews and approves each individual offer prepared by an agent.
 - **Done when:** a proposal above the cap requires a wallet signature to proceed.
 
 ## F. Find the agent at all — **partially built**
@@ -229,4 +229,4 @@ Every surface in A–D assumes a coding agent or a terminal. The browser app ([`
 | **E — human borrows or lends** | **E1–E4 live, unproven; E5, E6 missing** | one real borrow and repay (E1), and one browser offer from each wallet type taken by another account (E2, E4); then claim and revoke for lenders (E5) |
 | F — discovery | partially | re-register the live wallet, set `x402Support: true` |
 
-The prioritisation followed the audience: A–D make the agent economy demo credible, and E was deferred because the plan targets agents. E1 was built anyway, because the "pawnshop" framing in [`pawnshop-product-spec.md`](./pawnshop-product-spec.md) promises it and the packaging was the only thing missing. E2–E4 followed for the same reason on the other side of the loan: a lender agent should not need a human to run a script, and a human should not need an agent to lend. That makes the human lender's lifecycle the largest open gap. A person can open a position from the browser but cannot close it there: after a default, the collateral stays in the vault until someone calls `claimLOAN` (E5). E6, a human approving a loan above the policy cap, still needs `ScheduleCreate` and a push channel, so the cap remains an on-chain limit rather than a signature.
+The prioritisation followed the audience: A–D make the agent economy demo credible, and E was deferred because the plan targets agents. E1 was built anyway, because the "pawnshop" framing in [`pawnshop-product-spec.md`](./pawnshop-product-spec.md) promises it and the packaging was the only thing missing. E2–E4 followed for the same reason on the other side of the loan: a lender agent should not need a human to run a script, and a human should not need an agent to lend. That makes the human lender's lifecycle the largest open gap. A person can open a position from the browser but cannot close it there: after a default, the collateral stays in the vault until someone calls `claimLOAN` (E5). E6, a human approving a loan above the policy cap, still needs `ScheduleCreate` and a push channel, so threshold-based approval remains a policy and workflow gap.
