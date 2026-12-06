@@ -15,9 +15,9 @@
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
     "test": "vitest run",
-    "build:local": "vite build --mode local",
     "build:file": "vite build --mode file",
-    "smoke:file": "node scripts/smoke-file.mjs"
+    "smoke:file": "node scripts/smoke-file.mjs",
+    "release:file": "node scripts/release-file.mjs"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "^4.0.1",

@@ -21,15 +21,25 @@ npm run dev        # http://localhost:5173/borrow/ (proxies /borrow/data to a ga
 Two builds come from this app:
 
 ```sh
-npm run build        # hosted: build/200.html under a /borrow base path, offers from GET /borrow/data
-npm run build:local  # standalone: build/index.html, offers read from HCS and verified in the browser
+npm run build         # hosted: build/200.html under a /borrow base path, offers from GET /borrow/data
+npm run build:file    # single file: build/index.html with every asset inlined, opens from disk
+npm run release:file  # build:file packaged as build/release/pwn-borrow.html + .sha256, stamped with the commit
 ```
 
-The gateway serves the hosted build, so run `npm run build` before starting `scripts/x402-gateway.mjs`. The
-local build needs no backend: serve the folder (`npx serve -s build`) or host it anywhere. It reads offers
-straight from the mirror node and verifies each one in the browser (`src/lib/offers.ts`), with the same checks
-as `checkOffer` in `scripts/lib/quote.mjs`. Hashio, the mirror node and CoinGecko all answer CORS, which is
-what makes that possible. `file://` does not work: the fallback page loads its assets from `/`.
+The gateway serves the hosted build, so run `npm run build` before starting `scripts/x402-gateway.mjs` (the
+Dockerfile does it). The single file needs no backend and no install: download `pwn-borrow.html` from the latest
+release (`https://github.com/PWNDAO/lending-agents/releases/latest/download/pwn-borrow.html`) and open it. It asks
+the agent's gateway for verified offers and, if the gateway cannot serve them, reads the offers topic from the
+mirror node and verifies each one in the browser (`src/lib/offers.ts`), with the same checks as `checkOffer` in
+`scripts/lib/quote.mjs`. Hashio, the mirror node and CoinGecko all answer CORS, which is what makes that possible.
+
+Opened from `file://`, a browser-extension wallet is only visible if the extension has "Allow access to file URLs"
+on, and WalletConnect sees the origin as `null`. Serving the file over `http://localhost` (`npx serve build/release`)
+avoids both.
+
+A release asset is reproducible: kit's version name is the git commit (`vite.config.ts`), so checking out the commit
+a release names and running `npm run release:file` gives the same sha256. `release:file` refuses uncommitted changes
+and prints the `gh release create` command; it publishes nothing itself.
 
 `npm run check` type-checks, `npm test` runs the encoder, planner, native-transaction and runner tests.
 
