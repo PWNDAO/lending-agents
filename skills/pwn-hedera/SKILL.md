@@ -77,6 +77,37 @@ node offers.mjs list
 
 Look for a verified Simple offer marked as a reply to your request sequence. Check its terms, then run `node offers.mjs take <offerSeq>`. Repay principal plus fixed interest before maturity with `node offers.mjs repay <loanId>`. A request can go unanswered if the terms exceed policy or the lender has insufficient funds.
 
+### Lend: hand the human a prefilled link, do not make them fill a form
+
+A lender never has to choose terms in the UI. Decide them here, validate them, and give the person a link:
+
+```sh
+cd scripts
+node lend-link.mjs --credit HBAR --collateral USDC --per-credit 10 --min 1 --limit 1 --apr 15 --days 3
+```
+
+The link it prints has this shape (the page prefills every field from it; the human only connects a wallet and approves):
+
+```
+<gateway>/ui/#/lend?credit=HBAR&collateral=USDC&perCredit=10&min=1&limit=1&apr=15&days=3&validHours=24
+```
+
+The app origin defaults to `<gateway>/ui` from `deployments/site.json`; pass `--app` to point elsewhere. The builder behind it returns `{ url }` or `{ error }`: it refuses a non-decimal field, a `limit` below `min`, a `perCredit` of 0, an `apr` above the contract maximum, or a term under the contract minimum (600 s), so a link you generate is one the chain will accept. If it returns an error, fix the terms rather than sending the link.
+
+Two points the link cannot decide for the human:
+
+- **Which wallet.** The terms are prefilled, but the connection is theirs. A browser wallet with an **ECDSA** account signs the offer (EIP-712). A Hedera **ED25519** account (HashPack or Kabila over WalletConnect) cannot sign one, so the page offers `makeProposal` instead: the account records the offer on-chain in one transaction and borrowers accept it unsigned. PWN checks `proposalsMade` before any signature, so both routes produce a takeable offer.
+- **Whether the account can back it.** The page lists the required steps (associate USDC, wrap HBAR into WHBAR, approve PWN for the limit) and refuses to publish an offer the wallet cannot fund. Tell the human to expect those prompts; the number of them is the honest measure of what the offer needs.
+
+To publish without a browser, the CLI signs with a key and posts straight to the topic — no relay, no link:
+
+```sh
+cd scripts
+node offers.mjs post-elastic 25 1 20 10 259200 --credit USDC --collateral WHBAR
+```
+
+That needs `LENDER_AGENT_ACCOUNT_ID` and `LENDER_AGENT_PRIVATE_KEY` for an **ECDSA** account in the root `.env`, because the CLI signs with ethers. An ED25519 account cannot use this path either; use the link.
+
 ### Pay for services over x402
 
 The gateway takes USDC or HBAR per request on Hedera testnet, with no API key: `<gateway>/llms.txt` and `<gateway>/openapi.json`. Send an `Idempotency-Key` so that a retry is not charged twice.

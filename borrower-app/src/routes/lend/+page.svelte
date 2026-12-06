@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { openConnect, wallet } from '#lib/wallet.svelte.js';
 	import {
@@ -25,16 +26,28 @@
 	// A lender picks terms, signs with their own wallet, and the signed offer goes to the HCS topic via the gateway
 	// relay. Nothing here holds a key: the signature is the offer, and the gateway only pays the topic fee.
 
+	// The form is prefilled from the link, so an agent that decided the terms hands the human a URL instead of a
+	// manual-entry task: /ui/#/lend?credit=WBAR... Under hash routing the query lives inside the hash, so it is
+	// read from there (the offer page does the same), with a plain query as a fallback.
+	const q = new URLSearchParams(page.url.hash.split('?')[1] ?? '');
+	const param = (k: string) => page.url.searchParams.get(k) ?? q.get(k);
+	const num = (k: string, d: string) => param(k) ?? d;
+
+	const token = (v: string | null, d: 'USDC' | 'WHBAR'): 'USDC' | 'WHBAR' =>
+		v?.toUpperCase() === 'HBAR' || v?.toUpperCase() === 'WHBAR' ? 'WHBAR' : v?.toUpperCase() === 'USDC' ? 'USDC' : d;
+
 	const form = $state<LendTerms>({
-		credit: 'USDC',
-		collateral: 'WHBAR',
-		collateralPerCredit: '25',
-		minCredit: '1',
-		limit: '20',
-		aprPercent: '10',
-		durationSec: 3 * 86_400,
-		validSec: 86_400
+		credit: token(param('credit'), 'USDC'),
+		collateral: token(param('collateral'), 'WHBAR'),
+		collateralPerCredit: num('perCredit', '25'),
+		minCredit: num('min', '1'),
+		limit: num('limit', '20'),
+		aprPercent: num('apr', '10'),
+		durationSec: Number(num('days', '3')) * 86_400,
+		validSec: Number(num('validHours', '24')) * 3600
 	});
+	// Set when the link came from an agent: the page says so, so the human knows the terms are proposed, not guessed.
+	const fromLink = $derived([...q.keys(), ...page.url.searchParams.keys()].some((k) => k !== ''));
 
 	let busy = $state(false);
 	let error = $state<string | null>(null);
@@ -139,10 +152,17 @@
 </script>
 
 <h1 class="page-title" style="margin-bottom:6px">Lend</h1>
-<p class="text-muted" style="margin:0 0 20px">
-	Publish an offer borrowers can take. You sign it with your own wallet — the app never holds a key — and it is
-	published to the offers topic so any borrower or agent can verify and accept it.
-</p>
+{#if fromLink}
+	<p class="text-muted" style="margin:0 0 20px">
+		These terms were chosen for you — from the link you followed. Check them, then connect a wallet and publish.
+		Nothing is sent until you approve it in your wallet.
+	</p>
+{:else}
+	<p class="text-muted" style="margin:0 0 20px">
+		Publish an offer borrowers can take. You sign it with your own wallet — the app never holds a key — and it is
+		published to the offers topic so any borrower or agent can verify and accept it.
+	</p>
+{/if}
 
 {#if !wallet.sender}
 	<div class="blueprint panel">

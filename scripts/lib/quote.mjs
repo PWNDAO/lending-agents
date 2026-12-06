@@ -144,6 +144,10 @@ export function parseQuoteRequest(b) {
 }
 
 // Build loan options for a parsed request. Deterministic; an optional LLM summary is added by the gateway.
+// The counterpart of `open` for a lender: the /ui/#/lend link prefilled with terms. Re-exported so a skill or an
+// agent gets it from the same place as the borrower links, without importing the builder directly.
+export { lendLink } from "./lend-link.mjs";
+
 export async function quote(req, { appUrl } = {}) {
   const [price, offers] = await Promise.all([hbarUsd(), liveOffers()]);
   const usd = (t, units) => Number(fmt(units, t.decimals)) * (t.symbol === "USDC" ? 1 : price.usd);

@@ -373,16 +373,16 @@ app.get("/usage/data", async (req, res) => {
 });
 // Borrower and lender web app (borrower-app/, a SvelteKit SPA built to borrower-app/build), served at /ui.
 // Borrowing is at /ui and lending at /ui/#/lend; the data behind both is /ui/data.
-const BORROW_APP = new URL("../borrower-app/build/", import.meta.url).pathname;
+const UI_APP = new URL("../borrower-app/build/", import.meta.url).pathname;
 app.get("/ui/data", async (req, res) => {
   try { res.json(await offersView({ appUrl: baseUrl(req) + "/ui" })); }
   catch (e) { res.status(502).json({ error: e.message }); }
 });
-app.use("/ui", express.static(BORROW_APP, { index: false, redirect: false,
+app.use("/ui", express.static(UI_APP, { index: false, redirect: false,
   setHeaders: (res, file) => { if (file.includes("/_app/immutable/")) res.set("Cache-Control", "public, max-age=31536000, immutable"); } }));
 app.get("/ui{/*path}", (req, res) => {
   if (req.path.startsWith("/ui/_app/")) return res.status(404).json({ error: "not found" });
-  const page = BORROW_APP + "200.html";
+  const page = UI_APP + "200.html";
   if (!fs.existsSync(page)) return res.status(404).json({ error: "borrower app not built: cd borrower-app && npm ci && npm run build" });
   res.set("Cache-Control", "no-cache").sendFile(page);
 });
