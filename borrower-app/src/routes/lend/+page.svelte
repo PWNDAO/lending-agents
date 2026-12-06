@@ -56,6 +56,8 @@
 	let prep = $state<{ steps: import('#lib/steps.js').Step[] } | null>(null);
 	let prepError = $state<string | null>(null);
 	let run = $state<Run | null>(null);
+	// The steps the current run is executing, so the step list follows the run (prep, then makeProposal), not the plan.
+	let runSteps = $state<import('#lib/steps.js').Step[]>([]);
 	// An ED25519 wallet cannot sign; it records the offer on-chain with makeProposal instead.
 	let onchainPath = $state(false);
 
@@ -69,14 +71,23 @@
 	// The offer is only takeable if the wallet can back it: USDC needs an HTS association, HBAR must be wrapped into
 	// WHBAR, and PWN needs an allowance. planLend returns those as real steps, so the page performs them instead of
 	// describing them and publishing a dud.
+	// Each call is numbered and only the latest may write: typing 2 then 20 starts two reads, and the one for 2 must
+	// not land last and describe the wrong limit. A failed read is shown, not left as "Reading your account…".
+	let prepCall = 0;
 	async function refreshPrep() {
+		const call = ++prepCall;
 		prep = null;
 		prepError = null;
 		if (!evm || !wallet.account || termsProblem(form)) return;
-		const st = await lendState(evm, wallet.account);
-		const plan = planLend({ terms: form, account: wallet.account, usdc: st.usdc, whbar: st.whbar });
-		if ('error' in plan) prepError = plan.error;
-		else prep = { steps: plan.steps };
+		try {
+			const st = await lendState(evm, wallet.account);
+			if (call !== prepCall) return;
+			const plan = planLend({ terms: form, account: wallet.account, usdc: st.usdc, whbar: st.whbar });
+			if ('error' in plan) prepError = plan.error;
+			else prep = { steps: plan.steps };
+		} catch (e) {
+			if (call === prepCall) prepError = `Could not read your account: ${(e as Error).message}. Change a field or reconnect to retry.`;
+		}
 	}
 
 	onMount(() => {
@@ -98,6 +109,7 @@
 		if ('error' in plan) return void (prepError = plan.error), false;
 		if (!plan.steps.length) return true;
 		const r = (run = new Run(wallet.sender));
+		runSteps = plan.steps;
 		const out = await r.start(plan.steps);
 		await refreshPrep();
 		return out === 'done';
@@ -125,6 +137,7 @@
 				const step = makeProposalStep(proposal as never);
 				const r = new Run(wallet.sender);
 				run = r;
+				runSteps = [step];
 				if ((await r.start([step])) !== 'done') return;
 				offer = await unsignedOffer(proposal as never, terms);
 			}
@@ -254,25 +267,28 @@
 		{:else if !prep}
 			<p class="text-muted" style="margin:0">Reading your account…</p>
 		{:else}
-			{#if prep.steps.length === 0}
+			{@const total = prep.steps.length + (canSign ? 0 : 1)}
+			{#if total === 0}
 				<p class="text-muted" style="margin:0">
 					Your wallet already holds and has approved the credit. Signing publishes the offer immediately.
 				</p>
 			{:else}
 				<p class="text-muted" style="margin:0 0 12px">
-					Signing will first ask your wallet for {prep.steps.length} step{prep.steps.length === 1
-						? ''
-						: 's'} — nothing is published until they succeed:
+					{canSign ? 'Signing' : 'Publishing'} will first ask your wallet for {total} step{total === 1 ? '' : 's'} —
+					nothing is published until they succeed:
 				</p>
 				<ol style="margin:0;padding-left:18px;font-size:13px">
 					{#each prep.steps as step}
 						<li style="margin-bottom:6px">{step.label}</li>
 					{/each}
+					{#if !canSign}
+						<li style="margin-bottom:6px">Record the offer on-chain (makeProposal), in place of a signature</li>
+					{/if}
 				</ol>
 			{/if}
 		{/if}
 		{#if run}
-			<div style="margin-top:14px"><StepList {run} steps={prep?.steps ?? []} /></div>
+			<div style="margin-top:14px"><StepList {run} steps={runSteps} /></div>
 		{/if}
 		<p class="text-muted" style="margin:12px 0 0;font-size:13px">
 			There is no price-based liquidation: if a borrower does not repay before the term, you can claim the
@@ -297,7 +313,10 @@
 			<Corners />
 			<h3>Offer #{published.seq} is live</h3>
 			<p class="text-muted" style="margin:0 0 14px">Any borrower can now verify it and take a loan.</p>
-			<a href={published.url} class="btn btn-secondary" style="min-height:44px;width:100%">Open offer #{published.seq}</a>
+			<!-- In-app route, so it opens in this build (local, single file or hosted); published.url is the shareable link. -->
+			<a href={resolve('/offer/[seq]', { seq: String(published.seq) })} class="btn btn-secondary" style="min-height:44px;width:100%"
+				>Open offer #{published.seq}</a
+			>
 			<a href={resolve('/')} class="btn btn-ghost" style="min-height:44px;width:100%;margin-top:8px"
 				>See offers borrowers see</a
 			>
