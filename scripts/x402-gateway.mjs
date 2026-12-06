@@ -24,15 +24,23 @@
 // response without a second charge; it is kept 10 minutes in memory, encrypted with a key only the caller can rebuild.
 // Prompts and completions are never logged, and OpenRouter is told to use only providers that do not store or train
 // on them (provider.data_collection = "deny").
-// Match and advice answer from the agent map snapshot (data/agent-map.json, written by agent-map.mjs, re-read when it
-// changes); an agent not on the map gets a 404 before any payment.
+// Match and advice answer from the agent map: the snapshot shipped in the image (data/agent-map.json), or the newer one
+// this process rebuilds (lib/map-refresh.mjs) every AGENT_MAP_REFRESH_MIN minutes, and when someone asks about an agent
+// the map lacks (at most once per AGENT_MAP_MIN_GAP_MIN). A rebuild crawls for free, keeps the committed session
+// judgements, and asks the model (blind, cached) only about new agents and pairs, within AGENT_MAP_DAILY_USD a day.
+// An agent not on the map gets a 404 before any payment.
 // Env: OPEN_ROUTER_API_KEY (chat), PORT, X402_PAY_TO, X402_FACILITATOR_URL, X402_QUOTE_PRICE, X402_MATCH_PRICE, X402_ADVICE_PRICE, X402_CHAT_DEFAULT_MODEL,
 //      X402_CHAT_MARGIN (1.3), X402_CHAT_MIN_PRICE (0.00001 USDC), X402_CHAT_MAX_TOKENS (16384),
 //      X402_DAILY_LLM_USD (2): our daily OpenRouter spend cap, since testnet USDC has no value.
 //      USAGE_LOG_FILE: per-call usage log (default <RAILWAY_VOLUME_MOUNT_PATH>/usage.jsonl, else scripts/.cache/usage.jsonl).
 //      AGENT_STATUS_URL: the lender agent's GET /status (e.g. http://lender-agent.railway.internal:8080/status).
+//      AGENT_MAP_REFRESH_MIN (60; 0 = never rebuild), AGENT_MAP_MIN_GAP_MIN (15), AGENT_MAP_DAILY_USD (0.5),
+//      AGENT_MAP_MAX_NEW_AGENTS (40), AGENT_MAP_MAX_NEW_PAIRS (120) per rebuild, AGENT_MAP_MODEL,
+//      AGENT_MAP_DIR (default <RAILWAY_VOLUME_MOUNT_PATH>/agent-map, else the OS temp dir): rebuilt map and model cache.
+//      MAP_SYNC_TOKEN: lets the matchmaker loop service fetch the map at /matchmaker/map.json (header x-map-token).
 import express from "express";
 import fs from "fs";
+import os from "os";
 import dotenv from "dotenv";
 import { paymentMiddleware } from "@x402/express";
 import { PAYMENT_IDENTIFIER, declarePaymentIdentifierExtension } from "@x402/extensions/payment-identifier";
@@ -44,6 +52,7 @@ import { loadCatalog, priceChat, priceList } from "./lib/llm-pricing.mjs";
 import { agentView } from "./lib/agent-view.mjs";
 import { logFailure, logSettled, parkCall, usageView } from "./lib/usage-log.mjs";
 import { resolveAgent, agentSummary, matchList, adviceTips } from "./lib/matchmaker.mjs";
+import { mapRefresher } from "./lib/map-refresh.mjs";
 
 dotenv.config({ path: new URL("../.env", import.meta.url), quiet: true });
 const D = JSON.parse(fs.readFileSync(new URL("../deployments/hedera-testnet.json", import.meta.url)));
@@ -68,11 +77,38 @@ const QUOTE_PRICE = env.X402_QUOTE_PRICE ?? "$0.00001";
 const MATCH_PRICE = env.X402_MATCH_PRICE ?? "$0.01";
 const ADVICE_PRICE = env.X402_ADVICE_PRICE ?? "$0.01";
 const MAP_FILE = new URL("./data/agent-map.json", import.meta.url);
-let mapCache = { mtime: 0, map: null };
+const MAP_DIR = env.AGENT_MAP_DIR ?? (env.RAILWAY_VOLUME_MOUNT_PATH ? `${env.RAILWAY_VOLUME_MOUNT_PATH}/agent-map` : `${os.tmpdir()}/agent-map`);
+const BUILT_MAP = `${MAP_DIR}/agent-map.json`;
+let mapCache = { key: "", map: null };
+// The newer of the shipped snapshot and the one rebuilt here.
 function agentMap() {
-  const mtime = fs.statSync(MAP_FILE).mtimeMs;
-  if (mtime !== mapCache.mtime) mapCache = { mtime, map: JSON.parse(fs.readFileSync(MAP_FILE)) };
+  const files = [MAP_FILE, BUILT_MAP].map(f => { try { return { f, mtime: fs.statSync(f).mtimeMs }; } catch { return null; } }).filter(Boolean);
+  if (!files.length) throw new Error("no agent map");
+  const maps = files.map(x => ({ ...x, key: `${x.f}:${x.mtime}` }));
+  if (maps.map(x => x.key).join() !== mapCache.key) {
+    const read = maps.map(x => JSON.parse(fs.readFileSync(x.f)));
+    mapCache = { key: maps.map(x => x.key).join(), map: read.sort((a, b) => Date.parse(b.generatedAt) - Date.parse(a.generatedAt))[0] };
+  }
   return mapCache.map;
+}
+const mapMin = (k, d) => { const n = Number(env[k] ?? d); return Number.isFinite(n) && n >= 0 ? n : d; };
+const refresher = mapRefresher({
+  everyMs: mapMin("AGENT_MAP_REFRESH_MIN", 60) * 60e3, minGapMs: mapMin("AGENT_MAP_MIN_GAP_MIN", 15) * 60e3,
+  dailyUsd: mapMin("AGENT_MAP_DAILY_USD", 0.5),
+  limits: { agents: mapMin("AGENT_MAP_MAX_NEW_AGENTS", 40), pairs: mapMin("AGENT_MAP_MAX_NEW_PAIRS", 120) },
+  log: (m) => console.log(m),
+  build: async ({ offline, limits }) => {
+    process.env.AGENT_MAP_DIR = MAP_DIR; // read by agent-map.mjs and lib/agent-classify.mjs when first imported
+    const { buildMap } = await import("./agent-map.mjs");
+    return buildMap({ session: true, fill: true, offline: offline || !env.OPEN_ROUTER_API_KEY, limits, log: () => {} });
+  },
+});
+// An unknown agent may have registered since the last build: start one (rate-limited) and say when to look again.
+function notOnMap(r) {
+  const t = refresher.request("unknown agent");
+  const when = t.running ? "The map is being rebuilt now; ask again in about two minutes."
+    : `The map is rebuilt every ${refresher.state().everyMin} minutes; the next one may start ${new Date(t.nextAt).toISOString().slice(11, 16)} UTC.`;
+  return { error: `${r.error} ${when}`, rebuilding: t.running };
 }
 const PRICING = {
   defaultModel: env.X402_CHAT_DEFAULT_MODEL ?? "deepseek/deepseek-v4.1-flash-1017",
@@ -446,7 +482,7 @@ app.get("/matchmaker/lookup", (req, res) => {
   try { map = agentMap(); } catch { return res.status(503).json({ error: "agent map unavailable" }); }
   const network = ["testnet", "mainnet"].includes(req.query.network) ? req.query.network : undefined;
   const r = resolveAgent(map, { agent: String(req.query.agent ?? "").slice(0, 200), network });
-  if (r.error) return res.status(r.status ?? 400).json({ error: r.error });
+  if (r.error) return res.status(r.status ?? 400).json(r.status === 404 ? notOnMap(r) : { error: r.error });
   res.json({ agent: { ...agentSummary(r.agent), why: r.agent.risk?.reasons?.slice(0, 3).map(x => x.why) ?? [] },
     matches: matchList(map, r.agent, 5).length, tips: adviceTips(r.agent).length, mapBuilt: map.generatedAt });
 });
@@ -473,7 +509,7 @@ app.use(["/v1/match", "/v1/advice"], (req, res, next) => {
   if (typeof agent !== "string" && agent !== undefined) return res.status(400).json({ error: "give one agent" });
   if (!agent && req.method === "GET") return res.status(400).json({ error: `add ?agent=<your Hedera account 0.0.x, HOL UAID or registered name> to ${req.baseUrl}` });
   const r = resolveAgent(map, { agent, network });
-  if (r.error) return res.status(r.status ?? 400).json({ error: r.error });
+  if (r.error) return res.status(r.status ?? 400).json(r.status === 404 ? notOnMap(r) : { error: r.error });
   req.match = { map, agent: r.agent };
   next();
 });
@@ -542,6 +578,13 @@ app.post("/v1/chat/completions", async (req, res) => {
   }
 });
 
+refresher.start();
+app.get("/matchmaker/refresh", (req, res) => res.json({ mapBuilt: agentMap().generatedAt, ...refresher.state() }));
+// The full snapshot, for our matchmaker loop service (MATCHMAKER_MAP_URL). Not public: matches and fixes are paid answers.
+app.get("/matchmaker/map.json", (req, res) => {
+  if (!env.MAP_SYNC_TOKEN || req.get("x-map-token") !== env.MAP_SYNC_TOKEN) return res.status(404).json({ error: "not found" });
+  res.json(agentMap());
+});
 app.listen(PORT, () => {
   console.log(`x402 gateway on http://localhost:${PORT}  network ${NETWORK}  payTo ${PAY_TO}  facilitator ${FACILITATOR}`);
   console.log(`  USDC or HBAR; quote ${QUOTE_PRICE}; match ${MATCH_PRICE}; advice ${ADVICE_PRICE}; chat priced per request (default ${PRICING.defaultModel}, margin ${PRICING.margin}); OpenRouter ${env.OPEN_ROUTER_API_KEY ? "configured" : "MISSING"}; daily LLM cap $${DAILY_LLM_USD}`);

@@ -25,7 +25,9 @@
 // State is rebuilt from the ledger when the state file is missing (a fresh container), so restarts never answer twice.
 // Env: MATCHMAKER_ACCOUNT_ID, MATCHMAKER_PRIVATE_KEY (on mainnet: MATCHMAKER_MAINNET_ACCOUNT_ID, MATCHMAKER_MAINNET_PRIVATE_KEY);
 // optional HEDERA_NETWORK, MATCHMAKER_STATE_FILE, MATCHMAKER_MAP_FILE
-// (default: .cache/agent-map-latest.json when present, else the committed snapshot data/agent-map.json).
+// (default: .cache/agent-map-latest.json when present, else the committed snapshot data/agent-map.json),
+// MATCHMAKER_MAP_URL + MAP_SYNC_TOKEN: take the map the gateway keeps fresh (GET <gateway>/matchmaker/map.json) instead,
+// re-fetched at most every 5 minutes; on any error the last copy, or the file, is used.
 import { KeyList, PublicKey, TopicCreateTransaction } from "@hiero-ledger/sdk";
 import { clientFor, publish, readTopic, NETWORK, MIRROR } from "./lib/hcs.mjs";
 import { replyFor, firstReply, paidKind, invoiceText, parseInvoice, paidMarker, agentFor, outreachPlan, outreachMemo } from "./lib/matchmaker.mjs";
@@ -200,8 +202,21 @@ async function collect(state, map) {
   }
 }
 
+const remote = { at: 0, map: null };
+async function currentMap() {
+  const url = process.env.MATCHMAKER_MAP_URL;
+  if (url && Date.now() - remote.at > 5 * 60e3) {
+    remote.at = Date.now();
+    try {
+      const r = await fetch(url, { headers: { "x-map-token": process.env.MAP_SYNC_TOKEN ?? "" }, signal: AbortSignal.timeout(15_000) });
+      if (r.ok) { const m = await r.json(); if (Array.isArray(m.agents)) remote.map = m; }
+    } catch {}
+  }
+  return remote.map ?? JSON.parse(fs.readFileSync(mapFile));
+}
+
 async function pass(state) {
-  const map = JSON.parse(fs.readFileSync(mapFile));
+  const map = await currentMap();
   const inbound = (await readTopic(me.inboundTopic)).filter(m => m.seq > state.inboundSeq);
   let accepted = 0;
   for (const m of inbound) {

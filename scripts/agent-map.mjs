@@ -3,6 +3,8 @@
 //                                       # classify with a model (cached), then score
 //   node agent-map.mjs --rescore        # score the last fetched index again (model only for uncached agents)
 //   node agent-map.mjs --no-ai          # keyword categories only, no model calls
+//   node agent-map.mjs --session        # answers from data/session-*.json (Claude Code session), no model calls
+//   node agent-map.mjs --fill           # session answers, and the model (blind, cached) only for what they lack
 //   node agent-map.mjs --model claude-opus-5-5   # any model id; claude-* goes to the Anthropic API directly
 //   node agent-map.mjs --no-probe       # skip the GET on HTTP endpoints (and the x402 audit)
 //   node agent-map.mjs --no-audit       # probe, but skip the x402 seller audit (lib/x402-audit.mjs)
@@ -20,9 +22,10 @@ import { classifyAgents, judgePairs, sessionClasses, sessionPairs, DEFAULT_MODEL
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const has = (k) => process.argv.includes(`--${k}`);
-const cache = (f) => new URL(`./.cache/${f}`, import.meta.url);
+// AGENT_MAP_DIR: where the index, the full map and the slim snapshot go (default: .cache/ and data/ next to this file).
+const OUT = () => process.env.AGENT_MAP_DIR;
+const cache = (f) => (OUT() ? `${OUT()}/${f}` : new URL(`./.cache/${f}`, import.meta.url));
 const say = (m) => process.stderr.write(`  ${m}\n`);
-fs.mkdirSync(cache(""), { recursive: true });
 
 // Slim copy of the map for the matchmaker's replies (lib/matchmaker.mjs reads only these fields).
 export function snapshotOf(map) {
@@ -42,7 +45,10 @@ export function snapshotOf(map) {
   };
 }
 
-export async function buildMap({ rescore = false, ai = true, session = false, probeEndpoints = true, auditSellers = true, bazaar = true, maxTopics = 600, model, log = say } = {}) {
+// session: answers from data/session-*.json. fill: with session, ask the model only for what those files lack, at
+// most limits.agents agents and limits.pairs pairs per run (the rest waits for the next run); offline: no model calls.
+export async function buildMap({ rescore = false, ai = true, session = false, fill = false, offline = false, limits = {}, probeEndpoints = true, auditSellers = true, bazaar = true, maxTopics = 600, model, log = say } = {}) {
+  fs.mkdirSync(cache(""), { recursive: true });
   let index;
   if (rescore) index = JSON.parse(fs.readFileSync(cache("agent-index-latest.json")));
   else {
@@ -54,14 +60,26 @@ export async function buildMap({ rescore = false, ai = true, session = false, pr
     // The model sees the first scoring (emoji and reasons) to explain them; demos are not worth a call.
     // session: answers written into data/session-*.json by hand (no API call), see lib/agent-classify.mjs.
     const live = map.agents.filter(a => !a.demo);
-    const { classes, stats } = session ? sessionClasses(live) : await classifyAgents(live, { log, ...(model ? { model } : {}) });
+    const opts = { log, ...(model ? { model } : {}) };
+    let { classes, stats } = session ? sessionClasses(live) : await classifyAgents(live, { ...opts, offline, limit: limits.agents });
+    if (session && fill && stats.missing) {
+      const r = await classifyAgents(live.filter(a => !classes.has(a.id)), { ...opts, offline, limit: limits.agents });
+      for (const [id, c] of r.classes) classes.set(id, c);
+      stats = { ...r.stats, cached: stats.cached + r.stats.cached };
+    }
     log(`classify: ${JSON.stringify(stats)}`);
     // Keep the last good map rather than overwrite it with an unclassified one.
     if (stats.error) throw new Error(`classification stopped: ${stats.error}`);
     map = scoreIndex(index, { classes });
-    map.classify = { ...stats, model: session ? SESSION_MODEL : model ?? process.env.AGENT_MAP_MODEL ?? DEFAULT_MODEL };
+    const usedModel = model ?? process.env.AGENT_MAP_MODEL ?? DEFAULT_MODEL;
+    map.classify = { ...stats, model: session ? (fill && stats.asked ? `${SESSION_MODEL} + ${usedModel}` : SESSION_MODEL) : usedModel };
     const byId = new Map(map.agents.map(a => [a.id, a]));
-    const { judged, stats: js } = session ? sessionPairs(map.pairs) : await judgePairs(map.pairs, byId, { log, ...(model ? { model } : {}) });
+    let { judged, stats: js } = session ? sessionPairs(map.pairs) : offline ? { judged: new Map(), stats: { missing: map.pairs.length } } : await judgePairs(map.pairs, byId, { ...opts, limit: limits.pairs });
+    if (session && fill && !offline && js.missing) {
+      const r = await judgePairs(map.pairs.filter(p => !judged.has(`${p.a}|${p.b}`)), byId, { ...opts, limit: limits.pairs });
+      for (const [k, v] of r.judged) judged.set(k, v);
+      js = { ...r.stats, cached: js.cached + r.stats.cached };
+    }
     log(`judge: ${JSON.stringify(js)}`);
     if (js.error) throw new Error(`pair judgement stopped: ${js.error}`);
     if (judged.size) {
@@ -73,14 +91,14 @@ export async function buildMap({ rescore = false, ai = true, session = false, pr
   }
   fs.writeFileSync(cache("agent-map-latest.json"), JSON.stringify(map));
   // What matchmaker-agent.mjs needs, small enough to commit and ship in the image (the .cache is not).
-  fs.mkdirSync(new URL("./data/", import.meta.url), { recursive: true });
-  fs.writeFileSync(new URL("./data/agent-map.json", import.meta.url), JSON.stringify(snapshotOf(map)));
+  if (!OUT()) fs.mkdirSync(new URL("./data/", import.meta.url), { recursive: true });
+  fs.writeFileSync(OUT() ? `${OUT()}/agent-map.json` : new URL("./data/agent-map.json", import.meta.url), JSON.stringify(snapshotOf(map)));
   fs.writeFileSync(cache(`agent-map-${map.generatedAt.slice(0, 10)}.json`), JSON.stringify(map));
   return map;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const map = await buildMap({ model: arg("model"), rescore: has("rescore"), session: has("session"), ai: !has("no-ai"), probeEndpoints: !has("no-probe"), auditSellers: !has("no-audit"), bazaar: !has("no-bazaar"), maxTopics: Number(arg("max-topics", 600)) });
+  const map = await buildMap({ model: arg("model"), rescore: has("rescore"), session: has("session") || has("fill"), fill: has("fill"), ai: !has("no-ai"), probeEndpoints: !has("no-probe"), auditSellers: !has("no-audit"), bazaar: !has("no-bazaar"), maxTopics: Number(arg("max-topics", 600)) });
   if (has("json")) { console.log(JSON.stringify(map, null, 2)); process.exit(0); }
 
   const s = map.summary, pad = (x, n) => String(x ?? "").slice(0, n).padEnd(n);

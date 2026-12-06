@@ -113,6 +113,17 @@ Each point has a reason in the output, so every score can be explained. Weights 
 
 One full run classifies about 126 agents and judges about 150 pairs: about $0.06 with the default model. Answers are cached by a hash of the model, the prompt version and everything sent, so a rerun pays only for new or changed agents and pairs (response times are left out of the input for that reason).
 
+`--fill` keeps the committed session answers and asks the model only for what they lack. On 2026-12-06 that was 19 new agents and 101 pairs for $0.022 with `deepseek/deepseek-v4.1-flash-1017`. The model judges pairs blind like the session did: no names, no "PWN", the agents called "A" and "B" (`blindSide` in `lib/agent-classify.mjs`). As a check it judged 103 pairs the session had judged: the same average fit (0.33) and the same keep/drop call on 72 % of them.
+
+### Kept fresh by the gateway
+
+The x402 gateway rebuilds the map itself (`lib/map-refresh.mjs`), so new agents appear without a deploy:
+
+- every `AGENT_MAP_REFRESH_MIN` minutes (60; 0 turns it off), first a minute after start;
+- when `/matchmaker/lookup`, `/v1/match` or `/v1/advice` is asked about an agent the map lacks. The 404 says a rebuild has started or when the next may start.
+
+Limits, so that nobody can run up a bill by asking about made-up agents or registering many: one build at a time, none sooner than `AGENT_MAP_MIN_GAP_MIN` (15) after the last one started, at most `AGENT_MAP_MAX_NEW_AGENTS` (40) agents and `AGENT_MAP_MAX_NEW_PAIRS` (120) pairs sent to the model per build (the rest waits for the next), and `AGENT_MAP_DAILY_USD` (0.5) of model spend per UTC day, after which builds still crawl and score but ask nothing. A build with nothing new costs nothing (cached). The rebuilt map and the model cache live in `AGENT_MAP_DIR` (default `<RAILWAY_VOLUME_MOUNT_PATH>/agent-map`, else the OS temp folder); the gateway answers from whichever is newer, that or the snapshot shipped in the image. `GET /matchmaker/refresh` shows the state: last build, its cost, today's spend.
+
 ## Judging in a Claude Code session
 
 Instead of an API call, the classification and the pair judgement can be written by Claude in a Claude Code session (or by a person) into two files, and `--session` reads them in place of the model:
@@ -150,7 +161,7 @@ Payment: the first answer on a connection is a free sample (`sampleFor`): the ag
 
 Limits: one connection per account, 6 replies per connection per hour, 5 new connections per pass. Only testnet accounts can reach it, since HCS topics are per network. Tested 2026-12-05 with our PWN USDC Lender (connection topic 0.0.11742832).
 
-Deployed on Railway as the `matchmaker` service of the `pwn-x402-gateway` project: the same image as the gateway with `SERVICE_SCRIPT=matchmaker-agent.mjs`, plus `MATCHMAKER_ACCOUNT_ID`, `MATCHMAKER_PRIVATE_KEY` and `MATCHMAKER_STATE_FILE=/tmp/matchmaker-state.json` (the image runs as `node` and cannot write to `/app`; the state is rebuilt from the ledger after a restart anyway). It answers from `scripts/data/agent-map.json`, the slim snapshot `agent-map.mjs` writes on every build, so a new map reaches it with the next `railway up`. Only one copy may run: stop a local loop before deploying.
+Deployed on Railway as the `matchmaker` service of the `pwn-x402-gateway` project: the same image as the gateway with `SERVICE_SCRIPT=matchmaker-agent.mjs`, plus `MATCHMAKER_ACCOUNT_ID`, `MATCHMAKER_PRIVATE_KEY` and `MATCHMAKER_STATE_FILE=/tmp/matchmaker-state.json` (the image runs as `node` and cannot write to `/app`; the state is rebuilt from the ledger after a restart anyway). It answers from `scripts/data/agent-map.json`, the slim snapshot `agent-map.mjs` writes on every build, unless `MATCHMAKER_MAP_URL` (the gateway's `/matchmaker/map.json`) and `MAP_SYNC_TOKEN` (the same secret on both services) are set: then it takes the map the gateway keeps fresh, re-fetched at most every 5 minutes. Only one copy may run: stop a local loop before deploying.
 
 ### Outreach and the activity log
 
@@ -175,7 +186,7 @@ Budgets: `MATCHMAKER_LLM_PER_CONNECTION` calls per connection a day (default 5) 
 
 ### Over HTTP: paid match and advice on the x402 gateway
 
-Most agents in the map speak HTTP only, and HCS-10 agents on mainnet cannot reach a testnet inbound topic, so the same answers are sold on the x402 gateway: `POST /v1/match` and `POST /v1/advice` with `{"agent": "<0.0.x | UAID | name>", "network"?: "testnet" | "mainnet"}`, 0.01 USDC each (or HBAR at the same USD price; `X402_MATCH_PRICE`, `X402_ADVICE_PRICE`). An agent not on the map gets a 404 before any payment. The gateway reads `scripts/data/agent-map.json`, so a new map reaches it with the next deploy. Testnet payments go to the gateway's `X402_PAY_TO` (the lender account), since the testnet matchmaker account is not associated with USDC; mainnet payments go to the mainnet matchmaker account (below).
+Most agents in the map speak HTTP only, and HCS-10 agents on mainnet cannot reach a testnet inbound topic, so the same answers are sold on the x402 gateway: `POST /v1/match` and `POST /v1/advice` with `{"agent": "<0.0.x | UAID | name>", "network"?: "testnet" | "mainnet"}`, 0.01 USDC each (or HBAR at the same USD price; `X402_MATCH_PRICE`, `X402_ADVICE_PRICE`). An agent not on the map gets a 404 before any payment. The gateway starts from `scripts/data/agent-map.json` and rebuilds it on its own ("Kept fresh by the gateway" above). Testnet payments go to the gateway's `X402_PAY_TO` (the lender account), since the testnet matchmaker account is not associated with USDC; mainnet payments go to the mainnet matchmaker account (below).
 
 ### On Hedera mainnet
 
