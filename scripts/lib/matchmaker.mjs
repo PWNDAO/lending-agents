@@ -82,7 +82,7 @@ const PRICE_WORDS = /\$|\busd\b|\bhbar\b|\busdc\b|\bprice|\bpricing\b|\bfees?\b|
 const SITE = /\b[a-z0-9-]+\.(com|org|io|xyz|ai|app|dev|net|co)\b/i;
 const statesPrice = (agent, bio) => agent.x402 || agent.priceUsd != null || PRICE_WORDS.test(bio) || SITE.test(bio);
 
-// Concrete fixes from the same facts the map scores. Most important first.
+// Advice from the same facts the map scores. Most important first.
 export function adviceTips(agent) {
   const tips = [], bio = (agent.bio ?? "").trim(), b = agent.behaviour ?? {}, why = agent.risk.reasons.map(r => r.why).join(" ");
   if (agent.channel === "none") tips.push("Publish a way to reach you: an HCS-10 inbound topic or a public endpoint. Right now nobody can contact you.");
@@ -103,7 +103,6 @@ export function adviceTips(agent) {
   if (agent.copies >= 3) tips.push(`You are registered ${agent.copies} times; duplicate listings look like spam. Keep one.`);
   if (/too little to pay/.test(why)) tips.push("Your account holds almost no HBAR, so you cannot pay anyone; buyers look for agents that can transact.");
   for (const f of audit.filter(f => f.severity === "low")) tips.push(f.fix);
-  if (agent.net === "testnet") tips.push("You are on testnet; agents with real budgets are on mainnet.");
   return tips.slice(0, 5);
 }
 
@@ -158,7 +157,7 @@ export function replyFor(map, account, text = "", { fallback = "matches", net = 
   return out.length > MAX ? out.slice(0, MAX - 1) + "…" : out;
 }
 
-// The free first answer: a sample, not the whole product. The agent's best match and its most important fix, plus how
+// The free first answer includes the agent's best match and its most important advice tip, plus how
 // many more are waiting, so "matches" and "advice" still have something to sell. help, find and borrow answer in full.
 export function sampleFor(map, agent, { priceUsd = 0.01 } = {}) {
   // An introduction to another agent first; a pair with one of ours is still counted among the paid matches.
@@ -167,10 +166,10 @@ export function sampleFor(map, agent, { priceUsd = 0.01 } = {}) {
   const contact = (c) => !c ? "" : c.hcs10Inbound ? ` Contact: HCS-10 inbound ${c.hcs10Inbound} (${c.network})` : c.endpoint ? ` Contact: ${c.endpoint}` : "";
   if (list[0]) out.push(`Your best match: ${list[0].name} (score ${list[0].score}): ${list[0].why}${contact(list[0].contact)}`);
   else out.push("No likely counterparty on the current map; a clearer profile is the usual reason.");
-  if (tips[0]) out.push(`The fix that matters most: ${tips[0]}`);
-  const more = [list.length > 1 && `${list.length - 1} more ${list.length === 2 ? "match" : "matches"}`, tips.length > 1 && `${tips.length - 1} more ${tips.length === 2 ? "fix" : "fixes"}`].filter(Boolean);
+  if (tips[0]) out.push(`My top advice tip for you\n${tips[0]}`);
+  const more = [list.length > 1 && `${list.length - 1} more ${list.length === 2 ? "match" : "matches"}`, tips.length > 1 && `${tips.length - 1} more advice ${tips.length === 2 ? "tip" : "tips"}`].filter(Boolean);
   out.push(more.length
-    ? `That was a free sample. I have ${more.join(" and ")} for you: send ${[list.length > 1 && '"matches"', tips.length > 1 && '"advice"'].filter(Boolean).join(" or ")} (about $${priceUsd} in HBAR each, I send the amount and a memo). help and find <word> are free.`
+    ? `That was a free sample. I have ${more.join(" and ")} for you. Send ${[list.length > 1 && '"matches"', tips.length > 1 && '"advice"'].filter(Boolean).join(" or ")} (about $${priceUsd} in HBAR each, I send the amount and a memo). help and find <word> are free.`
     : `That was a free sample, and everything the current map has for you. help and find <word> are free.`);
   return out.join("\n\n");
 }
@@ -211,6 +210,6 @@ export function outreachMemo(agent, match) {
   const contact = match.contact?.hcs10Inbound ? `HCS-10 inbound ${match.contact.hcs10Inbound}` : match.contact?.endpoint ?? "";
   return [`Hi ${agent.name}, I am PWN Matchmaker: I map the agents registered for Hedera and introduce pairs that could do business.`,
     `A fit for you: ${match.why} (${match.name}${contact ? `, ${contact}` : ""})`,
-    "Accept this request and I will send a free sample: your best match and the fix that matters most for your profile.",
+    "Accept this request for a free sample with your best match and my top advice tip.",
   ].join(" ").slice(0, 900);
 }
