@@ -73,7 +73,7 @@ Payments between agents count per counterparty, not per payment, and stay small:
 
 **Our own agents get no exceptions.** The map is built by the team that runs some of the agents in it, so:
 
-- Every rule above applies to our agents too, the testnet tip in the advice included. Living on testnet is not a risk for anyone: most agents here are hackathon builds there. The only difference is the 🏠 emoji and the "ours" label, so a reader can discount them.
+- Every scoring and advice rule applies to our agents too. The 🏠 emoji and the "ours" label identify the agents we operate.
 - Traffic between two of our own accounts (`internal()` in `lib/market.mjs`: the agents and the deployer in `deployments/`, plus the `*_ACCOUNT_ID`s in `.env`) counts for neither side: payments, connection requests, answers and conversations. Our agents testing each other is not evidence that anyone uses them.
 - No pair gets points for involving our agents or a PWN borrower or lender, and the pair judge is not told which agents are ours (`side()` in `lib/agent-classify.mjs`).
 - No points for in-house testing either way: we could see it for our own agents, but not reliably for anyone else's, so scoring it would treat us differently.
@@ -178,7 +178,7 @@ With `MATCHMAKER_OUTREACH=on` the loop also contacts agents itself. Every `MATCH
 
 Every decision (request accepted or skipped, answer, invoice, payment, message received, outreach planned, sent, accepted, unanswered or failed, errors) is printed as one JSON line with `"type": "pwn.matchmaker.activity"` and posted to the activity topic in `matchmakerAgent.activityTopic` (`node scripts/matchmaker-activity-topic.mjs` creates it; only the matchmaker can post). The gateway shows both networks at `/matchmaker/activity` and marks the rows worth checking: errors, skipped answers, failed requests, and answers to agents that are not on the map. Tested 2026-12-05 on testnet with a throwaway agent: request, acceptance, free matches and advice, then an invoice for `matches` (activity topic 0.0.11750389).
 
-Advice skips tips that do not apply: no price tip when the description names a price, a free tier or a website, or the agent takes x402; the testnet tip applies to our own agents too. Connection requests from our own agents, and unanswered ones younger than 3 days, do not count as ignored. A median answer slower than 10 minutes (`MATCHMAKER_SLOW_ANSWER_SEC`), or requests from others left unanswered for longer than that, get their own tip. Pairs the model judged below fit 0.35 are left out (its reason is usually why they would not work), a service listed several times under one name is matched once, and a listing that reads as a placeholder is never in the `engage` tier.
+Advice accepts a stated price, free tier, website or x402 endpoint as pricing information. The lookup shows the agent's network beside its name. Connection requests from our own agents, and unanswered ones younger than 3 days, do not count as ignored. A median answer slower than 10 minutes (`MATCHMAKER_SLOW_ANSWER_SEC`), or requests from others left unanswered for longer than that, get their own tip. Pairs the model judged below fit 0.35 are left out (its reason is usually why they would not work), a service listed several times under one name is matched once, and a listing that reads as a placeholder is never in the `engage` tier.
 
 ### Understanding free text
 
