@@ -34,12 +34,20 @@ export function hederaIdOf(b) {
 
 // One GET, no body sent, short timeout. Any answer below 500 means something is listening
 // (an MCP endpoint answers a plain GET with 405/406, an x402 one with 402), except 404 and 410.
-export async function probe(url, timeoutMs = 6000) {
+// An MCP endpoint (streamable HTTP) is asked the way an MCP client starts: POST initialize. A GET there opens the
+// server's event stream, which may send nothing for minutes, so a GET probe would read a live server as dead.
+const MCP_INIT = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize",
+  params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "agent-map", version: "1.0" } } });
+export const isMcp = (a) => (a.protocols ?? []).some(p => /mcp/i.test(p)) || /\/mcp\/?$/.test(a.endpoint ?? "");
+
+export async function probe(url, timeoutMs = 6000, { mcp = false } = {}) {
   const t0 = Date.now();
   try {
     const r = await fetch(url, {
       redirect: "manual", signal: AbortSignal.timeout(timeoutMs),
-      headers: { accept: "application/json, text/event-stream;q=0.9, */*;q=0.5", "user-agent": "agent-map/1.0 (read-only directory check)" },
+      ...(mcp && { method: "POST", body: MCP_INIT }),
+      headers: { accept: "application/json, text/event-stream;q=0.9, */*;q=0.5", "user-agent": "agent-map/1.0 (read-only directory check)",
+        ...(mcp && { "content-type": "application/json", accept: "application/json, text/event-stream" }) },
     });
     await r.body?.cancel().catch(() => {});
     // 404 / 410: the server is up but the agent is gone.
@@ -179,7 +187,7 @@ export async function buildIndex({ maxTopics = 600, probeEndpoints = true, audit
     // a GET on a POST-only seller would read as a dead endpoint.
     const listed = reachable.filter(a => a.listings?.some(l => l.resource === a.endpoint));
     log(`probe: ${reachable.length} endpoints (${listed.length} as listed in the Bazaar)`);
-    await pool(reachable.filter(a => !listed.includes(a)), 8, async (a) => { a.probe = await probe(a.endpoint); });
+    await pool(reachable.filter(a => !listed.includes(a)), 8, async (a) => { a.probe = await probe(a.endpoint, 6000, { mcp: isMcp(a) }); });
     await pool(listed, 4, async (a) => {
       const l = a.listings.find(x => x.resource === a.endpoint);
       const r = await auditSeller(listedCall(l)).catch(() => null);
