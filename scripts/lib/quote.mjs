@@ -99,7 +99,7 @@ async function liveOffers() {
   return list;
 }
 
-// Live offers for the borrower web app (GET /borrow/data): the verified list /v1/quote prices, plus the signed
+// Live offers for the borrower web app (GET /ui/data): the verified list /v1/quote prices, plus the signed
 // proposal and signature a browser needs to build createLOAN itself. Free; the gateway signs nothing.
 // `source` says where the offer can be read: the HCS topic (sequence number), the topic's message URL, and the
 // mirror node to resolve it against. Any client — this app or another — can rebuild the offer from that alone

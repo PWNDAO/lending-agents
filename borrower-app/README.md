@@ -1,6 +1,6 @@
-# borrower-app
+# UI
 
-The borrower web app served by the x402 gateway at `/borrow`. Pick a live PWN v1.3 offer, read the
+The lending and borrowing UI served by the x402 gateway at `/ui` (borrowing at `/ui`, lending at `/ui/#/lend`). Pick a live PWN v1.3 offer, read the
 terms, sign each transaction in your own wallet, and repay from the same page. No private key ever
 reaches the server: the gateway only publishes the signed offers it already verifies.
 
@@ -15,13 +15,13 @@ Two wallet routes:
 
 ```sh
 npm ci
-npm run dev        # http://localhost:5173/borrow/ (proxies /borrow/data to a gateway on :8402)
+npm run dev        # http://localhost:5173/ui/ (proxies /ui/data to a gateway on :8402)
 ```
 
 Two builds come from this app:
 
 ```sh
-npm run build         # hosted: build/200.html under a /borrow base path, offers from GET /borrow/data
+npm run build         # hosted: build/200.html under a /ui base path, offers from GET /ui/data
 npm run build:file    # single file: build/index.html with every asset inlined, opens from disk
 npm run release:file  # build:file packaged as build/release/pwn-borrow.html + .sha256, stamped with the commit
 ```

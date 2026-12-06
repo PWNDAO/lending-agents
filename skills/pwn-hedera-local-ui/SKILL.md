@@ -17,11 +17,11 @@ The borrower app in `borrower-app/` is a SvelteKit single-page app. It ships thr
 |---|---|---|
 |Release asset `pwn-borrow.html`|One HTML file, every asset inlined|Opened from disk, or any static server|
 |`npm run build:file`|The same file, built from source as `build/index.html`|Same|
-|`npm run build`|`build/200.html` with `/borrow` base paths|Served by the x402 gateway at `<gateway>/borrow`|
+|`npm run build`|`build/200.html` with `/ui` base paths|Served by the x402 gateway at `<gateway>/ui` (borrowing at `/ui`, lending at `/ui/#/lend`)|
 
 None of them has **any backend of its own**: the page asks the agent's gateway for its verified offers and, if that fails, reads the offers topic from the mirror node and repeats every check itself (`getProposalHash`, signature recovery, nonce, remaining credit, lender balance and allowance). Everything it talks to answers CORS: Hashio, the mirror node, CoinGecko. Nothing on the server ever sees a key. `VITE_GATEWAY` points a build at a different gateway, e.g. `VITE_GATEWAY=http://localhost:8402` for one running locally.
 
-**The deployed gateway** — the default the page calls when `VITE_GATEWAY` is unset — is `gateway` in [`deployments/site.json`](https://github.com/PWNDAO/lending-agents/blob/main/deployments/site.json). It serves the built app at `<gateway>/borrow` and its data at `<gateway>/borrow/data`. Read it from that file rather than from memory; the host can change, and `node scripts/site-url.mjs` checks that every tracked copy of the URL agrees with it.
+**The deployed gateway** — the default the page calls when `VITE_GATEWAY` is unset — is `gateway` in [`deployments/site.json`](https://github.com/PWNDAO/lending-agents/blob/main/deployments/site.json). It serves the built app at `<gateway>/ui` and its data at `<gateway>/ui/data`. Read it from that file rather than from memory; the host can change, and `node scripts/site-url.mjs` checks that every tracked copy of the URL agrees with it.
 
 ## Give it to the user
 
@@ -50,7 +50,7 @@ Notes to pass on:
 - **Pick the wallet row that matches the account.** "Browser wallet · EVM" needs an ECDSA account; HashPack refuses an ED25519 one with "Only ECDSA accounts are able to use this dapp". "Hedera wallet · WalletConnect" takes any account type.
 - The wallet still needs the user's approval for every transaction. The page only builds the calldata.
 - A wallet needs a Hedera account (funded with testnet HBAR) for the flow to work; the page says so and links the faucet.
-- If the agent's deployed gateway does not serve `/borrow/data`, the page falls back to the topic automatically. That is expected, not an error — but it means a few dozen JSON-RPC reads per page load instead of one request.
+- If the agent's deployed gateway does not serve `/ui/data`, the page falls back to the topic automatically. That is expected, not an error — but it means a few dozen JSON-RPC reads per page load instead of one request.
 
 ## Let the user restyle it
 

@@ -264,7 +264,7 @@ app.use(express.json({ limit: "256kb" }));
 // Free, key-free reads that a page in a browser calls directly: the borrower app on any origin (a local build, a
 // static host) and the agent pages. Read-only data, no credentials, so a wildcard origin is right here. The paid
 // routes stay same-origin: they are called by agents, not by a browser session.
-const OPEN_CORS = [/^\/borrow\/data$/, /^\/agent\/data$/, /^\/usage\/data$/, /^\/matchmaker\/(activity\/)?data$/, /^\/stats$/, /^\/health$/];
+const OPEN_CORS = [/^\/ui\/data$/, /^\/agent\/data$/, /^\/usage\/data$/, /^\/matchmaker\/(activity\/)?data$/, /^\/stats$/, /^\/health$/];
 app.use((req, res, next) => {
   if (!OPEN_CORS.some((re) => re.test(req.path))) return next();
   res.set("Access-Control-Allow-Origin", "*");
@@ -288,7 +288,7 @@ app.get("/", (req, res) => res.json({
       defaultModel: PRICING.defaultModel, models: "GET /v1/models", maxTokens: PRICING.maxTokensCap, defaultMaxTokens: 1024,
     },
   },
-  docs: { guide: "/llms.txt", openapi: "/openapi.json", agentAudit: "/agent", usage: "/usage", matchmaker: "/matchmaker", borrow: "/borrow" },
+  docs: { guide: "/llms.txt", openapi: "/openapi.json", agentAudit: "/agent", usage: "/usage", matchmaker: "/matchmaker", ui: "/ui" },
   howToPay: "x402 v2: call the endpoint, read the 402 PAYMENT-REQUIRED header, sign the Hedera transfer, retry with PAYMENT-SIGNATURE. With @x402/fetch + @x402/hedera: see scripts/x402-pay.mjs in https://github.com/PWNDAO/lending-agents. OpenAI SDK: new OpenAI({ baseURL: '<this url>/v1', apiKey: 'x402', fetch: payingFetch }).",
   lender: { hederaAccount: D.lenderAgent.accountId, hcs10Inbound: D.lenderAgent.inboundTopic, erc8004: D.erc8004?.lender?.agentId, offersTopic: D.offersTopic },
 }));
@@ -371,16 +371,17 @@ app.get("/usage/data", async (req, res) => {
       names: { [D.autoLender?.accountId]: "lender agent", [D.lenderAgent?.accountId]: "lender (payTo)" } }));
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
-// Borrower web app (borrower-app/, a SvelteKit SPA built to borrower-app/build): people take a loan with their own wallet.
+// Borrower and lender web app (borrower-app/, a SvelteKit SPA built to borrower-app/build), served at /ui.
+// Borrowing is at /ui and lending at /ui/#/lend; the data behind both is /ui/data.
 const BORROW_APP = new URL("../borrower-app/build/", import.meta.url).pathname;
-app.get("/borrow/data", async (req, res) => {
-  try { res.json(await offersView({ appUrl: baseUrl(req) + "/borrow" })); }
+app.get("/ui/data", async (req, res) => {
+  try { res.json(await offersView({ appUrl: baseUrl(req) + "/ui" })); }
   catch (e) { res.status(502).json({ error: e.message }); }
 });
-app.use("/borrow", express.static(BORROW_APP, { index: false, redirect: false,
+app.use("/ui", express.static(BORROW_APP, { index: false, redirect: false,
   setHeaders: (res, file) => { if (file.includes("/_app/immutable/")) res.set("Cache-Control", "public, max-age=31536000, immutable"); } }));
-app.get("/borrow{/*path}", (req, res) => {
-  if (req.path.startsWith("/borrow/_app/")) return res.status(404).json({ error: "not found" });
+app.get("/ui{/*path}", (req, res) => {
+  if (req.path.startsWith("/ui/_app/")) return res.status(404).json({ error: "not found" });
   const page = BORROW_APP + "200.html";
   if (!fs.existsSync(page)) return res.status(404).json({ error: "borrower app not built: cd borrower-app && npm ci && npm run build" });
   res.set("Cache-Control", "no-cache").sendFile(page);
@@ -565,7 +566,7 @@ app.use(paymentMiddleware(routes, resourceServer));
 // Paid handlers (reached only with a verified payment; settled after a < 400 response).
 app.post("/v1/quote", async (req, res) => {
   try {
-    const out = await quote(req.quote, { appUrl: baseUrl(req) + "/borrow" });
+    const out = await quote(req.quote, { appUrl: baseUrl(req) + "/ui" });
     if (req.quote.explain && out.options.length && env.OPEN_ROUTER_API_KEY && budgetAllows(0.01)) {
       try {
         // Reasoning models spend part of max_tokens on thinking, so keep it low and leave room for the answer.

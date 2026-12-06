@@ -148,7 +148,7 @@
 		</div>
 		<h1 style="font-size:34px;margin:0 0 20px">Borrow {shown(credit)}</h1>
 		{#if o.open}
-			<!-- The same link an agent returns from /borrow/data or /v1/quote, so a human can pass the terms on. -->
+			<!-- The same link an agent returns from /ui/data or /v1/quote, so a human can pass the terms on. -->
 			<p class="text-muted" style="font-size:12px;margin:-12px 0 20px">
 				<button
 					class="btn btn-secondary"

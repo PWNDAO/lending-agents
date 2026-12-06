@@ -19,7 +19,7 @@ npx skills add PWNDAO/agent-skills --skill pwn-protocol-v1-3
 
 Load that skill for protocol semantics, and this one for Hedera. Where they disagree on addresses or chains, this skill wins on chain 296.
 
-**`<gateway>`** in this file is the deployed agent's base URL — the x402 gateway that also serves the lender dashboard at `/agent` and the borrower app at `/borrow`. It is written once in [`deployments/site.json`](https://github.com/PWNDAO/lending-agents/blob/main/deployments/site.json); read `gateway` from there rather than from memory, because the host can change. Today it is `https://x402-gateway-production-2ce4c23d.up.railway.app`.
+**`<gateway>`** in this file is the deployed agent's base URL — the x402 gateway that also serves the lender dashboard at `/agent` and the lending and borrowing UI at `/ui` (borrowing is `/ui`, lending is `/ui/#/lend`). It is written once in [`deployments/site.json`](https://github.com/PWNDAO/lending-agents/blob/main/deployments/site.json); read `gateway` from there rather than from memory, because the host can change. Today it is `https://x402-gateway-production-2ce4c23d.up.railway.app`.
 
 **Paths:** `deployments/`, `docs/`, `scripts/` and `borrower-kit/` are relative to the root of the `PWNDAO/lending-agents` repository.
 

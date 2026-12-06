@@ -13,6 +13,7 @@ import fixture from '../fixtures/golden-loans.json' with { type: 'json' };
 import { ELASTIC, LOAN, USDC, WHBAR } from '../config.js';
 import { encodeCreateLoan, type LiveOffer } from '../pwn.js';
 import { toNativeTx } from './native-tx.js';
+import { makeProposalStep } from '../lend.js';
 import type { Hex, Step } from '../steps.js';
 
 const ACCOUNT = '0.0.1001';
@@ -52,6 +53,28 @@ describe('toNativeTx', () => {
 		expect(tx.contractId?.toString()).toBe('0.0.11717026');
 		expect(tx.gas?.toNumber()).toBe(700000);
 		expect([...(tx.functionParameters ?? [])]).toEqual(bytes(input));
+	});
+
+	// The ED25519 lend path sends makeProposal through this same converter. An empty `id` here would throw
+	// ContractId.fromString(''), so this pins the id the elastic proposal step resolves to.
+	it('makeProposal is a contract call to the elastic proposal, with a resolvable 0.0.x id', () => {
+		// A structurally complete proposal: encoding is what the test checks, not the values.
+		const proposal = {
+			collateralCategory: 0, collateralAddress: WHBAR.address, collateralId: 0n,
+			checkCollateralStateFingerprint: false, collateralStateFingerprint: `0x${'0'.repeat(64)}`,
+			creditAddress: USDC.address, creditPerCollateralUnit: 1n, minCreditAmount: 1n,
+			availableCreditLimit: 1n, utilizedCreditId: `0x${'0'.repeat(64)}`, fixedInterestAmount: 0n,
+			accruingInterestAPR: 1000, durationOrDate: 259200, expiration: 1800000000n,
+			allowedAcceptor: `0x${'0'.repeat(40)}`, proposer: `0x${'1'.repeat(40)}`,
+			proposerSpecHash: `0x${'0'.repeat(64)}`, isOffer: true, refinancingLoanId: 0n,
+			nonceSpace: 0n, nonce: 1n, loanContract: LOAN.address
+		};
+		const step = makeProposalStep(proposal) as Extract<Step, { kind: 'call' }>;
+		const tx = frozen(step) as ContractExecuteTransaction;
+		expect(tx).toBeInstanceOf(ContractExecuteTransaction);
+		// 0x97036b12… -> 0.0.11717030, the contract_id the mirror node reports for that address.
+		expect(tx.contractId?.toString()).toBe('0.0.11717030');
+		expect(tx.gas?.toNumber()).toBe(step.gas);
 	});
 
 	it('wrap is a payable call to WHBAR.deposit()', () => {

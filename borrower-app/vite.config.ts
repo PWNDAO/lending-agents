@@ -15,7 +15,7 @@ const commit = (() => {
 })();
 
 // Two builds, one config. Both use hash routing, because the file build cannot change the URL path.
-//   npm run build       hosted: served by the gateway at /borrow, split bundles so WalletConnect stays lazy
+//   npm run build       hosted: served by the gateway at /ui, split bundles so WalletConnect stays lazy
 //   npm run build:file  one index.html with every asset inlined (kit's bundleStrategy 'inline'), to open from disk;
 //                       npm run release:file packages it as the pwn-borrow.html release asset
 export default defineConfig(({ mode }) => {
@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => {
 						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 				},
 				adapter: adapter({ fallback: file ? 'index.html' : '200.html' }),
-				paths: file ? { relative: true } : { base: '/borrow' },
+				paths: file ? { relative: true } : { base: '/ui' },
 				// A local file cannot push a history entry with a different path (origin null), so the route comes
 				// from the hash: index.html#/offer/24. Hash routing also rules out page options, hence no +layout.ts.
 				router: { type: 'hash' },

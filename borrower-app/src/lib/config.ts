@@ -8,11 +8,11 @@ export const RPC = 'https://testnet.hashio.io/api';
 export const MIRROR = 'https://testnet.mirrornode.hedera.com';
 export const HASHSCAN = 'https://hashscan.io/testnet';
 // The agent's deployed gateway is the source of offers. Served from that same host a relative path would do; a
-// local dev server or a standalone build asks the agent directly (the gateway sends CORS on /borrow/data).
+// local dev server or a standalone build asks the agent directly (the gateway sends CORS on /ui/data).
 // The URL lives in deployments/site.json so a new domain is one edit; VITE_GATEWAY still overrides for a local
 // gateway, e.g. VITE_GATEWAY=http://localhost:8402.
 export const GATEWAY: string = import.meta.env.VITE_GATEWAY ?? site.gateway.replace(/\/$/, '');
-export const OFFERS_URL = `${GATEWAY}/borrow/data`;
+export const OFFERS_URL = `${GATEWAY}/ui/data`;
 export const REOWN_PROJECT_ID = '3ebfeca66b0cc48c446ee4816a5c8e69'; // public WalletConnect/Reown project ID
 export const ZERO: Hex = '0x0000000000000000000000000000000000000000';
 
@@ -21,6 +21,9 @@ export const LOAN = {
 	id: deployments.simpleLoanContractId
 }; // 0.0.11717026
 export const ELASTIC = deployments.elasticProposal as Hex;
+// The Hedera contract id for the elastic proposal. Its EVM address is NOT a long-zero form (verified against the
+// mirror node), so the id cannot be derived from it and has to come from the deployment file, like the loan's.
+export const ELASTIC_ID = (deployments as { elasticProposalContractId?: string }).elasticProposalContractId ?? '';
 export const USDC = {
 	address: deployments.testTokens.USDC.address as Hex,
 	id: deployments.testTokens.USDC.tokenId,

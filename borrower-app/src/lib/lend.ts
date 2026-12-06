@@ -11,14 +11,20 @@
 //     the topic fee. The topic has no submit key, so the relay is convenience, not authority: the signature is what
 //     makes the offer valid, and anyone can verify or re-publish it.
 import { encodeFunctionData, keccak256, parseAbi, toHex } from 'viem';
-import { ELASTIC, GAS, GATEWAY, HBAR_FEE_RESERVE, LOAN, USDC, WHBAR, creditAbi, elasticAbi, loanAbi, tokenAbi } from './config.js';
+import { ELASTIC, ELASTIC_ID, GAS, GATEWAY, HBAR_FEE_RESERVE, LOAN, USDC, WHBAR, creditAbi, elasticAbi, loanAbi, tokenAbi } from './config.js';
 import { publicClient, usdcState } from './chain.js';
 import { proposalTypedData } from '../../../scripts/lib/proposal-712.mjs';
 import type { Account, Hex, Step } from './steps.js';
 
-// The one function the borrow ABI omits; see the caller for why it is inlined.
+// borrower-kit/abi.json is a curated subset. These three declarations are the ones the app needs but it omits:
+// getLenderSpecHash (every offer), makeProposal and proposalsMade (the ED25519 path). Inlined rather than widening a
+// shared ABI every consumer reads, and proven correct by the tests that call the deployed contract.
 const LENDER_SPEC_ABI = parseAbi([
 	'function getLenderSpecHash((address sourceOfFunds) lenderSpec) view returns (bytes32)'
+]);
+const ELASTIC_ABI = parseAbi([
+	'function makeProposal((uint8 collateralCategory, address collateralAddress, uint256 collateralId, bool checkCollateralStateFingerprint, bytes32 collateralStateFingerprint, address creditAddress, uint256 creditPerCollateralUnit, uint256 minCreditAmount, uint256 availableCreditLimit, bytes32 utilizedCreditId, uint256 fixedInterestAmount, uint24 accruingInterestAPR, uint32 durationOrDate, uint40 expiration, address allowedAcceptor, address proposer, bytes32 proposerSpecHash, bool isOffer, uint256 refinancingLoanId, uint256 nonceSpace, uint256 nonce, address loanContract) proposal) returns (bytes32)',
+	'function proposalsMade(bytes32) view returns (bool)'
 ]);
 
 export type LendTerms = {
@@ -322,8 +328,11 @@ export function planLend({
 export const makeProposalStep = (proposal: Record<string, unknown>): Step => ({
 	kind: 'call',
 	label: 'Record your offer on-chain (makeProposal), so no ECDSA signature is needed',
-	contract: { address: ELASTIC, id: '' },
-	data: encodeFunctionData({ abi: elasticAbi, functionName: 'makeProposal', args: [proposal as never] }),
+	// Both fields matter: the EVM route sends to `address`, while toNativeTx does ContractId.fromString(`id`) and
+	// throws on an empty string. The elastic proposal's EVM address is not a long-zero form (checked against the
+	// mirror node), so its id comes from the deployment file rather than being derived.
+	contract: { address: ELASTIC, id: ELASTIC_ID },
+	data: encodeFunctionData({ abi: ELASTIC_ABI, functionName: 'makeProposal', args: [proposal as never] }),
 	gas: 1_200_000
 });
 
@@ -331,7 +340,7 @@ export const makeProposalStep = (proposal: Record<string, unknown>): Step => ({
 export async function isMadeOnChain(proposalHash: Hex): Promise<boolean> {
 	return (await publicClient.readContract({
 		address: ELASTIC,
-		abi: elasticAbi,
+		abi: ELASTIC_ABI,
 		functionName: 'proposalsMade',
 		args: [proposalHash]
 	})) as boolean;
