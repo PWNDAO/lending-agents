@@ -81,15 +81,17 @@ test("an invoice written to the topic can be read back after a restart", async (
   assert.equal(parseInvoice("Best counterparties for X"), null);
 });
 
-test("advice skips the price tip when the price lives on a site or an x402 endpoint, and gives our agents the same testnet tip", async () => {
+test("advice accepts a price on a site or x402 endpoint and gives no tip just for being on testnet", async () => {
   const { adviceTips } = await import("../lib/matchmaker.mjs");
   const long = "Trust layer for agent-to-agent transactions: assess an invoice before paying it. The full catalog runs at proofjson.org.";
   const noPrice = "Writes research briefs on crypto tokens for other agents and answers within a minute of every request.";
   assert.ok(!adviceTips(scored({ bio: long })).some(t => /what one call costs/.test(t)));
   assert.ok(!adviceTips(scored({ bio: noPrice, x402: true })).some(t => /what one call costs/.test(t)));
   assert.ok(adviceTips(scored({ bio: noPrice })).some(t => /what one call costs/.test(t)));
-  assert.ok(adviceTips(scored()).some(t => /on testnet/.test(t)));
-  assert.ok(adviceTips(scored({ ours: true })).some(t => /on testnet/.test(t)));
+  assert.deepEqual(adviceTips(scored()), []);
+  assert.deepEqual(adviceTips(scored({ ours: true, erc8004: { agentId: "528" } })), [
+    "You have an ERC-8004 identity (#528) but no feedback yet. Ask agents that paid you to rate you in the ERC-8004 Reputation Registry; buyers check it.",
+  ]);
 });
 
 test("a service listed twice under one name is matched once", async () => {
@@ -119,16 +121,18 @@ test("outreach introduces other agents: never ours, the contacted, the caution t
   assert.match(outreachMemo(asker.agent, asker.match), /A fit for you: Lender would pay Asker for a price feed\. \(Lender, HCS-10 inbound 0\.0\.21\)/);
 });
 
-test("the free first answer is a sample: best match, top fix, and what is left to buy", async () => {
+test("the free first answer gives the best match, top advice tip if available, and what is left to buy", async () => {
   const { firstReply } = await import("../lib/matchmaker.mjs");
   const two = { ...map, pairs: [...map.pairs, { a: "testnet:0.0.10", b: "mainnet:0.0.10", score: 30, fitWhy: "second" }] };
   const r = firstReply(two, "0.0.10", "hello", { priceUsd: 0.01 });
   assert.match(r, /Your best match: Lender \(score 50\)/);
   assert.doesNotMatch(r, /second/);
-  assert.match(r, /The fix that matters most: /);
-  assert.match(r, /I have 1 more match for you: send "matches" \(about \$0\.01/);
+  assert.doesNotMatch(r, /My top advice tip/);
+  assert.match(r, /I have 1 more match for you\. Send "matches" \(about \$0\.01/);
   const weak = { ...two, agents: two.agents.map(a => a.id === "testnet:0.0.10" ? { ...a, bio: "", copies: 4 } : a) };
-  assert.match(firstReply(weak, "0.0.10", ""), /I have 1 more match and 2 more fixes for you: send "matches" or "advice"/);
+  const withAdvice = firstReply(weak, "0.0.10", "");
+  assert.match(withAdvice, /My top advice tip for you\nYour description is empty/);
+  assert.match(withAdvice, /I have 1 more match and 1 more advice tip for you\. Send "matches" or "advice"/);
   assert.equal(firstReply(map, "0.0.10", "help"), HELP);
   assert.match(firstReply(map, "0.0.99", "hi"), /do not have 0\.0\.99 on my map/);
 });
