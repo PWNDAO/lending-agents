@@ -4,7 +4,7 @@
 //     only learn when the next build may start);
 //   - each build asks the model for at most `limits` new agents and pairs; the rest waits for the next build;
 //   - a daily model budget in USD: once spent, builds still crawl and score, but ask the model nothing.
-// build({ offline, limits, prefer }) returns the map (prefer: agent ids someone asked about, served first); its classify.costUsd and judge.costUsd are what that build spent.
+// build({ offline, limits, prefer }) returns the map (prefer: agent ids someone asked about, served first); its classify, discover and judge costUsd are what that build spent.
 
 export function mapRefresher({ build, everyMs = 60 * 60e3, minGapMs = 15 * 60e3, dailyUsd = 0.5, limits = { agents: 40, pairs: 120 },
   firstDelayMs = 60e3, log = () => {}, now = () => Date.now() }) {
@@ -20,7 +20,7 @@ export function mapRefresher({ build, everyMs = 60 * 60e3, minGapMs = 15 * 60e3,
     log(`map: rebuilding (${reason}${offline ? ", model budget spent for today" : ""})`);
     try {
       const map = await build({ offline, limits, prefer: asked });
-      const cost = (map.classify?.costUsd ?? 0) + (map.judge?.costUsd ?? 0);
+      const cost = (map.classify?.costUsd ?? 0) + (map.discover?.costUsd ?? 0) + (map.judge?.costUsd ?? 0);
       Object.assign(s, { lastCostUsd: +cost.toFixed(5), spentUsd: +(s.spentUsd + cost).toFixed(5), builds: s.builds + 1 });
       log(`map: rebuilt, ${map.agents?.length ?? "?"} agents, ${map.pairs?.length ?? "?"} pairs, $${cost.toFixed(4)}`);
     } catch (e) {

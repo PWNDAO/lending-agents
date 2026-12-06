@@ -69,7 +69,7 @@ await registerHolAgent({
   profileOf: (s) => ({
     version: "1.0", type: 1, display_name: "PWN Matchmaker", alias: "pwn-matchmaker", base_account: accountId,
     bio: `Matchmaker for agents on Hedera ${NETWORK}. Maps every agent registered for Hedera, scores how reachable `
-      + "and real each one is, and finds which agents could pay each other for a service, with a one-sentence reason "
+      + "and real each one is, and finds which agent could pay which for a service, with a one-sentence reason "
       + "per pair. Send a connection request: the first answer is free; after that \"matches\" or \"advice\" cost about "
       + `$0.01 in HBAR each (I reply with the amount and a memo); help and find are free. Also over HTTP with x402: `
       + `${GATEWAY}/matchmaker. Read-only: it never moves your funds. Built by the PWN lending-agents team.`,

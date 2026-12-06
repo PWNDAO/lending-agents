@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { endpointKind, hederaIdOf, topicFees } from "../lib/agent-index.mjs";
-import { assess, findMatches, demandFor, unreachable, candidates, pairTable, applyJudgement } from "../lib/agent-score.mjs";
+import { assess, findMatches, demandFor, unreachable, candidates, pairTable, applyJudgement, readinessOf, explorePairs } from "../lib/agent-score.mjs";
 import { inputOf } from "../lib/agent-classify.mjs";
 
 const NOW = Date.parse("2026-12-05T00:00:00Z");
@@ -140,10 +140,52 @@ test("pairs fold both directions; the model judgement rescales and filters them"
   assert.ok(!ac.mutual);
   assert.ok(ab.score > ac.score);
 
-  const { pairs: kept, rejected } = applyJudgement(pairs, new Map([["a|b", { fit: 0.5, why: "B sells risk checks A needs" }], ["a|c", { fit: 0.1, why: "no" }]]));
+  const dir = (buyer, seller, fit, confidence, why) => ({ buyer, seller, fit, confidence, why });
+  const { pairs: kept, rejected } = applyJudgement(pairs, new Map([
+    ["a|b", { fit: 0.8, dirs: [dir("a", "b", 0.8, 0.9, "B sells risk checks A needs"), dir("b", "a", 0.2, 0.9, "B has no use for it")] }],
+    ["a|c", { fit: 0.1, dirs: [dir("a", "c", 0.1, 0.9, "no"), dir("c", "a", 0.05, 0.9, "no")] }]]), { byId: new Map(all.map(x => [x.id, { ...x, ...assessed.get(x.id) }])) });
   assert.deepEqual(kept.map(p => `${p.a}|${p.b}`), ["a|b"]);
-  assert.equal(kept[0].score, Math.round(ab.score * 0.65));
+  // Relevance from the kept direction alone; both agents answer and carry no risk, so readiness is 1.
+  assert.equal(kept[0].readiness, 1);
+  assert.equal(kept[0].score, Math.round(100 * 0.8 * (0.7 + 0.3 * 0.9)));
+  assert.equal(kept[0].fitWhy, "B sells risk checks A needs");
+  assert.ok(!kept[0].mutual, "one strong direction is a match; it does not make the pair mutual");
   assert.equal(rejected.length, 1);
+});
+
+test("a direction needs both fit and confidence; unknown reputation is not negative", () => {
+  const p = (a, b) => ({ a, b, score: 50, mutual: false, directions: [{ buyer: a, seller: b }] });
+  const d = (fit, confidence) => ({ fit, dirs: [{ buyer: "a", seller: "b", fit, confidence, why: "x" }] });
+  const { pairs, rejected } = applyJudgement([p("a", "b")], new Map([["a|b", d(0.7, 0.1)]]));
+  assert.equal(pairs.length, 0, "a guess the model is not sure of is not a match");
+  assert.equal(rejected.length, 1);
+  const fresh = assess(agent({ facts: { ...agent().facts, created: daysAgo(1), lastTx: null } }), NOW);
+  const silent = assess(agent({ behaviour: { received: 3, answered: 0 } }), NOW);
+  assert.equal(readinessOf(fresh), 1, "a new account with no history is unknown, not bad");
+  assert.ok(readinessOf(silent) < 1, "ignoring requests is evidence against dealing");
+});
+
+test("a popular partner is penalised softly, not cut", () => {
+  const dir = (a, b) => ({ buyer: a, seller: b, fit: 0.8, confidence: 0.8, why: "x" });
+  const ps = Array.from({ length: 12 }, (_, i) => ({ a: `b${String(i).padStart(2, "0")}`, b: "hub", score: 50, directions: [] }));
+  const judged = new Map(ps.map(p => [`${p.a}|${p.b}`, { fit: 0.8, dirs: [dir(p.a, p.b)] }]));
+  const { pairs } = applyJudgement(ps, judged);
+  assert.equal(pairs.length, 12, "every agent keeps its pair with the popular supplier");
+  assert.ok(pairs.every(p => p.diversity < 1 && p.score > 0));
+});
+
+test("discovery picks become candidates without a category overlap; exploration adds pairs nothing proposed", () => {
+  const ai = (offers, needs) => ({ summary: "", offers, needs, buys: "", real: 0.9, pwn: "none", verdict: "" });
+  const a = agent({ id: "a", name: "A", channel: "http", net: null, probe: { ok: true, status: 200, ms: 1 }, ai: ai(["coordination"], []) });
+  const b = agent({ id: "b", name: "B", channel: "http", net: null, probe: { ok: true, status: 200, ms: 1 }, ai: ai(["identity"], []) });
+  const c = agent({ id: "c", name: "C", channel: "http", net: null, probe: { ok: true, status: 200, ms: 1 }, ai: ai(["content"], []) });
+  const all = [a, b, c], assessed = new Map(all.map(x => [x.id, assess(x, NOW)]));
+  assert.equal(candidates(all, assessed).length, 0);
+  const cands = candidates(all, assessed, [], { picks: new Map([["a", [{ id: "b", role: "supplier", why: "finds suppliers for it" }]]]) });
+  assert.deepEqual(cands.map(x => [x.buyer, x.seller, x.sources]), [["a", "b", ["discovery"]]]);
+  const extra = explorePairs(all, assessed, [], new Set(["a|b"]), 5, "seed");
+  assert.ok(extra.length >= 1 && extra.every(p => p.explore && `${p.a}|${p.b}` !== "a|b"));
+  assert.deepEqual(explorePairs(all, assessed, [], new Set(["a|b"]), 5, "seed"), extra, "the same seed draws the same pairs");
 });
 
 test("model input leaves out response times so the cache survives reruns", () => {
@@ -177,10 +219,11 @@ test("every agent keeps its own best pairs, even when they miss the overall cut"
 });
 
 test("a pair the model has not judged yet is kept at half its score, marked fit null", () => {
-  const p = (a, b, score) => ({ a, b, score, mutual: false, directions: [] });
+  const p = (a, b, score) => ({ a, b, score, mutual: false, directions: [{ buyer: a, seller: b }] });
+  const d = (a, b, fit) => ({ fit, dirs: [{ buyer: a, seller: b, fit, confidence: 0.9, why: "x" }] });
   const { pairs, rejected } = applyJudgement([p("a", "b", 80), p("c", "d", 60), p("e", "f", 70)],
-    new Map([["a|b", { fit: 0.9, why: "good" }], ["e|f", { fit: 0.1, why: "no" }]]));
-  assert.deepEqual(pairs.map(x => [`${x.a}|${x.b}`, x.fit, x.score]), [["a|b", 0.9, Math.round(80 * 0.93)], ["c|d", null, 30]]);
+    new Map([["a|b", d("a", "b", 0.9)], ["e|f", d("e", "f", 0.1)]]));
+  assert.deepEqual(pairs.map(x => [`${x.a}|${x.b}`, x.fit, x.score]), [["a|b", 0.9, Math.round(100 * 0.9 * 0.97)], ["c|d", null, 30]]);
   assert.deepEqual(rejected.map(x => `${x.a}|${x.b}`), ["e|f"]);
 });
 
@@ -191,4 +234,15 @@ test("pairs the model rejected leave room for an agent's next candidates", () =>
   const keys = (o) => pairTable(cands, { top: 0, perAgent: 1, ...o }).map(p => `${p.a}|${p.b}`);
   assert.ok(!keys().includes("a|c"));
   assert.ok(keys({ skip: new Set(["a|b"]) }).includes("a|c"), "a|b rejected: a's next candidate gets its turn");
+});
+
+test("text match: a stated need meets an offer in other words, a shared generic word does not", async () => {
+  const { textMatch } = await import("../lib/agent-score.mjs");
+  const item = (what, confidence = 0.8) => ({ what, confidence });
+  const scout = { name: "Scout", ai: { profile: { needs: [item("Live Uniswap v3 price data")], seeks: [item("customers for token briefs", 0.2)] } } };
+  const price = { name: "Uniswap Price", ai: { profile: { offers: [item("Live Uniswap v3 token price quote")] } } };
+  const video = { name: "video", ai: { profile: { offers: [item("Video data processing service")] } } };
+  assert.match(textMatch(scout, price).why, /Live Uniswap v3 price data/);
+  assert.equal(textMatch(scout, video), null);
+  assert.equal(textMatch(price, scout), null);
 });

@@ -183,26 +183,96 @@ export function demandFor(buyer, seller, byId) {
 
 const canTalk = (a, b) => a.channel === "http" || b.channel === "http" || !a.net || !b.net || a.net === b.net;
 
+// Hard limits on who can be introduced at all: demos and the avoid tier (dead, or costly to contact), pairs of our own
+// agents, pairs on different networks with no HTTP side, and pairs already in contact (they need no introduction).
+// Everything else (a new account, no reputation yet, caution tier) is a soft limit that ranking weighs, not a filter.
+export const matchable = (agents, assessed) => agents.filter(a => !a.demo && !["avoid", "test"].includes(assessed.get(a.id).tier));
+const knownPairs = (links) => new Set(links.filter(p => p.payments || p.connections).map(p => [p.a, p.b].sort().join("|")));
+const allowed = (buyer, seller, known) => seller !== buyer && !(buyer.ours && seller.ours) && canTalk(buyer, seller) && !known.has([buyer.id, seller.id].sort().join("|"));
+
+// Where a model's discovery step (lib/agent-classify.mjs discoverPartners) picked a partner: buyer -> seller.
+// A "customer" pick means the picked agent would pay the focus; "supplier" and "partner" mean the focus benefits.
+function discoveryReasons(picks, byId) {
+  const out = new Map();
+  for (const [focus, list] of picks ?? []) list.forEach((p, rank) => {
+    const [buyer, seller] = p.role === "customer" ? [p.id, focus] : [focus, p.id];
+    if (!byId.has(buyer) || !byId.has(seller)) return;
+    const k = `${buyer}>${seller}`;
+    if (!out.has(k)) out.set(k, { points: 45 - 2 * Math.min(rank, 7), why: `discovery: ${byId.get(buyer).name} could use ${byId.get(seller).name}${p.why ? ` (${p.why})` : ""}` });
+  });
+  return out;
+}
+
+// Text match between what the buyer needs or seeks and what the seller offers, item by item (profile items from
+// lib/agent-classify.mjs). Deterministic and free: at a few hundred agents this does what embeddings would, and the
+// benchmark showed the model's discovery step missing stated needs ("live Uniswap v3 price data" -> Uniswap Price).
+const STOP = new Set("a an and any are as at be by for from in into is it its of on or other others the their them to via with without per agent agents service services data api x402 hedera based own using can".split(" "));
+const words = (t) => new Set(String(t ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter(w => w.length > 2 && !STOP.has(w)).map(w => w.replace(/s$/, "")));
+export function textMatch(buyer, seller) {
+  const wants = [...(buyer.ai?.profile?.needs ?? []), ...(buyer.ai?.profile?.seeks ?? [])].filter(x => x.confidence >= 0.4);
+  const offers = seller.ai?.profile?.offers ?? [];
+  let best = null;
+  for (const w of wants) {
+    const ww = words(w.what);
+    for (const o of offers) {
+      const ow = words(o.what), shared = [...ww].filter(x => ow.has(x));
+      const ratio = shared.length / Math.max(1, Math.min(ww.size, ow.size));
+      if (shared.length >= 2 && ratio >= 0.5 && (!best || ratio > best.ratio)) best = { ratio, need: w.what, offer: o.what };
+    }
+  }
+  return best ? { points: 40, why: `text: ${buyer.name} needs "${best.need}"; ${seller.name} offers "${best.offer}"` } : null;
+}
+
 // Every buyer -> seller candidate with a reason, scored. assessed: Map id -> assess() result.
 // links: pairs from the crawl; pairs that already talk or pay each other need no introduction and are left out.
-export function candidates(agents, assessed, links = []) {
+// picks: Map focus id -> discovery picks. Each candidate lists its sources ("rules", "text", "discovery").
+export function candidates(agents, assessed, links = [], { picks = null } = {}) {
   const byId = new Map(agents.map(a => [a.id, a]));
-  const known = new Set(links.filter(p => p.payments || p.connections).map(p => [p.a, p.b].sort().join("|")));
-  const ok = agents.filter(a => !a.demo && !["avoid", "test"].includes(assessed.get(a.id).tier));
+  const known = knownPairs(links);
+  const ok = matchable(agents, assessed), okIds = new Set(ok.map(a => a.id));
+  const found = discoveryReasons(picks, byId);
   const out = [];
-  for (const buyer of ok) for (const seller of ok) {
-    if (seller === buyer || (buyer.ours && seller.ours) || !canTalk(buyer, seller)) continue;
-    if (known.has([buyer.id, seller.id].sort().join("|"))) continue;
-    const why = demandFor(buyer, seller, byId);
-    if (!why.length) continue;
+  const add = (buyer, seller, why, sources) => {
     const ab = assessed.get(buyer.id), as = assessed.get(seller.id);
     if (seller.behaviour?.answered || seller.probe?.ok) why.push({ points: 10, why: `${seller.name} is reachable and answers` });
     if (buyer.behaviour?.paidAgents || buyer.facts?.balanceHbar >= 10) why.push({ points: 10, why: `${buyer.name} has funds or a payment history` });
     const penalty = Math.round((ab.risk.score + as.risk.score) / 5);
     const score = cap(why.reduce((s, w) => s + w.points, 0) - penalty);
-    if (score > 0) out.push({ buyer: buyer.id, seller: seller.id, buyerName: buyer.name, sellerName: seller.name, score, penalty, why: why.sort((x, y) => y.points - x.points) });
+    // A text match or discovery pick stays a candidate even when risk would push its score to zero: the judge decides.
+    if (score > 0 || sources.some(x => x !== "rules")) out.push({ buyer: buyer.id, seller: seller.id, buyerName: buyer.name, sellerName: seller.name, score: Math.max(1, score), penalty, sources, why: why.sort((x, y) => y.points - x.points) });
+  };
+  for (const buyer of ok) for (const seller of ok) {
+    if (!allowed(buyer, seller, known)) continue;
+    const why = demandFor(buyer, seller, byId), sources = [];
+    if (why.length) sources.push("rules");
+    const t = textMatch(buyer, seller);
+    if (t) { why.push(t); sources.push("text"); }
+    const d = found.get(`${buyer.id}>${seller.id}`);
+    if (d) { why.push(d); sources.push("discovery"); }
+    if (sources.length) add(buyer, seller, why, sources);
   }
-  return out.sort((x, y) => y.score - x.score);
+  return out.filter(c => okIds.has(c.buyer)).sort((x, y) => y.score - x.score);
+}
+
+// Exploration: pairs no source proposed, so the judge also sees what the rules and discovery miss.
+// Deterministic for a seed (the build date), so a benchmark can repeat a run.
+export function explorePairs(agents, assessed, links, taken, n, seed = "") {
+  if (n <= 0) return [];
+  const ok = matchable(agents, assessed), known = knownPairs(links);
+  let h = 2166136261; for (const ch of String(seed)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const rand = () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296;
+  const out = [], seen = new Set(taken);
+  for (let tries = 0; out.length < n && tries < n * 50; tries++) {
+    const a = ok[Math.floor(rand() * ok.length)], b = ok[Math.floor(rand() * ok.length)];
+    if (!a || !b || !allowed(a, b, known)) continue;
+    const k = [a.id, b.id].sort().join("|");
+    if (seen.has(k)) continue;
+    seen.add(k);
+    const [x, y] = [a, b].sort((p, q) => (p.id < q.id ? -1 : 1));
+    out.push({ a: x.id, b: y.id, aName: x.name, bName: y.name, score: 0, mutual: false, explore: true,
+      directions: [{ buyer: x.id, seller: y.id, score: 0, sources: ["explore"], why: ["exploration: no rule or discovery reason"] }] });
+  }
+  return out;
 }
 
 // Best sellers per buyer: at most `perBuyer` each, `top` overall.
@@ -218,7 +288,7 @@ export function findMatches(agents, assessed, { perBuyer = 3, top = 50 } = {}, l
 // The table is the best `top` pairs overall plus each agent's own best `perAgent` (as buyer or seller): a global
 // cut alone drops an agent whose partners all have better pairs elsewhere, and its paid /v1/match comes back empty.
 // skip: "a|b" keys the model has rejected; they do not use up an agent's share, so its next candidates get a turn.
-export function pairTable(cands, { top = 150, perAgent = 4, skip = new Set() } = {}) {
+export function pairTable(cands, { top = 150, perAgent = 4, skip = new Set(), extra = [] } = {}) {
   const byPair = new Map();
   for (const c of cands) {
     const [a, b] = [c.buyer, c.seller].sort(), k = `${a}|${b}`;
@@ -232,7 +302,7 @@ export function pairTable(cands, { top = 150, perAgent = 4, skip = new Set() } =
     const names = { [d[0].buyer]: d[0].buyerName, [d[0].seller]: d[0].sellerName };
     return {
       a: p.a, b: p.b, aName: names[p.a], bName: names[p.b], score, mutual,
-      directions: d.map(x => ({ buyer: x.buyer, seller: x.seller, score: x.score, why: x.why.map(w => w.why) })),
+      directions: d.map(x => ({ buyer: x.buyer, seller: x.seller, score: x.score, sources: x.sources ?? ["rules"], why: x.why.map(w => w.why) })),
     };
   }).sort((x, y) => y.score - x.score);
   const keep = new Set(all.slice(0, top)), per = new Map();
@@ -241,23 +311,54 @@ export function pairTable(cands, { top = 150, perAgent = 4, skip = new Set() } =
     const n = per.get(id) ?? 0;
     if (n < perAgent) { keep.add(p); per.set(id, n + 1); }
   }
-  return all.filter(p => keep.has(p));
+  // extra: exploration pairs (explorePairs), judged like any other but outside the ranking.
+  const have = new Set(all.map(p => `${p.a}|${p.b}`));
+  return [...all.filter(p => keep.has(p)), ...extra.filter(p => !have.has(`${p.a}|${p.b}`) && !skip.has(`${p.a}|${p.b}`))];
 }
 
-// Fold the model's pair judgement (lib/agent-classify.mjs judgePairs) into the rule score:
-// score = rule score x (0.3 + 0.7 x fit). A pair the model has not judged yet (each build judges a limited number)
-// is kept at half its rule score, marked fit: null, so it waits for the next build instead of vanishing. Pairs below MIN_FIT are kept apart as rejected: the model's own
-// reason for them is usually why they would not work ("competitors", "endpoint is down"). Returns { pairs, rejected }.
-export const MIN_FIT = 0.35;
-export function applyJudgement(pairs, judged) {
+// Fold the model's pair judgement (lib/agent-classify.mjs judgePairs) into the ranking.
+// A direction is kept when its fit is at least MIN_FIT and its confidence at least MIN_CONFIDENCE; a pair is kept when
+// one of its directions is. The score separates business relevance from transaction readiness:
+//   relevance = best kept direction's fit x (0.7 + 0.3 x confidence)
+//   readiness = how ready both sides are to deal (readinessOf), 0.4-1
+//   score     = 100 x relevance x (0.6 + 0.4 x readiness) x diversity
+// diversity is a soft penalty for agents already in many kept pairs, so one popular supplier does not fill every
+// agent's list; a highly relevant supplier still ranks first. A pair the model has not judged yet (each build judges a
+// limited number) is kept at half its rule score, marked fit: null, and waits for the next build. Pairs under the
+// thresholds are kept apart as rejected: the model's reason is usually why they would not work. Returns { pairs, rejected }.
+export const MIN_FIT = Number(process.env.AGENT_MAP_MIN_FIT ?? 0.35);
+export const MIN_CONFIDENCE = Number(process.env.AGENT_MAP_MIN_CONFIDENCE ?? 0.35);
+
+// Unknown is not negative: a new account, no dated activity or a repeated listing say little about whether an agent
+// will deal. What lowers readiness is evidence against it: ignored requests, fees, bad feedback, a dead endpoint.
+const UNKNOWN = /no dated activity|days? old|less than a day old|registered \d+ times/;
+export function readinessOf(a) {
+  const against = (a?.risk?.reasons ?? []).filter(r => !UNKNOWN.test(r.why)).reduce((s, r) => s + r.points, 0);
+  return Math.max(0.4, Math.min(1, 1 - against / 120));
+}
+
+export function applyJudgement(pairs, judged, { byId = new Map(), minFit = MIN_FIT, minConfidence = MIN_CONFIDENCE, diversity = 0.15 } = {}) {
+  const keeps = (d) => d.fit >= minFit && d.confidence >= minConfidence;
   const all = pairs.map(p => {
     const j = judged.get(`${p.a}|${p.b}`);
-    return j ? { ...p, ruleScore: p.score, fit: j.fit, fitWhy: j.why, score: cap(p.score * (0.3 + 0.7 * j.fit)) }
-      : { ...p, ruleScore: p.score, fit: null, score: cap(p.score * 0.5) };
+    if (!j) return { ...p, ruleScore: p.score, fit: null, score: cap(p.score * 0.5) };
+    // Judgements from before per-direction answers (no dirs) count as one direction, confident enough.
+    const dirs = j.dirs ?? [{ buyer: p.directions[0].buyer, seller: p.directions[0].seller, fit: j.fit, confidence: Math.max(minConfidence, j.confidence ?? 0.5), why: j.why }];
+    const kept = dirs.filter(keeps), best = kept[0] ?? dirs[0];
+    const relevance = kept.length ? best.fit * (0.7 + 0.3 * best.confidence) : 0;
+    const readiness = +Math.sqrt(readinessOf(byId.get(p.a)) * readinessOf(byId.get(p.b))).toFixed(3);
+    return { ...p, ruleScore: p.score, fit: best.fit, confidence: best.confidence, fitWhy: best.why, dirs, mutual: kept.length === 2,
+      keep: kept.length > 0, relevance: +relevance.toFixed(3), readiness, score: cap(100 * relevance * (0.6 + 0.4 * readiness)), model: j.model };
   });
+  const keptPairs = all.filter(p => p.fit === null || p.keep);
+  const count = new Map();
+  for (const p of keptPairs) if (p.fit !== null) for (const id of [p.a, p.b]) count.set(id, (count.get(id) ?? 0) + 1);
+  const crowd = (id) => Math.log(1 + Math.max(0, (count.get(id) ?? 0) - 5));
+  for (const p of keptPairs) if (p.fit !== null) { p.diversity = +(1 / (1 + diversity * (crowd(p.a) + crowd(p.b)))).toFixed(3); p.score = cap(p.score * p.diversity); }
+  const strip = ({ keep, ...p }) => p;
   return {
-    pairs: all.filter(p => p.fit === null || p.fit >= MIN_FIT).sort((x, y) => y.score - x.score),
-    rejected: all.filter(p => p.fit != null && p.fit < MIN_FIT),
+    pairs: keptPairs.sort((x, y) => y.score - x.score).map(strip),
+    rejected: all.filter(p => p.fit !== null && !p.keep).map(strip),
   };
 }
 
@@ -266,19 +367,25 @@ export function applyJudgement(pairs, judged) {
 export const serviceKey = (a) => String(a?.name ?? a?.id ?? "").toLowerCase().replace(/\s*\(.*\)$/, "").trim();
 
 // Score a whole index from lib/agent-index.mjs. classes: optional Map id -> model classification.
-export function scoreIndex(index, { now = Date.parse(index.generatedAt) || Date.now(), classes = null, skip } = {}) {
+// picks: discovery picks (Map focus id -> picks); explore: share of the judged table given to exploration pairs;
+// perAgent: how many of its best candidates each agent sends to the judge per round.
+// extra: exploration pairs from an earlier round of the same build (judged rounds keep the same ones).
+export function scoreIndex(index, { now = Date.parse(index.generatedAt) || Date.now(), classes = null, skip, picks = null, explore = 0, perAgent = 4, seed = index.generatedAt, extra = null } = {}) {
   const records = index.agents.map(a => (classes?.has(a.id) ? { ...a, ai: classes.get(a.id) } : a));
   const assessed = new Map(records.map(a => [a.id, assess(a, now)]));
   const agents = records.map(a => ({ ...a, ...assessed.get(a.id) }));
-  const cands = candidates(records, assessed, index.pairs ?? []);
+  const cands = candidates(records, assessed, index.pairs ?? [], { picks });
   const matches = findMatches(records, assessed, {}, index.pairs ?? []);
-  const pairs = pairTable(cands, { skip });
+  const ranked = pairTable(cands, { skip, perAgent });
+  const taken = new Set([...cands.map(c => [c.buyer, c.seller].sort().join("|")), ...(skip ?? [])]);
+  const explored = extra ?? (explore > 0 ? explorePairs(records, assessed, index.pairs ?? [], taken, Math.round(ranked.length * explore / (1 - explore)), seed) : []);
+  const pairs = explored.length ? pairTable(cands, { skip, perAgent, extra: explored }) : ranked;
   const count = (k) => agents.reduce((m, a) => ((m[a[k]] = (m[a[k]] ?? 0) + 1), m), {});
   return {
     generatedAt: index.generatedAt, sources: index.sources, notes: index.notes,
     summary: { agents: agents.length, byTier: count("tier"), byChannel: count("channel"), candidates: cands.length, pairs: pairs.length, classified: agents.filter(a => a.ai).length },
     agents: agents.sort((x, y) => y.value.score - y.risk.score - (x.value.score - x.risk.score)),
-    matches, pairs,
+    matches, pairs, explored,
     // Relationships that already exist (requests, conversations, payments), for the graph.
     links: (index.pairs ?? []).filter(p => records.some(a => a.id === p.a) && records.some(a => a.id === p.b)),
   };

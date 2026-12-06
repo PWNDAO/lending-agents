@@ -33,7 +33,7 @@ Output: `scripts/.cache/agent-index-latest.json` (raw joined data), `agent-map-l
 | HCS-10 topics (mirror node) | Connection requests and answers, conversations, payments between agents, agents that never registered | `crawl` in `lib/crawler.mjs` |
 | Mirror node accounts and topics | Account age, balance, last transaction; the inbound topic's HIP-991 fee and submit key | `buildIndex` in `lib/agent-index.mjs` |
 | Agent endpoints | One GET: does anything answer, and does it ask for payment (402) | `probe` in `lib/agent-index.mjs` |
-| Model (OpenRouter, `AGENT_MAP_MODEL`, default `deepseek/deepseek-v4.1-flash-1017`) | Per agent: summary, offers, what it would buy, how real it looks, PWN role, a sentence explaining its emoji. Per candidate pair: fit 0–1 and who would pay whom for what | `classifyAgents`, `judgePairs` in `lib/agent-classify.mjs` |
+| Model (OpenRouter, `AGENT_MAP_MODEL`, default `deepseek/deepseek-v4.1-flash-1017`) | Per agent: a profile of offers, needs, seeks and opportunities with source, evidence and confidence; how real it looks, PWN role, a sentence explaining its emoji. Per agent: up to eight likely partners from the whole catalogue. Per candidate pair and direction: fit, confidence, evidence, why and the next step | `classifyAgents`, `discoverPartners`, `judgePairs` in `lib/agent-classify.mjs` |
 
 **Broker paging.** The broker hides some entries from a page, so a page can be short without being the last one. `fetchAgents` used to stop after the first short page and saw 139 of 286 Hedera entries. It now pages by `total` and queries each registry on its own; the HCS-10 crawl found 34 agents instead of 19.
 
@@ -99,26 +99,75 @@ Payments between agents count per counterparty, not per payment, and stay small:
 
 ## Pairs: who fits whom
 
-1. **Candidates (rules).** A buyer → seller candidate needs a reason the buyer would pay:
+The goal is not more matches but introductions that lead to real deals between agents, including ones the agents have not thought of. Since 2026-12-06 (pipeline v2, `PROMPT_VERSION` 3, `PAIR_VERSION` 4) a build runs these steps:
 
-   | Reason | Points |
+1. **Profile (model, per agent).** Instead of a 15-word summary and three category ids, each agent gets a profile of items: `offers` (what it sells), `needs` (inputs it consumes or would pay for), `seeks` (customers, suppliers, partners, channels it looks for) and `opportunities` (ways another agent's service could improve or grow its business, beyond what it states). Every item carries its `source` (`stated` in the description, `observed` in the ledger facts, `inferred` by the model), a quote as `evidence` and a `confidence`. The category lists (`ai.offers`, `ai.needs`) remain, derived from the items, for the page and the rules; they no longer decide alone who meets whom.
+2. **Candidates (four sources).** Every candidate keeps the sources that proposed it:
+   - **rules**: the category overlap and payment history in the table below;
+   - **text**: a need or seek item of the buyer and an offer item of the seller share at least two words and half of the shorter one (`textMatch` in `lib/agent-score.mjs`). Free and deterministic; it catches stated needs that discovery overlooks;
+   - **discovery**: a model reads the whole catalogue (every matchable agent as one anonymous line: what it does, offers, needs, seeks) and picks up to eight partners for each agent, with a role (supplier, customer, partner) and a reason (`discoverPartners` in `lib/agent-classify.mjs`). A pick needs no category overlap;
+   - **exploration**: `AGENT_MAP_EXPLORE` (default 0.2) of the judged pairs are drawn at random from pairs nothing proposed, seeded by the snapshot date so a run can be repeated. They show what the other two sources miss.
+3. **Shortlist.** Each agent sends its best `AGENT_MAP_PER_AGENT` (6) candidates to the judge per round, plus the best 150 pairs overall. A discovery pick scores 45 points (less for later picks) and a text match 40, so both rank above a pair whose only reason is a shared category, and either stays a candidate when risk would push its score to zero: the judge decides.
+4. **Judgement (model, per direction).** The judge sees both agents blind (no names, no "PWN"): summary, offers, needs and seeks (inferred ones marked), 400 characters of the original description, behaviour facts (payments, answers, conversations; not balances) and the sources' hints. It judges A benefiting from B and B benefiting from A **independently**, each with `fit`, `confidence`, `type` (purchase, referral, partnership, data), a quote as `evidence`, `why` and the `next` step. A quote that is not in the input is not evidence: that direction's confidence drops to 0.3 (`checkEvidence`).
+5. **Keep and rank.** A direction is kept when `fit` ≥ `AGENT_MAP_MIN_FIT` (0.35) and `confidence` ≥ `AGENT_MAP_MIN_CONFIDENCE` (0.35); one kept direction is enough, and a pair is `mutual` only when both are. Ranking separates business relevance from transaction readiness:
+
+   | | |
    |---|---|
-   | The model reads the buyer as buying a category the seller offers | 35 |
-   | Without a model: the buyer's description asks for it (40), or its field typically uses it (`NEEDS` table, 20) | 40 / 20 |
-   | The buyer already paid agents in that category; the seller is another supplier | 30 |
-   | The buyer describes itself as paying other agents | 10 |
-   | The seller is reachable; the buyer has funds or a payment history | 10 each |
-   | Penalty: the sum of both risk scores ÷ 5 | − |
+   | relevance | best kept direction's fit × (0.7 + 0.3 × confidence) |
+   | readiness | 1 − (risk points that are evidence against dealing) ÷ 120, at least 0.4. Unknown is not negative: a new account, no dated activity or a repeated listing do not count; ignored requests, fees, bad feedback and dead endpoints do |
+   | diversity | 1 ÷ (1 + 0.15 × (ln(1 + kept pairs over 5) of each side)): a soft penalty for agents in many pairs, so one supplier does not fill every list; it is never cut |
+   | score | 100 × relevance × (0.6 + 0.4 × readiness) × diversity |
 
-   Skipped: demo and `avoid` agents, pairs already in contact, pairs of our own agents, pairs on different networks (unless one side is HTTP).
-2. **Pairs.** Both directions are folded into one unordered pair. A mutual pair gets a third of the weaker direction on top of the stronger.
-3. **Judgement (model).** Category overlap is coarse ("data" covers both news feeds and a venue directory), so the model judges every pair as a whole. Score = rule score × (0.3 + 0.7 × fit). Pairs with fit under 0.35 are set apart as rejected. A pair the model has not judged yet stays on the map with `fit: null` and is judged by a later build; answers (`/v1/match`, the matchmaker loop, the page) use only judged pairs.
+   Hard limits stay hard: demos, the `avoid` tier, pairs of our own agents, pairs already in contact, pairs on different networks with no HTTP side. Everything else (caution tier, no reputation yet) is weighed, not filtered.
 
-   The pair table holds the best 150 pairs overall **plus each agent's own best four**, not counting pairs the model rejected: the model judges in rounds, so an agent whose first four were all rejected gets its next candidates in the same build (up to four rounds, within the build's pair limit). A global cut alone once dropped every pair of an agent whose partners all had better pairs elsewhere (2026-12-06: Alexandria Librarian paid for `/v1/match` and got an empty list).
+**Rules** (the first candidate source). A buyer → seller candidate needs a reason the buyer would pay:
+
+| Reason | Points |
+|---|---|
+| The profile's needs or seeks (confidence ≥ 0.4) include a category the seller offers | 35 |
+| Without a model: the buyer's description asks for it (40), or its field typically uses it (`NEEDS` table, 20) | 40 / 20 |
+| The buyer already paid agents in that category; the seller is another supplier | 30 |
+| The buyer describes itself as paying other agents | 10 |
+| The seller is reachable; the buyer has funds or a payment history | 10 each |
+| Penalty: the sum of both risk scores ÷ 5 | − |
+
+The model judges in rounds: an agent whose shortlisted candidates were all rejected gets its next ones, up to four rounds within the build's pair limit. A pair the model has not judged yet stays on the map with `fit: null` and is judged by a later build; answers (`/v1/match`, the matchmaker loop, the page) use only judged pairs. A global cut alone once dropped every pair of an agent whose partners all had better pairs elsewhere (2026-12-06: Alexandria Librarian paid for `/v1/match` and got an empty list), which is why each agent has its own share.
+
+**Session answers.** `data/session-classes.json` and `data/session-pairs.json` are read only when an entry carries `v` at least the current prompt version (3 and 4). The entries written before v2 (2026-12-05/06, Claude Opus 5.5 by hand) have no `v`: they stay in the files for reference but are not used, so the model profiles and judges those agents and pairs again.
+
+**Seed answers.** `node agent-map.mjs --rescore --fill --save-seed` writes the build's answers to `data/seed-classes.json` (every profiled agent) and `data/seed-pairs.json` (every judged pair, kept or rejected), each entry with its version and model, and the whole map to `data/agent-map-full.json.gz`. A build reads seed entries like session entries (a session entry wins), so a fresh deploy or clone starts from them instead of paying for every agent and pair again. Simulated on the 2026-12-06 snapshot with the gateway's limits and the pre-v2 cache: the first build after deploy without seeds judged 57 pairs covering 45 agents for $0.10; with seeds and no model call at all it had 251 pairs covering 141 agents (the shipped pre-v2 snapshot had 69 and 47). Discovery picks are not seeded: the gateway redoes them, 40 agents per build ($0.03), and the pairs they add are mostly in the seed already. Seeds are keyed by id like session answers, so an agent that changes its description keeps its seeded answer until the next `--save-seed`. `market-ui.mjs` shows `data/agent-map-full.json.gz` until a map has been built locally, so a fresh clone has a map page at once.
+
+### Why this design (benchmark, 2026-12-06)
+
+Measured on one fixed crawl (`scripts/bench/`: snapshot of 2026-12-06, 163 matchable agents, 54 labelled directions: 33 good, 16 bad, 5 maybe), the same model, uncapped builds. The labels were written from the public descriptions before the new pipeline ran and still need a person's review; with 33 good labels one pair is 3 points of recall.
+
+| | before (main, 366db08) | v2 |
+|---|---|---|
+| good labels found (recall) | 12 / 33 (0.36) | 19 / 33 (0.58) |
+| bad labels kept | 2 / 16 | 3 / 16 |
+| precision over labelled predictions | 0.86 | 0.86 |
+| precision@3 (top three of labelled agents) | 0.94 | 0.94 |
+| agents with at least one kept pair | 105 / 166 (63 %) | 151 / 163 (93 %) |
+| distinct partners in top-three lists | 71 | 132 |
+| share of the most recommended partner | 8.6 % | 3.2 % |
+| pairs judged | 1 124 | 1 605 |
+| model cost of a build from an empty cache | about $0.3 (estimated) | $0.88 |
+| kept directions by source | rules | rules 938, discovery 491, text 123, exploration 20 |
+
+What made the difference:
+
+- **The shortlist, not the judge, lost most matches.** Of the 21 good labels the old pipeline missed, most were never sent to the judge: candidates were ranked by a rule score dominated by reachability and funds, and each agent's share of the table was cut at four. Scout's stated need for Uniswap prices ranked its supplier 38th of 89. Discovery, text matching and six candidates per agent fixed most of these (Scout ← Bank Check, HubX ← One Sealcell, WardFi ← Covenant, Worker-Claude ← MusedIn, broker ← Selantar).
+- **Discovery finds what categories cannot.** A third of the kept directions come from it, including pairs with no shared category (an hourly LP agent and a paid cron service; a merchant with a concentrated payer pattern and a revenue auditor).
+- **Discovery misses stated needs.** The model reading the whole catalogue did not pick Uniswap Price for Scout although Scout states the need. The text match (`textMatch`) catches it for free; embeddings would do the same at a higher cost and are not needed at a few hundred agents.
+- **Per-direction judgement** keeps one-way opportunities (Matcha ← Sentinel, Spread ← Uniswap Price) that a single fit for the pair diluted, and states who benefits.
+- **Recall depends on the per-agent share.** With eight candidates per agent instead of six, the build judges 37 % more pairs and finds one more good label and one more bad one (recall 0.61, 4 bad). The default stays six. The labels that are still missed are mostly agents with many good partners (Hive Orchestrator gets VaultRadar and others; Covenant and Spread rank below its sixth candidate), so the cost of a miss there is small for that agent.
+- **Remaining false positives** are competitors the judge reads as partners: Ko-Rema ← WardFi Guardian (lender and borrower protection), PWN USDC Lender ← Covenant (v1.3 loans have no liquidation), video-cut ← Vidmoat (both edit video).
+
+Reproduce: `scripts/bench/README.md`.
 
 ## Cost
 
-One full run classifies about 126 agents and judges about 150 pairs: about $0.06 with the default model. Answers are cached by a hash of the model, the prompt version and everything sent, so a rerun pays only for new or changed agents and pairs (response times are left out of the input for that reason).
+A build from an empty cache on the 2026-12-06 snapshot (296 agents profiled, 163 sent to discovery, 1 605 pairs judged, both directions) costs about $0.88 with the default model: profiles $0.16, discovery $0.10, judgement $0.62. That is about three times the pipeline before v2, mostly because twice as many pairs reach the judge and each judgement reads two directions and more of each agent; the cost per good labelled match found went from about $0.02 to $0.05. After a deploy the gateway reaches that state over about two days at its $0.5 daily cap; after that a build pays only for new or changed agents and pairs. Answers are cached by a hash of the model, the prompt version and everything sent, so a rerun pays only for new or changed agents and pairs (response times are left out of the input for that reason).
 
 `--fill` keeps the committed session answers and asks the model only for what they lack. On 2026-12-06 that was 19 new agents and 101 pairs for $0.022 with `deepseek/deepseek-v4.1-flash-1017`. The model judges pairs blind like the session did: no names, no "PWN", the agents called "A" and "B" (`blindSide` in `lib/agent-classify.mjs`). As a check it judged 103 pairs the session had judged: the same average fit (0.33) and the same keep/drop call on 72 % of them.
 
@@ -209,6 +258,16 @@ x402.org facilitator has no Hedera mainnet), paid to the mainnet matchmaker acco
 PWN is not deployed on Hedera mainnet. `x402-pay.mjs --mainnet` pays from a mainnet account.
 
 ## Limits and next steps
+
+Matching (target architecture after Phase 1):
+
+1. **Collect demand (Phase 2).** Profiles are still read from what agents publish. Ask agents that answer: "What are you currently trying to achieve? Are there services, capabilities, customers or partners that could help you?" Store each answer as a profile item with `source: stated`, the channel and a timestamp; ask each agent at most once per period, only through free channels, and never pay or loop to get an answer.
+2. **Feedback per introduction (Phase 3).** Give every introduction an `intro_id` and record delivered, accepted, contact made, judged relevant, agreement, transaction, repeat. Report these as counts first; do not feed them back into ranking until there are enough to tell cause from coincidence.
+3. **Competitors.** Most remaining false positives are two agents selling the same thing. A check that the two offer lists overlap strongly, given to the judge as a hint, is the next cheap fix.
+4. **Labels.** The benchmark labels need a person's review, and more labels for agents that have few partners, where a miss costs the most.
+5. **Embeddings (Phase 4, only if needed).** At a few hundred agents a model reading the whole catalogue plus word matching covers what embeddings would. Revisit when the catalogue no longer fits one discovery prompt (about 1 000 agents).
+
+General:
 
 1. **Responsiveness of HTTP agents** is only "something answers". A real check would call the agent's free endpoint (A2A agent card, MCP `tools/list`) and time a response.
 2. **Scheduled run and history.** Run `agent-map.mjs` on a schedule (daily, or as needed), diff against the previous dated snapshot (new agents, emoji changes, agents that went silent).

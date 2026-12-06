@@ -41,19 +41,28 @@
   .node circle { stroke: var(--panel); stroke-width: 2; }
   .node text { pointer-events: none; text-anchor: middle; dominant-baseline: central; }
   .node .label { font-size: 11px; fill: var(--ink); paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+  .node .role-badge { pointer-events: none; }
+  .role-badge rect { fill: var(--panel); stroke: var(--muted); }
+  .role-badge text { fill: var(--ink); font-size: 9px; font-weight: 700; }
   .node.dim { opacity: .18; }
   .node.sel circle { stroke: var(--ink); stroke-width: 3; }
   .node { cursor: pointer; }
-  .edge { fill: none; }
+  .edge { fill: none; opacity: .5; }
   .edge.fit { stroke: var(--engage); }
   .edge.fit.pwn { stroke: var(--pwn); }
   .edge.known { stroke: var(--muted); stroke-dasharray: 3 4; }
+  .edge.arrow { stroke-dasharray: none; stroke-linecap: round; stroke-linejoin: round; }
+  .edge.focus, .edge-pair:hover .edge { opacity: 1; }
   .edge.dim { opacity: .06; }
+  .edge-hit { fill: none; stroke: transparent; stroke-width: 6; vector-effect: non-scaling-stroke; pointer-events: stroke; cursor: pointer; }
   .graph-tools { position: absolute; left: 14px; top: 12px; display: flex; gap: 8px; align-items: center; background: color-mix(in srgb, var(--panel) 90%, transparent); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12px; flex-wrap: wrap; max-width: calc(100% - 28px); }
   .graph-tools label { display: inline-flex; gap: 4px; align-items: center; cursor: pointer; color: var(--muted); }
   .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin: 0 4px 0 8px; }
   .legend .ln { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--engage); vertical-align: 3px; margin: 0 4px 0 8px; }
   .legend .ln.k { border-top: 2px dashed var(--muted); }
+  .payment-key { flex-basis: 100%; color: var(--muted); }
+  .payment-key b { color: var(--ink); }
+  .payment-flow { margin-bottom: 4px; font-weight: 600; }
   input[type=search] { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink); width: 180px; }
 
   /* tables */
@@ -104,6 +113,16 @@
   .pair-card:hover { background: var(--hover); }
   .bio { font-size: 13px; color: var(--muted); white-space: pre-wrap; }
   .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 13px; display: none; }
+
+  @media (max-width: 720px) {
+    header { position: static; gap: 8px; padding: 10px 12px; }
+    .layout { grid-template-columns: minmax(0, 1fr); height: auto; }
+    main { height: max(580px, 72dvh); }
+    aside { border-left: 0; border-top: 1px solid var(--line); }
+    #graphPane:not([hidden]) { display: flex; flex-direction: column; }
+    #graph { flex: 1; min-height: 0; }
+    .graph-tools { position: static; order: -1; margin: 8px; max-width: none; }
+  }
 </style>
 </head>
 <body>
@@ -129,7 +148,8 @@
         <label><input type="checkbox" id="showAvoid"> avoid tier</label>
         <label><input type="checkbox" id="showKnown" checked> existing contacts</label>
         <span id="scopeGraph"></span>
-        <span class="legend"><i style="background:var(--engage)"></i>engage<i style="background:var(--observe)"></i>observe<i style="background:var(--caution)"></i>caution<i style="background:var(--avoid)"></i>avoid<i style="background:var(--pwn)"></i>ours<span class="ln"></span>likely fit<span class="ln" style="border-color:var(--pwn)"></span>fit with ours<span class="ln k"></span>already in contact</span>
+        <span class="legend"><i style="background:var(--engage)"></i>engage<i style="background:var(--observe)"></i>observe<i style="background:var(--caution)"></i>caution<i style="background:var(--avoid)"></i>avoid<i style="background:var(--pwn)"></i>ours<span class="ln"></span>likely fit<span class="ln" style="border-color:var(--pwn)"></span>fit with ours<span class="ln k"></span>existing contact or payment</span>
+        <span class="payment-key"><b>→</b> from the agent that would pay or use a service to its provider (observed: who paid whom) · <b>⇄</b> both ways · Suggested roles <b>B</b> buyer, <b>S</b> seller, <b>B/S</b> both</span>
       </div>
     </section>
     <section id="pairsPane" class="pane" hidden></section>
@@ -190,6 +210,20 @@ async function load() {
 
 // ---------------- graph: agents grouped into regions by what they offer, edges for likely fits
 const G = { nodes: [], edges: [], regions: [], view: { x: 0, y: 0, k: 1 }, el: null };
+const paymentSymbol = (forward, backward) => forward && backward ? "⇄" : forward ? "→" : backward ? "←" : "";
+const roleName = (role) => ({ B: "Buyer", S: "Seller", "B/S": "Buyer and seller" })[role];
+
+function pairPaymentSymbol(pair) {
+  const kept = (pair.dirs ?? []).filter(d => d.fit >= (S.map.minFit ?? 0.35) && (d.confidence ?? 1) >= (S.map.minConfidence ?? 0.35));
+  const directions = kept.length ? kept : pair.directions ?? [];
+  return paymentSymbol(directions.some(d => d.buyer === pair.a && d.seller === pair.b),
+    directions.some(d => d.buyer === pair.b && d.seller === pair.a));
+}
+
+function pairPaymentLabel(pair) {
+  const symbol = pairPaymentSymbol(pair);
+  return symbol === "←" ? `${pair.bName} → ${pair.aName}` : `${pair.aName} ${symbol || "+"} ${pair.bName}`;
+}
 
 function visibleAgents() {
   return S.map.agents.filter(a => inScope(a) && ($("showDemo").checked || !a.demo) && ($("showAvoid").checked || a.tier !== "avoid"));
@@ -210,9 +244,23 @@ function buildGraph() {
     return { a, r: 7 + Math.sqrt(a.value.score) * 1.6, x: o?.x ?? r.x + (Math.random() - .5) * 60, y: o?.y ?? r.y + (Math.random() - .5) * 60, vx: 0, vy: 0, home: r };
   });
   const idx = new Map(G.nodes.map(n => [n.a.id, n]));
+  const buyers = new Set(), sellers = new Set();
+  for (const p of S.map.pairs) for (const d of (p.dirs?.length ? p.dirs.filter(x => x.fit >= (S.map.minFit ?? 0.35) && (x.confidence ?? 1) >= (S.map.minConfidence ?? 0.35)) : p.directions ?? [])) {
+    buyers.add(d.buyer);
+    sellers.add(d.seller);
+  }
+  for (const n of G.nodes) {
+    const buys = buyers.has(n.a.id), sells = sellers.has(n.a.id);
+    n.role = buys && sells ? "B/S" : buys ? "B" : sells ? "S" : "";
+  }
   G.edges = [
-    ...S.map.pairs.map(p => ({ s: idx.get(p.a), t: idx.get(p.b), kind: "fit", p, w: 1 + p.score / 25, pwn: S.byId.get(p.a)?.ours || S.byId.get(p.b)?.ours })),
-    ...($("showKnown").checked ? S.map.links.map(l => ({ s: idx.get(l.a), t: idx.get(l.b), kind: "known", w: 1.2 })) : []),
+    ...S.map.pairs.map(p => ({ s: idx.get(p.a), t: idx.get(p.b), kind: "fit", p, symbol: pairPaymentSymbol(p), w: 1 + p.score / 25, pwn: S.byId.get(p.a)?.ours || S.byId.get(p.b)?.ours })),
+    ...($("showKnown").checked ? (S.map.links ?? []).map(l => {
+      const s = idx.get(l.a), t = idx.get(l.b);
+      const forward = l.payments > 0 && s?.a.behaviour?.paidAgentIds?.includes(l.b);
+      const backward = l.payments > 0 && t?.a.behaviour?.paidAgentIds?.includes(l.a);
+      return { s, t, kind: "known", symbol: paymentSymbol(forward, backward), payments: l.payments, w: 1.2 };
+    }) : []),
   ].filter(e => e.s && e.t);
   simulate(260);
   drawGraph();
@@ -250,7 +298,25 @@ function drawGraph() {
   for (const e of G.edges) {
     const on = !focus || (focus.has(e.s.a.id) && focus.has(e.t.a.id) && (!S.sel || e.s.a.id === S.sel || e.t.a.id === S.sel));
     const mx = (e.s.x + e.t.x) / 2 - (e.t.y - e.s.y) * 0.12, my = (e.s.y + e.t.y) / 2 + (e.t.x - e.s.x) * 0.12;
-    h += `<path class="edge ${e.kind}${e.pwn ? " pwn" : ""}${on ? "" : " dim"}" stroke-width="${e.w}" d="M${e.s.x},${e.s.y} Q${mx},${my} ${e.t.x},${e.t.y}"${e.p ? ` data-pair="${esc(e.p.a)}|${esc(e.p.b)}"` : ""}><title>${esc(e.p ? `${e.p.aName} + ${e.p.bName}: ${e.p.fitWhy ?? ""}` : "already in contact")}</title></path>`;
+    const state = focus ? (on ? " focus" : " dim") : "";
+    const d = `M${e.s.x},${e.s.y} Q${mx},${my} ${e.t.x},${e.t.y}`;
+    const width = e.w * (focus && on ? 0.8 : 0.45);
+    const edgeClass = `edge ${e.kind}${e.pwn ? " pwn" : ""}${state}`;
+    let path = `<path class="${edgeClass}" stroke-width="${width}" d="${d}"/>`;
+    if (e.symbol) {
+      const cx = (e.s.x + 2 * mx + e.t.x) / 4, cy = (e.s.y + 2 * my + e.t.y) / 4;
+      const angle = Math.atan2(e.t.y - e.s.y, e.t.x - e.s.x) * 180 / Math.PI;
+      const arrow = e.symbol === "⇄" ? "M-2,-3 L-6,0 L-2,3 M2,-3 L6,0 L2,3" : "M-2,-3 L2,0 L-2,3";
+      path += `<path class="${edgeClass} arrow" stroke-width="${Math.max(1.3, width)}" d="${arrow}" transform="translate(${cx},${cy}) rotate(${angle + (e.symbol === "←" ? 180 : 0)})"/>`;
+    }
+    if (e.p) {
+      const title = `Suggested: ${pairPaymentLabel(e.p)}${e.p.fitWhy ? ` · ${e.p.fitWhy}` : ""}`;
+      h += `<g class="edge-pair" data-pair="${esc(e.p.a)}|${esc(e.p.b)}"><title>${esc(title)}</title>${path}<path class="edge-hit" d="${d}" /></g>`;
+    } else {
+      const title = e.symbol ? `Observed payments: ${e.s.a.name} ${e.symbol} ${e.t.a.name} · ${e.payments} total`
+        : e.payments ? `Observed payments: ${e.payments} total · direction unavailable` : "Already in contact";
+      h += `<g><title>${esc(title)}</title>${path}</g>`;
+    }
   }
   for (const n of G.nodes) {
     const a = n.a, showLabel = paired.has(a.id) || a.ours || a.tier === "engage" || S.sel === a.id || (focus && focus.has(a.id)) || (q && match(a));
@@ -258,7 +324,8 @@ function drawGraph() {
       <circle r="${n.r}" fill="${a.ours ? cssVar("--pwn") : tierColor(a.tier)}" fill-opacity="${a.tier === "avoid" || a.demo ? .35 : .85}"></circle>
       <text font-size="${Math.max(10, n.r * 1.05)}">${a.emoji.icon}</text>
       ${showLabel ? `<text class="label" y="${n.r + 9}">${esc(a.name.length > 26 ? a.name.slice(0, 25) + "…" : a.name)}</text>` : ""}
-      <title>${esc(`${a.name} — ${a.emoji.label}`)}</title></g>`;
+      ${n.role ? `<g class="role-badge" transform="translate(${n.r * .7},${-n.r * .7})"><rect x="${n.role === "B/S" ? -11 : -6.5}" y="-6" width="${n.role === "B/S" ? 22 : 13}" height="12" rx="4"/><text>${n.role}</text></g>` : ""}
+      <title>${esc(`${a.name} — ${a.emoji.label}${n.role ? ` · ${roleName(n.role)} in suggested pairs` : ""}`)}</title></g>`;
   }
   svg.innerHTML = h + "</g>";
 }
@@ -270,7 +337,7 @@ function drawGraph() {
   window.addEventListener("pointermove", (e) => { if (!drag) return; const dx = e.clientX - drag.x, dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 3) moved = true; G.view.x = drag.vx + dx; G.view.y = drag.vy + dy; if (moved) drawGraph(); });
   window.addEventListener("pointerup", (e) => {
     svg.classList.remove("dragging"); if (!drag) return; drag = null; if (moved) return;
-    const node = e.target.closest?.(".node"), edge = e.target.closest?.("path[data-pair]");
+    const node = e.target.closest?.(".node"), edge = e.target.closest?.(".edge-pair");
     if (node) selectAgent(node.dataset.id);
     else if (edge) { const [a, b] = edge.dataset.pair.split("|"); selectPair(S.map.pairs.find(p => p.a === a && p.b === b)); }
     else if (e.target === svg) { S.sel = null; S.selPair = null; drawGraph(); $("detail").innerHTML = `<div class="empty">Click an agent or a pair to see why it scored the way it did.</div>`; }
@@ -287,8 +354,7 @@ function drawGraph() {
 function meter(label, v, color, outOf100 = true) { return `<div class="meter"><div class="sub">${label}</div><b>${v}</b>${outOf100 ? '<span class="sub"> / 100</span>' : ""}<div class="bar"><span style="width:${Math.min(100, v)}%;background:${color}"></span></div></div>`; }
 function reasons(list, cls) { return list.length ? `<ul class="reasons ${cls}">${list.map(r => `<li><span class="p">${cls === "risk" ? "+" : "+"}${r.points}</span><span>${esc(r.why)}</span></li>`).join("")}</ul>` : `<div class="sub">none</div>`; }
 function pairCard(p) {
-  const other = (id) => S.byId.get(id);
-  return `<div class="pair-card" data-pa="${esc(p.a)}" data-pb="${esc(p.b)}"><b>${p.score}</b> ${p.mutual ? `<span class="mutual" title="each could pay the other">⇄</span>` : ""} ${esc(other(p.a)?.emoji.icon)} ${esc(p.aName)} + ${esc(other(p.b)?.emoji.icon)} ${esc(p.bName)}<div class="sub">${esc(p.fitWhy ?? p.directions[0].why[0])}</div></div>`;
+  return `<div class="pair-card" data-pa="${esc(p.a)}" data-pb="${esc(p.b)}"><b>${p.score}</b> ${esc(pairPaymentLabel(p))}<div class="sub">${esc(p.fitWhy ?? p.directions?.[0]?.why?.[0])}</div></div>`;
 }
 
 function selectAgent(id) {
@@ -331,12 +397,14 @@ function selectPair(p) {
   const A = S.byId.get(p.a), B = S.byId.get(p.b);
   const side = (x) => `<div class="pair-card" data-agent="${esc(x.id)}">${x.emoji.icon} <b>${esc(x.name)}</b> <span class="chip t-${x.tier}">${x.tier}</span><div class="sub">${esc(x.ai?.summary ?? x.bio.slice(0, 140))}</div></div>`;
   $("detail").innerHTML = `
-    <p class="d-name">${p.mutual ? `<span class="mutual">⇄</span> ` : ""}${esc(p.aName)} + ${esc(p.bName)}</p>
+    <div class="sub">Who would use whom</div>
+    <p class="d-name">${esc(pairPaymentLabel(p))}</p>
     <div class="meters">${meter("Pair score", p.score, tierColor("engage"))}${meter("Model fit", Math.round((p.fit ?? 0) * 100), tierColor("observe"))}</div>
     ${p.fitWhy ? `<div class="d-verdict">${esc(p.fitWhy)}</div>` : ""}
     ${side(A)}${side(B)}
+    ${(p.dirs ?? []).map(d => `<h3>${esc(S.byId.get(d.buyer)?.name)} benefits from ${esc(S.byId.get(d.seller)?.name)} · fit ${Math.round(d.fit * 100)}%, confidence ${Math.round((d.confidence ?? 0) * 100)}%${d.type ? ` · ${esc(d.type)}` : ""}</h3><div class="sub">${esc(d.why ?? "")}${d.evidence ? `<br><i>Evidence: ${esc(d.evidence)}</i>${d.unverified ? " (not found in the input)" : ""}` : ""}${d.next ? `<br>Next: ${esc(d.next)}` : ""}</div>`).join("")}
     ${p.directions.map(d => `<h3>${esc(S.byId.get(d.buyer)?.name)} → ${esc(S.byId.get(d.seller)?.name)} · ${d.score}</h3><ul class="reasons value">${d.why.map(w => `<li><span class="p">·</span><span>${esc(w)}</span></li>`).join("")}</ul>`).join("")}
-    <div class="sub" style="margin-top:12px">Rule score ${p.ruleScore ?? p.score}, scaled by the model fit: score = rule × (0.3 + 0.7 × fit). Risk of both sides is already subtracted from the rule score.</div>`;
+    <div class="sub" style="margin-top:12px">${p.relevance != null ? `Relevance ${Math.round(p.relevance * 100)}% (best direction's fit and confidence), readiness ${Math.round((p.readiness ?? 0) * 100)}% (evidence against dealing on either side): score = 100 × relevance × (0.6 + 0.4 × readiness) × a small penalty for agents in many pairs.` : `Rule score ${p.ruleScore ?? p.score}, not judged by the model yet.`}</div>`;
   if (S.tab === "graph") drawGraph(); else renderPairs();
 }
 
@@ -352,16 +420,16 @@ function renderPairs() {
   const list = S.map.pairs.filter(p => inScope(S.byId.get(p.a)) && inScope(S.byId.get(p.b)) && (!S.pairOurs || S.byId.get(p.a)?.ours || S.byId.get(p.b)?.ours));
   const rejected = S.map.rejectedPairs?.length ?? 0;
   $("pairsPane").innerHTML = `
-    <p class="intro">Pairs of agents where one would plausibly pay the other. Rules find candidates from what each agent offers and would buy (model classification), past payments, and reachability, minus the risk of both sides. A model then judges each pair as a whole; ${rejected} candidates it rejected are not shown. <span class="mutual">⇄</span> means each side could pay the other.</p>
+    <p class="intro">Pairs of agents where at least one would plausibly benefit from the other. Candidates come from rules (what each agent offers, needs and seeks, past payments), word matches between needs and offers, a model reading the whole catalogue, and a few random pairs. A model then judges each direction on its own; ${rejected} candidates it rejected are not shown. → shows who would pay whom, ⇄ both ways.</p>
     <div class="filters">${scopeControls()}<label><input type="checkbox" id="pairOurs" ${S.pairOurs ? "checked" : ""}> only pairs with our agents</label><span class="sub">${list.length} pairs</span></div>
     <table><thead><tr><th>Score</th><th>Pair</th><th>Who pays whom, for what</th><th class="num">Fit</th></tr></thead><tbody>
     ${list.map(p => {
       const A = S.byId.get(p.a), B = S.byId.get(p.b), on = S.selPair === p;
       return `<tr data-pa="${esc(p.a)}" data-pb="${esc(p.b)}" class="${on ? "sel" : ""}">
         <td><div class="score"><b class="num">${p.score}</b><div class="bar"><span style="width:${p.score}%"></span></div></div></td>
-        <td><div class="who">${A.emoji.icon} ${esc(p.aName)}</div><div class="who">${p.mutual ? `<span class="mutual">⇄</span>` : "+"} ${B.emoji.icon} ${esc(p.bName)}</div>
+        <td><div class="who">${A.emoji.icon} ${esc(p.aName)}</div><div class="who">${B.emoji.icon} ${esc(p.bName)}</div>
             <div class="sub"><span class="t-${A.tier}">${A.tier}</span> · <span class="t-${B.tier}">${B.tier}</span></div></td>
-        <td class="why">${esc(p.fitWhy ?? "")}<div class="sub">${p.directions.map(d => esc(d.why[0])).join("<br>")}</div></td>
+        <td class="why"><div class="payment-flow">${esc(pairPaymentLabel(p))}</div>${esc(p.fitWhy ?? "")}<div class="sub">${p.directions.map(d => esc(d.why[0])).join("<br>")}</div></td>
         <td class="num">${p.fit != null ? Math.round(p.fit * 100) + "%" : "—"}</td></tr>`;
     }).join("") || `<tr><td colspan="4" class="sub">No pairs.</td></tr>`}
     </tbody></table>`;

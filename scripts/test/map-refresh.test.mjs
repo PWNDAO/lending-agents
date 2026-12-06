@@ -47,8 +47,17 @@ test("the pair judge sees no names and no PWN; its A and B become the names agai
   const a = { name: "PWN USDC Lender", ai: { summary: "Lends USDC through PWN v1.3 loans", buys: "PWN USDC Lender buys price data" } };
   const b = { name: "kopi.alih.eth", bio: "kopi.alih.eth: HBAR risk brief" };
   const names = [a.name, b.name];
-  assert.deepEqual(blindSide(a, names), { does: "Lends USDC through v1.3 loans", buys: "A buys price data" });
+  assert.deepEqual(blindSide(a, names), { does: "Lends USDC through v1.3 loans", buys: "A buys price data", description: "", facts: [] });
   assert.equal(blindSide(b, names).does, "B: HBAR risk brief");
+  assert.equal(blindSide(b, names).description, "B: HBAR risk brief");
+  // With a profile the judge sees offers, needs and seeks (inferred ones marked), and only behaviour facts.
+  const c = { name: "PWN Matchmaker", bio: "PWN Matchmaker maps agents", ai: { summary: "Maps agents", profile: {
+    offers: [{ what: "Partner discovery for agents", source: "stated" }], needs: [], seeks: [{ what: "Agents that pay for introductions", source: "inferred" }] } },
+    value: { reasons: [{ why: "answered 3 of 3 connection requests, median 4s" }, { why: "holds 50 HBAR" }] } };
+  const side = blindSide(c, [c.name, "x"]);
+  assert.deepEqual(side.seeks, ["Agents that pay for introductions (inferred)"]);
+  assert.equal(side.description, "A maps agents");
+  assert.deepEqual(side.facts, ["answered 3 of 3 connection requests, median 4s"]);
   assert.equal(unblind("A could pay B for a brief", a, b), "PWN USDC Lender could pay kopi.alih.eth for a brief");
 });
 

@@ -10,6 +10,8 @@
 //   node agent-map.mjs --no-audit       # probe, but skip the x402 seller audit (lib/x402-audit.mjs)
 //   node agent-map.mjs --no-bazaar      # skip x402 sellers from the facilitators' Bazaar (lib/bazaar.mjs)
 //   node agent-map.mjs --no-erc8004     # skip agents from the ERC-8004 Identity Registry on Hedera (lib/erc8004.mjs)
+//   node agent-map.mjs --no-discovery --explore 0.2 --per-agent 6   # candidate sources (docs/agent-map.md, "Pairs")
+//   node agent-map.mjs --rescore --fill --save-seed   # also write data/seed-*.json and data/agent-map-full.json.gz
 //   node agent-map.mjs --max-topics 600 --json
 // Writes scripts/.cache/agent-index-latest.json (raw) and agent-map-latest.json plus a dated copy (scored).
 // View it at http://localhost:8787/map (node market-ui.mjs).
@@ -17,9 +19,10 @@
 // registry descriptions to OpenRouter (OPEN_ROUTER_API_KEY, AGENT_MAP_MODEL).
 // Sources (HOL registry broker, HCS-10 crawl, Blocky402 Bazaar, ERC-8004 registry) and scoring: lib/agent-index.mjs, lib/agent-classify.mjs, lib/agent-score.mjs.
 import fs from "fs";
+import zlib from "zlib";
 import { buildIndex } from "./lib/agent-index.mjs";
-import { scoreIndex, applyJudgement, MIN_FIT } from "./lib/agent-score.mjs";
-import { classifyAgents, judgePairs, sessionClasses, sessionPairs, DEFAULT_MODEL, SESSION_MODEL } from "./lib/agent-classify.mjs";
+import { scoreIndex, applyJudgement, matchable, MIN_FIT, MIN_CONFIDENCE } from "./lib/agent-score.mjs";
+import { classifyAgents, discoverPartners, judgePairs, sessionClasses, sessionPairs, seedOf, DEFAULT_MODEL } from "./lib/agent-classify.mjs";
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
 const has = (k) => process.argv.includes(`--${k}`);
@@ -44,13 +47,18 @@ export function snapshotOf(map) {
       risk: { score: a.risk.score, reasons: a.risk.reasons.map(r => ({ why: r.why })) },
       value: { score: a.value.score },
     })),
-    pairs: map.pairs.map(p => pick(p, ["a", "b", "score", "mutual", "fit", "fitWhy"])),
+    pairs: map.pairs.map(p => ({ ...pick(p, ["a", "b", "score", "mutual", "fit", "confidence", "fitWhy", "relevance", "readiness"]),
+      ...(p.dirs && { dirs: p.dirs.map(d => pick(d, ["buyer", "seller", "fit", "confidence", "type", "why", "next"])) }) })),
   };
 }
 
 // session: answers from data/session-*.json. fill: with session, ask the model only for what those files lack, at
 // most limits.agents agents and limits.pairs pairs per run (the rest waits for the next run); offline: no model calls.
-export async function buildMap({ rescore = false, ai = true, session = false, fill = false, offline = false, limits = {}, prefer = [], probeEndpoints = true, auditSellers = true, bazaar = true, erc8004 = true, maxTopics = 600, model, log = say } = {}) {
+// discovery: let a model pick each agent's partners from the whole catalogue (on by default; AGENT_MAP_DISCOVERY=off).
+// explore: share of the judged pairs drawn at random from pairs nothing proposed (AGENT_MAP_EXPLORE, default 0.2).
+// perAgent: candidates per agent and judge round (AGENT_MAP_PER_AGENT, default 6).
+export async function buildMap({ rescore = false, ai = true, session = false, fill = false, offline = false, limits = {}, prefer = [], probeEndpoints = true, auditSellers = true, bazaar = true, erc8004 = true, maxTopics = 600, model, log = say,
+  discovery = process.env.AGENT_MAP_DISCOVERY !== "off", explore = Number(process.env.AGENT_MAP_EXPLORE ?? 0.2), perAgent = Number(process.env.AGENT_MAP_PER_AGENT ?? 6), saveSeed = false } = {}) {
   fs.mkdirSync(cache(""), { recursive: true });
   let index;
   if (rescore) index = JSON.parse(fs.readFileSync(cache("agent-index-latest.json")));
@@ -73,25 +81,41 @@ export async function buildMap({ rescore = false, ai = true, session = false, fi
     log(`classify: ${JSON.stringify(stats)}`);
     // Keep the last good map rather than overwrite it with an unclassified one.
     if (stats.error) throw new Error(`classification stopped: ${stats.error}`);
-    map = scoreIndex(index, { classes });
     const usedModel = model ?? process.env.AGENT_MAP_MODEL ?? DEFAULT_MODEL;
-    map.classify = { ...stats, model: session ? (fill && stats.asked ? `${SESSION_MODEL} + ${usedModel}` : SESSION_MODEL) : usedModel };
-    const classify = map.classify, key = (p) => `${p.a}|${p.b}`;
+    // Which models answered: session, seed and new answers can mix.
+    const answered = [...new Set([...classes.values()].map(c => c.model).filter(Boolean))];
+    const classify = { ...stats, model: answered.length ? answered.join(" + ") : usedModel };
+    // Discovery: a model reads the whole catalogue and picks each agent's most promising partners
+    // (lib/agent-classify.mjs discoverPartners). Same agent limit and offline rule as classification.
+    let picks = null, discover = null;
+    if (discovery) {
+      const first = scoreIndex(index, { classes });
+      const pool = matchable(first.agents, new Map(first.agents.map(a => [a.id, a])));
+      const r = await discoverPartners(pool, { ...opts, offline: offline || (session && !fill), limit: limits.agents, prefer });
+      picks = r.picks; discover = r.stats;
+      log(`discover: ${JSON.stringify(discover)}`);
+    }
+    const shape = { classes, picks, explore, perAgent };
+    map = scoreIndex(index, shape);
+    map.classify = classify;
+    const explored = map.explored;
+    const key = (p) => `${p.a}|${p.b}`;
+    const rejectedVerdict = (v) => !(v.dirs ?? [v]).some(d => d.fit >= MIN_FIT && (d.confidence ?? 1) >= MIN_CONFIDENCE);
     // Judge in rounds. Each agent's own share of the pair table (lib/agent-score.mjs pairTable) skips pairs the
     // model has already rejected, so an agent whose first candidates were all rejected gets its next ones in the
     // next round, until nothing new is rejected or the build's model limit is spent. Cached judgements are free and
-    // are used even offline (over the daily budget).
+    // are used even offline (over the daily budget). Exploration pairs are drawn once per build.
     const judged = new Map(), skip = new Set();
-    const js = { cached: 0, asked: 0, failed: 0, costUsd: 0, missing: 0, rounds: 0 };
+    const js = { cached: 0, asked: 0, failed: 0, costUsd: 0, missing: 0, rounds: 0, unverified: 0 };
     let left = limits.pairs ?? Infinity;
     for (let round = 0; round < 4; round++) {
-      if (round) { map = scoreIndex(index, { classes, skip }); map.classify = classify; }
+      if (round) { map = scoreIndex(index, { ...shape, skip, extra: explored }); map.classify = classify; }
       const byId = new Map(map.agents.map(a => [a.id, a]));
       let todo = map.pairs.filter(p => !judged.has(key(p)));
       if (!todo.length) break;
       js.rounds++;
       if (session) {
-        const s = sessionPairs(todo);
+        const s = sessionPairs(todo, byId);
         for (const [k, v] of s.judged) judged.set(k, v);
         js.cached += s.stats.cached;
         todo = todo.filter(p => !judged.has(key(p)));
@@ -100,33 +124,45 @@ export async function buildMap({ rescore = false, ai = true, session = false, fi
         const r = await judgePairs(todo, byId, { ...opts, limit: offline ? 0 : left, prefer, judged });
         for (const [k, v] of r.judged) judged.set(k, v);
         Object.assign(js, { cached: js.cached + r.stats.cached, asked: js.asked + r.stats.asked, failed: js.failed + r.stats.failed,
+          unverified: js.unverified + (r.stats.unverified ?? 0),
           costUsd: +(js.costUsd + (r.stats.costUsd ?? 0)).toFixed(5), missing: r.stats.missing, ...(r.stats.error && { error: r.stats.error }) });
         left -= r.stats.asked + r.stats.failed;
         if (r.stats.error) break;
       } else js.missing = todo.length;
       const before = skip.size;
-      for (const [k, v] of judged) if (v.fit < MIN_FIT) skip.add(k);
+      for (const [k, v] of judged) if (rejectedVerdict(v)) skip.add(k);
       if (skip.size === before) break;
     }
     log(`judge: ${JSON.stringify(js)}`);
     if (js.error) throw new Error(`pair judgement stopped: ${js.error}`);
     if (judged.size) {
-      const { pairs, rejected } = applyJudgement(map.pairs, judged);
+      const { pairs, rejected } = applyJudgement(map.pairs, judged, { byId: new Map(map.agents.map(a => [a.id, a])) });
       map.pairs = pairs; map.rejectedPairs = rejected;
       map.summary.pairs = pairs.length; map.summary.rejectedPairs = rejected.length;
     }
     map.judge = js;
+    // --save-seed: this build's answers become data/seed-*.json, and the whole map data/agent-map-full.json.gz for the
+    // local page (market-ui.mjs) of a fresh clone.
+    if (saveSeed) {
+      const seed = seedOf(classes, judged);
+      for (const k of ["classes", "pairs"]) fs.writeFileSync(new URL(`./data/seed-${k}.json`, import.meta.url), JSON.stringify(seed[k]));
+    }
+    if (discover) map.discover = discover;
+    map.minFit = MIN_FIT; map.minConfidence = MIN_CONFIDENCE;
+    delete map.explored;
   }
   fs.writeFileSync(cache("agent-map-latest.json"), JSON.stringify(map));
   // What matchmaker-agent.mjs needs, small enough to commit and ship in the image (the .cache is not).
   if (!OUT()) fs.mkdirSync(new URL("./data/", import.meta.url), { recursive: true });
   fs.writeFileSync(OUT() ? `${OUT()}/agent-map.json` : new URL("./data/agent-map.json", import.meta.url), JSON.stringify(snapshotOf(map)));
   fs.writeFileSync(cache(`agent-map-${map.generatedAt.slice(0, 10)}.json`), JSON.stringify(map));
+  if (saveSeed) fs.writeFileSync(new URL("./data/agent-map-full.json.gz", import.meta.url), zlib.gzipSync(JSON.stringify(map)));
   return map;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const map = await buildMap({ model: arg("model"), rescore: has("rescore"), session: has("session") || has("fill"), fill: has("fill"), ai: !has("no-ai"), probeEndpoints: !has("no-probe"), auditSellers: !has("no-audit"), bazaar: !has("no-bazaar"), erc8004: !has("no-erc8004"), maxTopics: Number(arg("max-topics", 600)) });
+  const map = await buildMap({ model: arg("model"), rescore: has("rescore"), session: has("session") || has("fill"), fill: has("fill"), ai: !has("no-ai"), probeEndpoints: !has("no-probe"), auditSellers: !has("no-audit"), bazaar: !has("no-bazaar"), erc8004: !has("no-erc8004"), maxTopics: Number(arg("max-topics", 600)),
+    ...(has("no-discovery") && { discovery: false }), ...(arg("explore") != null && { explore: Number(arg("explore")) }), ...(arg("per-agent") != null && { perAgent: Number(arg("per-agent")) }), saveSeed: has("save-seed") });
   if (has("json")) { console.log(JSON.stringify(map, null, 2)); process.exit(0); }
 
   const s = map.summary, pad = (x, n) => String(x ?? "").slice(0, n).padEnd(n);

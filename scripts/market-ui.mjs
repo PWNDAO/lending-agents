@@ -19,16 +19,15 @@ const CRAWL_MS = Number(arg("crawl-interval", 60)) * 60 * 1000; // minutes
 const CRAWL_FILE = new URL("./.cache/crawl-latest.json", import.meta.url);
 const MAP_PAGE = new URL("./market-ui/map.html", import.meta.url);
 const MAP_FILE = new URL("./.cache/agent-map-latest.json", import.meta.url);
+const SHIPPED_MAP = new URL("./data/agent-map-full.json.gz", import.meta.url);
 // Agent map (agent-map.mjs): served from its last snapshot; rebuilt only on request (it calls a model).
 const mapState = { running: false, progress: null, error: null, startedAt: null };
 async function rebuildMap() {
   if (mapState.running) return;
   Object.assign(mapState, { running: true, progress: null, error: null, startedAt: new Date().toISOString() });
-  // A map classified by hand in a Claude Code session is rebuilt from the same session files, not by an API call;
-  // agents the crawl adds stay unclassified until the session files are updated.
-  let session = false;
-  try { session = /Claude Code session/.test(JSON.parse(fs.readFileSync(MAP_FILE)).classify?.model ?? ""); } catch {}
-  try { await buildMap({ session, log: (m) => { mapState.progress = m; } }); }
+  // Answers come from data/session-*.json and data/seed-*.json first; the model (OPEN_ROUTER_API_KEY) only fills
+  // what they lack. Without a key, agents and pairs the files lack stay unclassified and unjudged.
+  try { await buildMap({ session: true, fill: !!process.env.OPEN_ROUTER_API_KEY, log: (m) => { mapState.progress = m; } }); }
   catch (e) { mapState.error = e.message; noteError("agent map", e); }
   mapState.running = false;
 }
@@ -212,7 +211,12 @@ const server = http.createServer((req, res) => {
     return fs.createReadStream(MAP_PAGE).pipe(res);
   }
   if (url.pathname === "/api/agent-map") {
-    if (!fs.existsSync(MAP_FILE)) { res.writeHead(404, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: "no map yet: run node agent-map.mjs" })); }
+    // Until a map is built here, the one committed with the repo (agent-map.mjs --save-seed).
+    if (!fs.existsSync(MAP_FILE)) {
+      if (!fs.existsSync(SHIPPED_MAP)) { res.writeHead(404, { "content-type": "application/json" }); return res.end(JSON.stringify({ error: "no map yet: run node agent-map.mjs" })); }
+      res.writeHead(200, { "content-type": "application/json", "content-encoding": "gzip" });
+      return fs.createReadStream(SHIPPED_MAP).pipe(res);
+    }
     res.writeHead(200, { "content-type": "application/json" });
     return fs.createReadStream(MAP_FILE).pipe(res);
   }

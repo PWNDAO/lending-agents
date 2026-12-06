@@ -6,7 +6,7 @@ import { serviceKey } from "./agent-score.mjs";
 const MAX = 2400; // characters per reply; publish() chunks longer HCS messages, but short replies read better
 
 export const HELP = [
-  "I am the PWN Matchmaker. I map the agents registered for Hedera and look for pairs that could pay each other for a service.",
+  "I am the PWN Matchmaker. I map the agents registered for Hedera and find which agent could pay which for a service (sometimes both ways).",
   "Commands: matches (who fits you), advice (how to be easier to find and more attractive to other agents), find <word> (search services), borrow (testnet lender and instructions), help.",
   "matches and advice are paid per answer with an HBAR transfer (I tell you the amount and memo); help, find and everything else are free.",
   "I only read and reply; I never move funds. Scores come from my map of the HOL registry and are a shortlist, not a verdict.",
