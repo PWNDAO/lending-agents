@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseUnits } from 'viem';
-import { buildElasticOffer, planLend, termsOf, termsProblem, MIN_TERM_SEC } from './lend.js';
+import { buildElasticOffer, planLend, signOffer, termsOf, termsProblem, MIN_TERM_SEC } from './lend.js';
 import { USDC, WHBAR } from './config.js';
 import type { Account, Hex } from './steps.js';
 
@@ -170,5 +170,22 @@ describe('term validation', () => {
 
 	it('buildElasticOffer refuses invalid terms instead of producing an unsigned-off-able proposal', async () => {
 		await expect(buildElasticOffer(proposer, { ...terms, aprPercent: 'abc' }, NOW)).rejects.toThrow(/APR/);
+	});
+});
+
+// The lend page decides whether to offer the form by checking for sender.signTypedData. A sender that cannot sign
+// must therefore OMIT the method, not define one that throws: a throwing method is truthy, so the check passes and
+// the ED25519 user only discovers the problem after filling the whole form.
+describe('sender capability signalling', () => {
+	it('signOffer refuses a sender with no signTypedData', async () => {
+		const proposal = { proposer };
+		await expect(
+			signOffer({
+				signer: { evm: proposer }, // an ED25519 WalletConnect signer, which has no ECDSA path
+				proposal: proposal as never,
+				terms: {},
+				rationale: 'x'
+			})
+		).rejects.toThrow(/cannot sign EIP-712/);
 	});
 });
