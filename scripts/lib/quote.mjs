@@ -3,6 +3,7 @@
 // borrower-kit/borrow.mjs does (plus the lender's allowance), and prices HBAR to describe the loan in USD.
 import { ethers } from "ethers";
 import fs from "fs";
+import { accruedInterest, collateralFor, creditFor } from "./loan-math.mjs";
 
 const D = JSON.parse(fs.readFileSync(new URL("../../deployments/hedera-testnet.json", import.meta.url)));
 const ABI = JSON.parse(fs.readFileSync(new URL("../../borrower-kit/abi.json", import.meta.url)));
@@ -21,13 +22,6 @@ export const TOKENS = {
 };
 const byAddress = (a) => Object.values(TOKENS).find(t => t.address.toLowerCase() === a?.toLowerCase());
 const fmt = (v, d) => ethers.formatUnits(v, d);
-
-// PWN v1.3 accrues interest per whole minute: principal * APR(2 decimals) * minutes / (100 * 100 * minutes per year).
-export const accruedInterest = (principal, apr, seconds) =>
-  BigInt(principal) * BigInt(apr) * (BigInt(seconds) / 60n) / (10_000n * 525_600n);
-// PWNSimpleLoanElasticProposal.getCollateralAmount: credit * 1e38 / creditPerCollateralUnit, rounded down.
-export const collateralFor = (credit, cpcu) => BigInt(credit) * 10n ** 38n / BigInt(cpcu);
-export const creditFor = (collateral, cpcu) => BigInt(collateral) * BigInt(cpcu) / 10n ** 38n;
 
 // --- HBAR price: CoinGecko, falling back to the Hedera network exchange rate (mirror node). Cached 60 s.
 let priceCache = null;
@@ -105,6 +99,35 @@ async function liveOffers() {
   return list;
 }
 
+// Live offers for the borrower web app (GET /borrow/data): the verified list /v1/quote prices, plus the signed
+// proposal and signature a browser needs to build createLOAN itself. Free; the gateway signs nothing.
+// `source` says where the offer can be read: the HCS topic (sequence number), the topic's message URL, and the
+// mirror node to resolve it against. Any client — this app or another — can rebuild the offer from that alone
+// and re-verify it, rather than trusting this response.
+// `open` is the deep link an agent hands a human: the app page for this offer with the amount prefilled. It is
+// absent when the request gives no absolute app URL (a caller behind an unknown origin cannot be linked to).
+export async function offersView({ appUrl } = {}) {
+  const [price, offers] = await Promise.all([hbarUsd(), liveOffers()]);
+  const mirror = MIRROR;
+  return {
+    network: "hedera:testnet", protocol: "PWN v1.3", offersTopic: D.offersTopic,
+    ...(appUrl && { app: appUrl }),
+    hbarUsd: { price: price.usd, source: price.source, at: new Date(price.fetched).toISOString() },
+    offers: offers.map(({ seq, p, max, credit, coll, signature }) => {
+      const amount = BigInt(p.minCreditAmount) < max ? BigInt(p.minCreditAmount) : max;
+      return {
+        offer: seq, credit: credit.symbol, collateral: coll.symbol, max: String(max), proposal: p, signature,
+        source: {
+          kind: "hcs", topic: D.offersTopic, seq, mirror,
+          messages: `${mirror}/api/v1/topics/${D.offersTopic}/messages?sequenceNumber=${seq}`,
+          note: "read the chunked messages from `seq` on, join them, and verify as docs/offer-format.md describes",
+        },
+        ...(appUrl && { open: `${appUrl}/#/offer/${seq}?amount=${fmt(amount, credit.decimals)}` }),
+      };
+    }),
+  };
+}
+
 const SYMBOL = { USDC: "USDC", HBAR: "WHBAR", WHBAR: "WHBAR" };
 const shown = (t) => (t.symbol === "WHBAR" ? "HBAR" : t.symbol); // borrower-kit wraps and unwraps for the borrower
 
@@ -121,7 +144,7 @@ export function parseQuoteRequest(b) {
 }
 
 // Build loan options for a parsed request. Deterministic; an optional LLM summary is added by the gateway.
-export async function quote(req) {
+export async function quote(req, { appUrl } = {}) {
   const [price, offers] = await Promise.all([hbarUsd(), liveOffers()]);
   const usd = (t, units) => Number(fmt(units, t.decimals)) * (t.symbol === "USDC" ? 1 : price.usd);
   const options = [];
@@ -161,6 +184,7 @@ export async function quote(req) {
       ltvPercent: +(creditUsd / lockUsd * 100).toFixed(1), walkAway,
       offerValidUntil: new Date(Number(p.expiration) * 1000).toISOString(),
       take: `cd borrower-kit && PRIVATE_KEY=0x… node borrow.mjs borrow ${o.seq} ${fmt(amount, credit.decimals)}`,
+      ...(appUrl && { open: `${appUrl}/#/offer/${o.seq}?amount=${fmt(amount, credit.decimals)}` }),
       ...(note && { note }),
     });
   }

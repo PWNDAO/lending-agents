@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { accruedInterest, collateralFor, creditFor, parseQuoteRequest } from "../lib/quote.mjs";
+import { accruedInterest, collateralFor, creditFor } from "../lib/loan-math.mjs";
+import { parseQuoteRequest } from "../lib/quote.mjs";
 
 test("interest accrues per whole minute like PWN v1.3", () => {
   // 2 USDC at 10% APR (1000 with 2 decimals) for 3 days: 2e6 * 1000 * 4320 / (1e4 * 525600)

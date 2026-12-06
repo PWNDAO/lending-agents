@@ -1,6 +1,6 @@
 # Proposing transactions to a Hedera user wallet
 
-Research date: **2026-12-03**. Every address, bytecode size, RPC answer and fee below was read from Hedera mainnet (chain ID `295`), Hedera testnet (`296`), the mirror node REST API, or the live Safe Transaction Service — not from memory. Commands that produced each result are in [§9](#9-how-to-reproduce).
+Research date: **2026-12-03**. Every address, bytecode size, RPC answer and fee below was read from Hedera mainnet (chain ID `295`), Hedera testnet (`296`), the mirror node REST API, or the live Safe Transaction Service — not from memory. Commands that produced each result are in [§10](#10-how-to-reproduce).
 
 Question: an agent or service should be able to *suggest* a transaction that the user's wallet later reviews and signs — Safe Transaction Service style — on Hedera. Does that require deploying ERC-4337, or is one of the existing account-abstraction providers enough, or is Hedera's native machinery better?
 
@@ -19,6 +19,26 @@ Scope note: this covers **agent → human** proposals (a wallet owner approving 
 ERC-4337 on Hedera is *deployable, deployed, and in use*. What is missing is the vendor layer: the relay implements no bundler methods, and Pimlico, Biconomy and ZeroDev list 100+ EVM chains with none of them covering Hedera ([Pimlico supported chains](https://docs.pimlico.io/guides/supported-chains) has no `295`/`296`; Biconomy and ZeroDev `llms.txt` contain zero mentions of Hedera). So "use an existing AA provider" fails, but "someone is already bundling" is true — 333 sampled mainnet v0.6 calls are all `handleOps` (§3). Self-hosted bundling is viable; for a propose-then-sign workflow it still buys nothing that the two paths above lack.
 
 For this repo's actual workload — an agent proposing a **PWN loan acceptance or repayment** to a user wallet — use the **scheduled-transaction path** for one-shot user approvals, and **Safe** only when the "user" is a treasury with multiple signers.
+
+### The contracts these proposals target already exist
+
+PWN v1.3 is deployed on Hedera testnet, so the target of a proposal is concrete rather than hypothetical. Addresses are in [`deployments/hedera-testnet.json`](../deployments/hedera-testnet.json); behaviour and caveats in [`hedera-compatibility.md`](./hedera-compatibility.md). Verified by `eth_getCode` against testnet, all non-empty:
+
+| Contract | Address | Bytecode |
+|---|---|---|
+| `PWNSimpleLoan` (the `ContractExecute` target for `repayLOAN`/`claimLOAN`) | `0x8cE5D228736cCcFF0b96C8F621d76cC0D43C5e93` | 19,901 B |
+| `PWNSimpleLoanSimpleProposal` (EIP-712 domain for the offer the user is approving) | `0xD7785F445E3dec2928D5b57D07d1316d843c1B20` | 9,368 B |
+| `PWNListProposal`, `PWNElasticProposal`, `PWNDutchAuctionProposal` | `0x5382…F48B`, `0x9703…7455`, `0x39E8…b116` | 10.2 / 10.1 / 11.0 KB |
+| `PWNConfig`, `PWNHub`, `PWNRevokedNonce`, `PWNUtilizedCredit`, `PWNLOAN` | see deployments file | 2.2 / 1.7 / 2.1 / 0.9 / 5.7 KB |
+
+`VERSION()` on `PWNSimpleLoan` returns `1.3`, and `repayLOAN(uint256)`, `claimLOAN(uint256)`, `getLOAN(uint256)` and `loanRepaymentAmount(uint256)` selectors are present in the deployed bytecode. Test HTS tokens, from the same deployments file: `tUSD` `0x…b2c9ba` (6 decimals, credit) and `tCOL` `0x…b2c9bb` (8 decimals, collateral).
+
+Two consequences for the proposal design in §6:
+
+- **The proposal payload is an ABI-encoded call to a known address**, so the review UI has a fixed ABI to decode against — `repayLOAN(uint256)` is one argument, and `loanRepaymentAmount(loanId)` gives the exact amount to display before the user signs. This is the concrete form of decision 3 in §6.
+- **`createLOAN` is the awkward one**: its `ProposalSpec` carries `proposalData` and a lender signature, which a wallet cannot meaningfully review from calldata alone. Prefer proposing the *acceptance* of an offer the user already saw in readable form (priced terms from the HCS offer in [`offer-format.md`](./offer-format.md)), rather than asking them to approve an opaque `createLOAN` blob.
+
+Note the deployed contracts are a **team deployment, not PWNDAO's**, and per [`AGENTS.md`](../AGENTS.md) and [`hedera-compatibility.md`](./hedera-compatibility.md) v1.5 is not deployed on Hedera — so `docs/pwn-protocol.md`'s v1.3/v1.5 coexistence caveat does not apply here; on Hedera there is exactly one loan contract. (v1.3-only is corroborated by the chain: `VERSION()` returns `1.3`, and no v1.5 `PWNLoan` address is listed in the deployments file.)
 
 ## 1. What is actually on the chain
 
@@ -103,7 +123,19 @@ GET /api/v1/schedules/{scheduleId}
     transaction_body }
 ```
 
-That is strictly better than a Safe queue for auditability: the proposal *is* a ledger entity with a schedule ID, visible in HashScan, and the signature set is public. `GET /api/v1/schedules?account.id=…` and `?transactiontype=SCHEDULECREATE` give you a per-user inbox with no server-side state at all.
+That is strictly better than a Safe queue for auditability: the proposal *is* a ledger entity with a schedule ID, visible in HashScan, and the signature set is public.
+
+**But do not assume the user can find it.** There is no "proposals needing my signature" query. The mirror node rejects `?signatory=` (`Unknown query parameter`), and `?account.id=` matches creator/payer only — verified: `account.id=0.0.1245` returns schedule `0.0.1856` (creator = payer = `0.0.1245`) and nothing else, while an account that merely signed it gets an empty list. Hedera's own FAQ concedes the gap: *"How can I find a scheduled transaction that requires my signature? The creator of the schedule transaction can provide you a schedule ID."*
+
+So the discovery channel is **yours to build**. Three real options, in increasing cost:
+
+| Approach | What it costs |
+|---|---|
+| **Push the schedule ID** — return it from the tool call (as `RETURN_BYTES` returns a `requestId`) and show it in the agent's reply or your app's "pending" list | Nothing; but the proposal is lost if the user closes the chat |
+| **Your own index** — subscribe to mirror node `ScheduledTransactionInfo` stream, or poll `SCHEDULECREATE` transactions, and index schedules whose *required key set includes* the user's account | A small indexer; the only way to get a true inbox |
+| **Per-user topic** — publish the schedule ID to an HCS topic the user's client watches | Uses the HCS offers pattern already in this repo (`docs/offer-format.md`), but now for a *pointer*, not the terms |
+
+The middle row is the honest answer for a "come back tomorrow" inbox: the chain stores the proposal, but only an indexer can tell the user it exists. Hedera's DvP reference template sidesteps this by refreshing its own market view every few seconds and rendering a **"your turn"** line with the sign button — that is app-side UI, not a wallet feature. No Hedera wallet surfaces pending schedules for you today.
 
 **Contracts can also sign.** HSS `authorizeSchedule(address)` (`0xf0637961`) makes the calling contract sign with its `ContractKey` (`0.0.<contractId>`); `signSchedule(address, bytes)` (`0x358eeb03`) submits a protobuf `SignatureMap`, where the signed message is the concatenation of `shard || realm || scheduleNum`. This is how a *protocol* co-signs — e.g. a PWN-side contract authorizing the terms the user is approving.
 
@@ -230,7 +262,7 @@ Design decisions that follow from the evidence:
 | ED25519 owner can't produce an off-chain signature | `ecrecover` cannot verify ED25519; verified Safes instead use on-chain `approveHash` | Accept `approveHash` as a confirmation route (works today), or add an `isAuthorized`/EIP-1271 validator for one-shot off-chain signatures |
 | `isAuthorized*` gas griefing | docs: consumes all forwarded gas on error | Cap gas; check return values |
 | 4337 without a bundler | relay returns `-32601` for all bundler methods | Self-host, or don't use 4337 |
-| PWN-specific: which loan contract issued a LOAN NFT | `docs/pwn-protocol.md` — v1.3 and v1.5 share one LOAN collection | A proposal must carry the loan **contract** address, not just the loan ID |
+| PWN-specific: a proposal must name *which* PWN deployment it targets | On Hedera only v1.3 is deployed (team deployment, not PWNDAO's), so the Ethereum v1.3/v1.5 LOAN-NFT ambiguity in `docs/pwn-protocol.md` does not arise here — but the same `proposalContract` + `loanContract` addresses must still be carried and checked, or an offer valid on testnet is meaningless elsewhere | Bind proposals to `chainId` 296 plus the exact `simpleLoan`/`simpleProposal` addresses from `deployments/hedera-testnet.json`; reject a proposal whose addresses do not match |
 
 ### What this document did *not* verify
 
@@ -241,17 +273,98 @@ Stated plainly so nobody inherits a false sense of coverage:
 - **`eth_signTypedData` support in Hedera EVM mode.** Safe proposals need it; the chain config advertises `EIP1271` and `NATIVE_WALLETCONNECT` but that is configuration, not a test.
 - **An ERC-4337 userOp end-to-end *by us*.** Bundles clearly run on mainnet (v0.6 `handleOps` × 333, v0.7 × 89), but we did not submit one; the bundler implementations behind those senders are unidentified.
 - **Whether the *specific* pending proposals on the observed 1-of-1 mainnet Safe can execute.** Its sole owner is ED25519 and its confirmations are stored as `APPROVED_HASH`, so execution depends on that owner also sending `approveHash` on-chain — not a signature the service can verify. The general question is settled: ED25519-owned Safes have executed on mainnet (see §4).
+- **Any proposal flow against the deployed PWN contracts.** This session had no `.env` (no funded keys), so no `ScheduleCreate` was built or signed against `PWNSimpleLoan`. The contracts were verified present (`eth_getCode`, `VERSION()`, selectors), not exercised. The repo's own `scripts/e2e-loan.mjs` does exercise them directly — repayment and default/claim — but through agent keys, not through a scheduled proposal.
 - **Safe Queue Service (Safe's newer replacement API) coverage of chains 295/296.** Its own docs say supported chains come from the Safe Config Service and no endpoint lists them. The Keyper *Transaction Service* is what was verified; the Queue Service is direction of travel only. 
 
 ## 8. Phasing
 
-1. **Now — schedule-based proposals.** `ScheduleCreate(ContractExecute)` for PWN `repayLOAN`/`createLOAN`, agent as payer, admin key set, expiry ≈ 1 h, `waitForExpiry` off. Proposal inbox = `GET /api/v1/schedules?account.id=<user>`. Wallet support: HashPack via `@hashgraph/hedera-wallet-connect` is the proven path (the DvP template runs it end-to-end on testnet); the EVM facade `signSchedule()` is what would cover MetaMask — spend the first half-day getting a funded-key PoC for it, because that claim is currently docs-only.
+1. **Now — schedule-based proposals.** `ScheduleCreate(ContractExecute)` for PWN `repayLOAN`/`createLOAN`, agent as payer, admin key set, expiry ≈ 1 h, `waitForExpiry` off. **Return the schedule ID in the tool result and keep a "pending" list** — there is no on-chain inbox (§2). Wallet support: HashPack via `@hashgraph/hedera-wallet-connect` is the proven path (the DvP template runs it end-to-end on testnet); the EVM facade `signSchedule()` is what would cover MetaMask — spend the first half-day getting a funded-key PoC for it, because that claim is currently docs-only.
 2. **Now — decode-and-review UI.** ABI-decode the scheduled body for PWN, plus the schedule ID and expiry. This is the part that actually protects the user.
 3. **When the approver is plural — Safe v1.3.0 on mainnet.** Use the live Keyper transaction service for the proposal queue and keep `safeTxHash` recomputation client-side. ED25519 owners work via on-chain `approveHash` (verified), but that costs one transaction per owner per proposal; add an `isAuthorized`/EIP-1271 validator if you need one-shot off-chain signatures from ED25519 keys.
 4. **Later, only with a requirement 1–3 cannot meet — 4337.** Self-hosted bundler against EntryPoint v0.7 (byte-identical to Ethereum, `getNonce`/`getDepositInfo` verified live). Add Safe4337Module on testnet first — it is not deployed on mainnet.
 5. **Watch HIP-1340.** Once EOA code delegation is enabled, the 4337 step collapses into "delegate the user's own EOA", which is why building a bespoke bundler now is poor timing.
 
-## 9. How to reproduce
+## 9. Wiring an AI agent to the user's wallet
+
+Everything above describes what can be signed. This section is the plumbing: how an LLM-driven agent, reached through a skill or an MCP server, ends up asking a human's wallet to approve a PWN call.
+
+The Hedera Agent Kit resolves this with one setting — `AgentMode`, from `@hashgraph/hedera-agent-kit`. It decides where the private key lives, and that is the whole architectural choice:
+
+| Mode | Key location | What a write tool does | Use for |
+|---|---|---|---|
+| `AUTONOMOUS` | On the server (operator set on the `Client`) | Signs **and submits** | Local single-user agent, throwaway testnet experiments |
+| `RETURN_BYTES` | Never on the server | Freezes, returns unsigned bytes | Anything user-facing |
+| `CUSTOM_EXECUTE_TX` | Delegated (KMS, MPC, TEE, console prompt) | Halts, then hands off to your signing strategy | Fireblocks / AWS KMS / threshold signers |
+
+The kit's own guidance is blunt: **"Default to `RETURN_BYTES` for anything user-facing. A server that cannot sign cannot lose funds."**
+
+### The non-custodial shape (this is the one you want)
+
+```typescript
+import { Client } from "@hiero-ledger/sdk";
+import { AgentMode } from "@hashgraph/hedera-agent-kit";
+import { HederaMCPToolkit } from "@hashgraph/hedera-agent-kit-mcp";
+
+const client = Client.forTestnet(); // note: no setOperator — no keys anywhere
+
+const server = new HederaMCPToolkit({
+  client,
+  configuration: {
+    context: { mode: AgentMode.RETURN_BYTES, accountId: callerAccountId },
+    plugins: [coreEvmPlugin, coreAccountQueryPlugin],
+  },
+});
+```
+
+A transaction tool then returns a `ReturnBytesResult` envelope rather than executing:
+
+| Field | Meaning for your review UI |
+|---|---|
+| `bytes` | Frozen, **unsigned** transaction (`Uint8Array`) |
+| `transactionId` | e.g. `0.0.1234@1700000000.000000000` |
+| `payerAccountId` | Who must sign and pay |
+| `type` | SDK class name, e.g. `ContractExecuteTransaction` |
+| `expiresAt` | After this, the network rejects with `TRANSACTION_EXPIRED` |
+| `memo` | Free-form; put your proposal ID here |
+
+The client deserializes, signs and submits with its own key:
+
+```typescript
+const tx = Transaction.fromBytes(bytes);
+const result = await tx.execute(signingClient);
+```
+
+Two transport gotchas that bite:
+
+- **JSON has no typed arrays.** `bytes` crosses an MCP boundary as a Buffer-shaped object; run it through `toUint8Array` from the kit before `Transaction.fromBytes`. In-process toolkits (LangChain, ADK, AI SDK) do this for you.
+- **`RETURN_BYTES` requires `accountId` in context** — it is needed to mint the transaction ID before freezing. On a shared HTTP server, read it from the `x-hedera-account-id` header per session; never hard-code it.
+- A no-operator server *without* `RETURN_BYTES` is broken and fails with `transactionId must be set or client must be provided with freezeWith`.
+
+### Three ways to reach the wallet, and when each fits
+
+1. **Hosted Hedera Network MCP** (`https://agentic-testnet-mcp.hedera.com/mcp`). Testnet only. OAuth 2.1 where the *login form is a wallet*: the user pairs via WalletConnect, signs a domain-bound nonce, and gets a token scoped to their account. Writes return a `requestId` and the agent polls `check_signing_status` (`awaiting_approval` → `confirming` → `executed`). Non-custodial by construction — it holds no keys and never sees a signature. Limits: single-key accounts only (no threshold/key-list), no spend policies, ~180 s approval window, and its responses carry a `walletVerifiable` flag that is **`false` for contract calls** — i.e. for a PWN `repayLOAN` the wallet cannot decode what it is approving, so your own summary must.
+2. **Self-hosted Agent Kit MCP server** in `RETURN_BYTES` mode (above). Use this for mainnet, for custom plugins, and when you want the signing step inside your own app rather than a wallet prompt.
+3. **Skills, not MCP** — the `hedera-dev/hedera-skills` plugin set and `hedera-agent-kit` plugin packages give the agent *knowledge and tools* without any transport. A skill that knows the PWN v1.3 addresses and the proposal format composes the call; the MCP layer or your app does the signing. These are complementary: skills teach, MCP transports, `RETURN_BYTES` keeps custody.
+
+### Where the schedule path fits, and where it doesn't
+
+These are two different non-custodial designs, and picking wrong costs you the audit trail or the UX:
+
+| | `RETURN_BYTES` + client signs | `ScheduleCreate` + `signSchedule` |
+|---|---|---|
+| Who holds the tx while pending | Your app / the user's client | The Hedera network |
+| Approval window | ~150–180 s (tx validity) | up to 62 days |
+| Discovery | You must push bytes to the user | You must push the schedule ID too — **no on-chain inbox** (§2); the chain is the store, not the notification |
+| Signature shape | Full transaction signature | Schedule signature (native wallet, or HSS facade) |
+| Best for | Immediate "approve this now" in an app you control | Proposals that outlive the chat session |
+
+`RETURN_BYTES` expires in minutes — it is a signing handoff, not a proposal queue. If a user should be able to come back tomorrow and approve, you need `ScheduleCreate`, which is exactly the §2 path. The two compose: an agent can build a `ContractExecuteTransaction` for `repayLOAN` in `RETURN_BYTES` mode and, instead of returning bytes to a wallet, wrap it in a schedule server-side.
+
+### The hard constraint for PWN
+
+`ContractExecuteTransaction` is precisely the case where `walletVerifiable` is `false`. Whatever transport you choose, **the wallet screen is not a check** for a `repayLOAN` call — so the agent must produce the human-readable summary itself (loan ID, `loanRepaymentAmount` result, token, schedule ID) and the user must be told to trust that summary, not the wallet. This is the same conclusion as decision 3 in §6, now with a concrete integration reason.
+
+## 10. How to reproduce
 
 ```bash
 # Is this contract really deployed, and is it the same bytecode as on Ethereum?
@@ -288,4 +401,4 @@ curl -s https://testnet.mirrornode.hedera.com/api/v1/schedules?limit=3 \
   | jq -r '.schedules[] | "\(.schedule_id) exec=\(.executed_timestamp) sigs=\(.signatures|length)"'
 ```
 
-Sources: Hedera docs — [Schedule Transaction](https://docs.hedera.com/learn/core-concepts/transactions/scheduled), [HSS](https://docs.hedera.com/evm/hedera-services/system-contracts/schedule-service), [HAS](https://docs.hedera.com/evm/hedera-services/system-contracts/account-service), [Keys](https://docs.hedera.com/learn/core-concepts/keys), [Deploying / Pectra](https://docs.hedera.com/evm/development/deploying), [Hosted MCP](https://docs.hedera.com/solutions/ai/hosted-mcp-server), [DvP settlement](https://docs.hedera.com/solutions/finance/settle-dvp); HIPs — [755](https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-755.md), [1215](https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-1215.md), [1340](https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-1340.md); Safe — [deployments PR #1172](https://github.com/safe-global/safe-deployments/pull/1172), [Queue Service overview](https://docs.safe.global/core-api/safe-queue-service-overview), [Hedera multisig UI](https://multisig.hedera.foundation).
+Sources: Hedera docs — [Schedule Transaction](https://docs.hedera.com/learn/core-concepts/transactions/scheduled), [HSS](https://docs.hedera.com/evm/hedera-services/system-contracts/schedule-service), [HAS](https://docs.hedera.com/evm/hedera-services/system-contracts/account-service), [Keys](https://docs.hedera.com/learn/core-concepts/keys), [Deploying / Pectra](https://docs.hedera.com/evm/development/deploying), [Hosted MCP](https://docs.hedera.com/solutions/ai/hosted-mcp-server), [DvP settlement](https://docs.hedera.com/solutions/finance/settle-dvp); HIPs — [755](https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-755.md), [1215](https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-1215.md), [1340](https://github.com/hiero-ledger/hiero-improvement-proposals/blob/main/HIP/hip-1340.md); Safe — [deployments PR #1172](https://github.com/safe-global/safe-deployments/pull/1172), [Queue Service overview](https://docs.safe.global/core-api/safe-queue-service-overview), [Hedera multisig UI](https://multisig.hedera.foundation); Agent Kit — [quickstart / `AgentMode`](https://docs.hedera.com/solutions/ai/agent-kit/js/quickstart), [hosted Network MCP](https://docs.hedera.com/solutions/ai/hosted-mcp-server), [`MCP.md` custodial vs non-custodial](https://github.com/hashgraph/hedera-agent-kit-js/blob/main/docs/MCP.md), [`DEVEXAMPLES.md`](https://github.com/hashgraph/hedera-agent-kit-js/blob/main/docs/DEVEXAMPLES.md).
