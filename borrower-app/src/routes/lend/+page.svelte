@@ -11,6 +11,8 @@
 		signOffer,
 		termsOf,
 		termsProblem,
+		makeProposalStep,
+		unsignedOffer,
 		type LendTerms
 	} from '#lib/lend.js';
 	import { Run } from '#lib/runner.svelte.js';
@@ -41,11 +43,15 @@
 	let prep = $state<{ steps: import('#lib/steps.js').Step[] } | null>(null);
 	let prepError = $state<string | null>(null);
 	let run = $state<Run | null>(null);
+	// An ED25519 wallet cannot sign; it records the offer on-chain with makeProposal instead.
+	let onchainPath = $state(false);
 
 	const creditToken = $derived(tokenOf(form.credit));
 	const evm = $derived(wallet.sender?.evm ?? null);
 	// A WalletConnect signer has no ECDSA path (see lend.ts), so the page says so before the user fills a form.
 	const canSign = $derived(!!wallet.sender?.signTypedData);
+	// Either route can publish: a signature, or an on-chain makeProposal. The form is shown for both.
+	const canLend = $derived(canSign || onchainPath);
 
 	// The offer is only takeable if the wallet can back it: USDC needs an HTS association, HBAR must be wrapped into
 	// WHBAR, and PWN needs an allowance. planLend returns those as real steps, so the page performs them instead of
@@ -95,12 +101,20 @@
 			const now = Math.floor(Date.now() / 1000);
 			const why = rationale();
 			const proposal = await buildElasticOffer(evm, form, now);
-			const offer = await signOffer({
-				signer: wallet.sender,
-				proposal: proposal as never,
-				terms: termsOf(proposal as never, form),
-				rationale: why
-			});
+			const terms = termsOf(proposal as never, form);
+			let offer;
+			if (canSign) {
+				// ECDSA wallet: the signature is the offer.
+				offer = await signOffer({ signer: wallet.sender, proposal: proposal as never, terms, rationale: why });
+			} else {
+				// ED25519 wallet: record the proposal on-chain, then publish it unsigned. PWN checks proposalsMade
+				// before any signature, so a borrower's createLOAN accepts it with no signature at all.
+				const step = makeProposalStep(proposal as never);
+				const r = new Run(wallet.sender);
+				run = r;
+				if ((await r.start([step])) !== 'done') return;
+				offer = await unsignedOffer(proposal as never, terms);
+			}
 			signed = { json: JSON.stringify({ ...offer, rationale: why }, null, 2) };
 			const res = await publishOffer(offer, why);
 			published = { seq: res.seq, url: res.url };
@@ -141,11 +155,19 @@
 			<Corners />Connect wallet
 		</button>
 	</div>
-{:else if !canSign}
-	<Problem>
-		This wallet cannot sign an EIP-712 offer (it is probably an ED25519 Hedera key). Connect a browser wallet with
-		an ECDSA account, or publish from the CLI with <code>node scripts/offers.mjs post-elastic</code>.
-	</Problem>
+{:else if !canLend}
+	<div class="blueprint panel">
+		<Corners />
+		<h3>This wallet signs differently</h3>
+		<p class="text-muted" style="margin:0 0 16px">
+			An ED25519 Hedera account has no ECDSA key to sign an offer with, so it records the offer on-chain instead:
+			<code>makeProposal</code>. You approve that one transaction in your wallet and borrowers can take the offer
+			exactly as if it were signed. No key is exported, and nothing here holds one.
+		</p>
+		<button onclick={() => (onchainPath = true)} class="btn btn-primary blueprint" style="min-height:48px;width:100%">
+			<Corners />Record the offer on-chain instead
+		</button>
+	</div>
 {:else}
 	<div class="blueprint panel">
 		<Corners />

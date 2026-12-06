@@ -10,11 +10,16 @@
 //     is no EVM route to HCS submit, so the signed envelope is relayed by the gateway (POST /v1/offers), which pays
 //     the topic fee. The topic has no submit key, so the relay is convenience, not authority: the signature is what
 //     makes the offer valid, and anyone can verify or re-publish it.
-import { encodeFunctionData, keccak256, toHex } from 'viem';
+import { encodeFunctionData, keccak256, parseAbi, toHex } from 'viem';
 import { ELASTIC, GAS, GATEWAY, HBAR_FEE_RESERVE, LOAN, USDC, WHBAR, creditAbi, elasticAbi, loanAbi, tokenAbi } from './config.js';
 import { publicClient, usdcState } from './chain.js';
 import { proposalTypedData } from '../../../scripts/lib/proposal-712.mjs';
 import type { Account, Hex, Step } from './steps.js';
+
+// The one function the borrow ABI omits; see the caller for why it is inlined.
+const LENDER_SPEC_ABI = parseAbi([
+	'function getLenderSpecHash((address sourceOfFunds) lenderSpec) view returns (bytes32)'
+]);
 
 export type LendTerms = {
 	credit: 'USDC' | 'WHBAR';
@@ -30,10 +35,16 @@ export type LendTerms = {
 export type SignedOffer = {
 	proposal: Record<string, unknown>;
 	proposalHash: Hex;
-	signature: Hex;
+	signature: Hex; // empty when the offer was made on-chain instead (see makeProposalStep)
 	terms: Record<string, unknown>;
 	published?: { seq: number; topic: string };
 };
+
+// PWN checks `proposalsMade[proposalHash]` first and only falls back to the ECDSA signature when it is false
+// (PWNSimpleLoanProposal.sol:266-272). So an account with no ECDSA key - an ED25519 Hedera account, HashPack or
+// Kabila - can still lend: it records the proposal on-chain with makeProposal, and borrowers accept it unsigned.
+// _makeProposal requires msg.sender == proposal.proposer (PWNSimpleLoanProposal.sol:215-221), which is why the
+// proposer must be the address the EVM reports for this account, not the account id.
 
 const tokenOf = (s: 'USDC' | 'WHBAR') => (s === 'USDC' ? USDC : WHBAR);
 export const shownToken = (s: 'USDC' | 'WHBAR') => (s === 'WHBAR' ? 'HBAR' : 'USDC');
@@ -123,9 +134,12 @@ export async function buildElasticOffer(proposer: Hex, t: LendTerms, now: number
 		expiration: BigInt(now + (t.validSec ?? 86_400)), // termsProblem rejects a missing/short validity
 		allowedAcceptor: `0x${'0'.repeat(40)}` as Hex,
 		proposer,
+		// borrower-kit/abi.json is a curated subset and has no getLenderSpecHash, so the app cannot read it through
+		// loanAbi. The one declaration it needs is inlined rather than widening that shared ABI for every consumer.
+		// The value is address-derived: it must be computed from the same address the EVM will report as msg.sender.
 		proposerSpecHash: (await publicClient.readContract({
 			address: LOAN.address,
-			abi: loanAbi,
+			abi: LENDER_SPEC_ABI,
 			functionName: 'getLenderSpecHash',
 			args: [{ sourceOfFunds: proposer }]
 		})) as Hex,
@@ -169,25 +183,34 @@ export async function signOffer({
 	if (String(proposal.proposer).toLowerCase() !== signer.evm.toLowerCase())
 		throw new Error('the connected wallet is not the proposer of this offer');
 	if (!signer.signTypedData)
-		throw new Error('This wallet cannot sign EIP-712. Connect a browser wallet with an ECDSA account.');
+		throw new Error('This wallet cannot sign EIP-712. Use makeProposalStep() to record the offer on-chain instead.');
 
 	const typed = typedDataFor(proposal);
 	const signature = await signer.signTypedData(typed);
+	const proposalHash = await proposalHashOf(proposal);
+	return { proposal: jsonProposal(proposal), proposalHash, signature, terms };
+}
 
-	// The same value the wallet signed, as the contract computes it; a mismatch here would be a bug in proposal-712.
-	const proposalHash = (await publicClient.readContract({
+export const proposalHashOf = async (proposal: Record<string, unknown>): Promise<Hex> =>
+	(await publicClient.readContract({
 		address: ELASTIC,
 		abi: elasticAbi,
 		functionName: 'getProposalHash',
 		args: [proposal as never]
 	})) as Hex;
 
-	return {
-		proposal: JSON.parse(JSON.stringify(proposal, (_, v) => (typeof v === 'bigint' ? v.toString() : v))),
-		proposalHash,
-		signature,
-		terms
-	};
+const jsonProposal = (proposal: Record<string, unknown>) =>
+	JSON.parse(JSON.stringify(proposal, (_, v) => (typeof v === 'bigint' ? v.toString() : v)));
+
+/**
+ * The unsigned envelope for an offer that was recorded with makeProposal. The signature field is empty on purpose:
+ * PWN never reads it once proposalsMade[hash] is true, and a fabricated one would be a lie about who authorised it.
+ */
+export async function unsignedOffer(proposal: Record<string, unknown>, terms: Record<string, unknown>): Promise<SignedOffer> {
+	const proposalHash = await proposalHashOf(proposal);
+	if (!(await isMadeOnChain(proposalHash)))
+		throw new Error('the offer is not recorded on-chain yet: run makeProposal first');
+	return { proposal: jsonProposal(proposal), proposalHash, signature: '0x' as Hex, terms };
 }
 
 /** Ask the gateway to publish the signed offer. The gateway pays the HCS fee; it cannot alter a valid signature. */
@@ -288,6 +311,30 @@ export function planLend({
 	});
 
 	return { steps, need, have, associated: credit.symbol === 'USDC' ? usdc.associated : true };
+}
+
+/**
+ * The on-chain alternative to signing: makeProposal(proposal) marks the hash as made, so createLOAN skips the
+ * signature check entirely. Works for any account type, including ED25519, because it is an ordinary contract call.
+ * Verified by eth_call against the deployed contract: succeeds from the stated proposer, reverts
+ * CallerIsNotStatedProposer from any other address.
+ */
+export const makeProposalStep = (proposal: Record<string, unknown>): Step => ({
+	kind: 'call',
+	label: 'Record your offer on-chain (makeProposal), so no ECDSA signature is needed',
+	contract: { address: ELASTIC, id: '' },
+	data: encodeFunctionData({ abi: elasticAbi, functionName: 'makeProposal', args: [proposal as never] }),
+	gas: 1_200_000
+});
+
+/** True when the offer is already recorded on-chain, so no signature is needed. */
+export async function isMadeOnChain(proposalHash: Hex): Promise<boolean> {
+	return (await publicClient.readContract({
+		address: ELASTIC,
+		abi: elasticAbi,
+		functionName: 'proposalsMade',
+		args: [proposalHash]
+	})) as boolean;
 }
 
 /** Everything planLend needs, read once: the account (for HBAR), its USDC state, and its WHBAR balance. */

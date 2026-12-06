@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ethers } from "ethers";
 import { PROPOSAL_TYPES, proposalTypedData } from "../lib/proposal-712.mjs";
-import { elasticProposals, D } from "../lib/pwn.mjs";
+import { elasticProposals, buildElasticOffer, D } from "../lib/pwn.mjs";
 
 // The contract is the authority on the EIP-712 format. A wrong domain name, a wrong version, or a field left as
 // uint256 instead of its packed width all produce a hash the contract rejects, and the only symptom in production
@@ -75,4 +75,25 @@ test('a signature over the typed data recovers to the proposer', async () => {
 	const onchain = await elasticProposals.getProposalHash(p);
 	assert.equal(ethers.verifyTypedData(td.domain, td.types, td.message, sig), w.address);
 	assert.equal(ethers.recoverAddress(onchain, sig), w.address);
+});
+
+// The lend page builds the proposal in the browser (borrower-app/src/lib/lend.ts) while scripts/lib/pwn.mjs builds it
+// in Node. They compute the same integer fields by different routes (viem toHex vs ethers toBeHex, Number vs
+// parseUnits), so if they diverge a UI-published offer would hash differently from what a CLI lender produces.
+// Everything except the random nonce and the timestamps must be identical for identical terms.
+test("the browser and CLI builders agree on every deterministic field", async () => {
+	const ethersWallet = ethers.Wallet.createRandom();
+	const now = 1_800_000_000;
+	const t = { credit: "USDC", collateral: "WHBAR", collateralPerCredit: "25", minCredit: "1", limit: "20", aprPercent: "10", durationSec: 259_200, validSec: 86_400 };
+
+	const cli = await buildElasticOffer(ethersWallet, t);
+	const { buildElasticOffer: uiBuild } = await import("../../borrower-app/src/lib/lend.ts");
+	const ui = await uiBuild(ethersWallet.address, t, now);
+
+	const drop = new Set(["nonce", "utilizedCreditId", "expiration"]);
+	const pick = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !drop.has(k)).map(([k, v]) => [k, String(v).toLowerCase()]));
+	assert.deepEqual(pick(ui), pick(cli), "the two builders disagree; a UI offer would not match a CLI one");
+
+	// Both compute expiration as <observed block time> + validity, and the UI build was pinned to `now`.
+	assert.equal(BigInt(ui.expiration) - BigInt(now), BigInt(t.validSec));
 });
