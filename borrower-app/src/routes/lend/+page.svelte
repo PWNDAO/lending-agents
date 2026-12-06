@@ -10,6 +10,7 @@
 		shownToken,
 		signOffer,
 		termsOf,
+		termsProblem,
 		type LendTerms
 	} from '#lib/lend.js';
 	import { Run } from '#lib/runner.svelte.js';
@@ -52,7 +53,7 @@
 	async function refreshPrep() {
 		prep = null;
 		prepError = null;
-		if (!evm || !wallet.account) return;
+		if (!evm || !wallet.account || termsProblem(form)) return;
 		const st = await lendState(evm, wallet.account);
 		const plan = planLend({ terms: form, account: wallet.account, usdc: st.usdc, whbar: st.whbar });
 		if ('error' in plan) prepError = plan.error;
@@ -115,7 +116,12 @@
 		`${shownToken(form.collateral)} per ${shownToken(form.credit)} at ${form.aprPercent}% APR for ${Math.round(form.durationSec / 86_400)} days. ` +
 		`Published from the borrower app with the lender's own wallet.`;
 
-	const canPublish = $derived(prep !== null && prepError === null && parseAmount(form.limit, creditToken.decimals) !== null);
+	// All the numbers, checked as they are typed: a cleared validity would make the offer expire on arrival, and a
+	// non-numeric APR only fails at the wallet prompt, after the whole form is filled.
+	const inputProblem = $derived(termsProblem(form));
+	const canPublish = $derived(
+		prep !== null && prepError === null && inputProblem === null && parseAmount(form.limit, creditToken.decimals) !== null
+	);
 </script>
 
 <h1 class="page-title" style="margin-bottom:6px">Lend</h1>
@@ -199,7 +205,9 @@
 	<div class="blueprint panel" style="margin-top:16px">
 		<Corners />
 		<h3>Before you sign</h3>
-		{#if prepError}
+		{#if inputProblem}
+			<p class="error" style="margin:0">{inputProblem}</p>
+		{:else if prepError}
 			<p class="text-muted" style="margin:0">{prepError}</p>
 		{:else if !prep}
 			<p class="text-muted" style="margin:0">Reading your account…</p>

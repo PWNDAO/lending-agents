@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseUnits } from 'viem';
-import { buildElasticOffer, planLend, termsOf } from './lend.js';
+import { buildElasticOffer, planLend, termsOf, termsProblem, MIN_TERM_SEC } from './lend.js';
 import { USDC, WHBAR } from './config.js';
 import type { Account, Hex } from './steps.js';
 
@@ -40,7 +40,7 @@ describe('elastic offer terms', () => {
 
 	it('rejects an offer with a zero collateral ratio instead of producing a broken one', async () => {
 		await expect(buildElasticOffer(proposer, { ...terms, collateralPerCredit: '0' }, NOW)).rejects.toThrow(
-			/greater than 0/
+			/Collateral per credit must be at least/
 		);
 	});
 
@@ -129,5 +129,46 @@ describe('lender prep steps', () => {
 		if (approve.kind !== 'approve') return;
 		expect(approve.amount).toBe(parseUnits('20', 6));
 		expect(approve.hts).toBe(true); // USDC is an HTS token: the allowance is a token allowance
+	});
+});
+
+// Every number the offer is built from, including the ones that used to slip through: a cleared "valid hours" gave
+// expiration === now (an offer born expired) and a non-numeric APR gave NaN, failing only at the wallet prompt.
+describe('term validation', () => {
+	it('accepts the defaults', () => {
+		expect(termsProblem(terms)).toBeNull();
+	});
+
+	it('rejects a cleared offer-validity, which would expire the offer on arrival', () => {
+		expect(termsProblem({ ...terms, validSec: 0 })).toMatch(/stay valid/);
+		expect(termsProblem({ ...terms, validSec: Number('') })).toMatch(/stay valid/);
+		expect(termsProblem({ ...terms, validSec: undefined as never })).toMatch(/stay valid/);
+	});
+
+	it('rejects a non-numeric APR instead of hashing NaN into the signature', () => {
+		expect(termsProblem({ ...terms, aprPercent: 'abc' })).toMatch(/APR % must be a number/);
+		expect(termsProblem({ ...terms, aprPercent: '' })).toMatch(/APR % must be a number/);
+	});
+
+	it('rejects a non-numeric or zero collateral ratio', () => {
+		expect(termsProblem({ ...terms, collateralPerCredit: 'x' })).toMatch(/Collateral per credit must be a number/);
+		expect(termsProblem({ ...terms, collateralPerCredit: '0' })).toMatch(/Collateral per credit must be at least/);
+	});
+
+	it('rejects a term below the contract minimum', () => {
+		expect(termsProblem({ ...terms, durationSec: MIN_TERM_SEC - 1 })).toMatch(/at least 10 minutes/);
+		expect(termsProblem({ ...terms, durationSec: MIN_TERM_SEC })).toBeNull();
+	});
+
+	it('rejects an APR above the contract maximum', () => {
+		expect(termsProblem({ ...terms, aprPercent: '160001' })).toMatch(/at most 160000/);
+	});
+
+	it('rejects a limit below the smallest loan', () => {
+		expect(termsProblem({ ...terms, minCredit: '30', limit: '20' })).toMatch(/cannot be less than the smallest loan/);
+	});
+
+	it('buildElasticOffer refuses invalid terms instead of producing an unsigned-off-able proposal', async () => {
+		await expect(buildElasticOffer(proposer, { ...terms, aprPercent: 'abc' }, NOW)).rejects.toThrow(/APR/);
 	});
 });
