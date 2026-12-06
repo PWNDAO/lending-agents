@@ -453,7 +453,10 @@ app.get("/matchmaker/lookup", (req, res) => {
 
 // Opened in a browser: people go to the page. Everyone else (an x402 client) is paid like POST, with ?agent=.
 app.get(["/v1/match", "/v1/advice"], (req, res, next) => {
-  if (req.accepts(["json", "html"]) === "html" && !req.get("payment-signature")) return res.redirect(302, "/matchmaker");
+  if (req.accepts(["json", "html"]) === "html" && !req.get("payment-signature")) {
+    const qs = new URLSearchParams(Object.entries(req.query).filter(([k, v]) => ["agent", "network"].includes(k) && typeof v === "string"));
+    return res.redirect(302, "/matchmaker" + (qs.size ? `?${qs}` : ""));
+  }
   next();
 });
 
