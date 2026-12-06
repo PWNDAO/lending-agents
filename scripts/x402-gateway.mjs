@@ -471,7 +471,8 @@ app.get("/matchmaker/activity/data", async (req, res) => {
       const [testnet, mainnet] = await Promise.all([
         activityOf("testnet", D.matchmakerAgent?.activityTopic), activityOf("mainnet", DM.matchmakerAgent?.activityTopic)]);
       activityCache.data = { generatedAt: new Date().toISOString(), testnet, mainnet,
-        accounts: { testnet: D.matchmakerAgent?.accountId ?? null, mainnet: DM.matchmakerAgent?.accountId ?? null } };
+        accounts: { testnet: D.matchmakerAgent?.accountId ?? null, mainnet: DM.matchmakerAgent?.accountId ?? null },
+        accountLabels: { testnet: D.deployer ? { [D.deployer]: "PWN team deployer" } : {} } };
       activityCache.at = Date.now();
     }
     res.json(activityCache.data);

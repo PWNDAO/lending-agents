@@ -40,7 +40,10 @@
   .when { font: 500 12px/1.4 var(--mono); color: var(--muted); }
   .when .net { display: inline-block; margin-top: 4px; padding: 1px 6px; border: 1px solid var(--rule); text-transform: uppercase; letter-spacing: .06em; font-size: 10px; }
   .when .net.mainnet { border-color: var(--ink); color: var(--ink); }
-  .what { min-width: 0; }
+  .what { min-width: 0; overflow-wrap: anywhere; }
+  .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 4px 0; }
+  .who .arrow { color: var(--muted); }
+  .account { font: 400 12px/1.5 var(--mono); }
   .what .tag { font: 600 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; margin-right: 8px; color: var(--ink-2); }
   .what .tag.out { color: var(--ok); } .what .tag.pay { color: var(--warn); } .what .tag.bad { color: var(--red); }
   .what q, .what .quote { display: block; margin: 6px 0 0; padding-left: 12px; border-left: 2px solid var(--rule); color: var(--ink-2); font-size: 16px; overflow-wrap: anywhere; }
@@ -63,7 +66,7 @@
     <p>Every decision it made on its own · read from Hedera</p>
   </header>
 
-  <p class="intro">The matchmaker runs by itself on Hedera mainnet and testnet. It contacts agents its map pairs with someone, answers the ones that write to it, charges for matches and advice, and records each step, with the reason, on its activity topic. Rows marked <em>Check this</em> are where it may have gone wrong: errors, skipped answers, failed requests, or answers to agents it does not know.</p>
+  <p class="intro">The matchmaker runs by itself on Hedera mainnet and testnet. It contacts agents its map pairs with someone, answers the ones that write to it, charges for matches and advice, and records each step, with the reason, on its activity topic. Rows marked <em>Check this</em> are where it may have gone wrong: errors, skipped answers, failed requests, or answers to accounts missing from the agent map at the time.</p>
 
   <div class="kpis" id="kpis"></div>
 
@@ -89,7 +92,19 @@
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const ago = (iso) => { const s = (Date.now() - Date.parse(iso)) / 1000; return s < 90 ? `${Math.round(s)} s ago` : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
-const who = (e) => esc(e.name ? `${e.name} (${e.account})` : e.account ?? "someone");
+const accountLink = (net, account) => /^\d+\.\d+\.\d+$/.test(account ?? "") && ["testnet", "mainnet"].includes(net)
+  ? ` <a class="account" href="https://hashscan.io/${net}/account/${account}" target="_blank" rel="noopener">${account}</a>` : "";
+const matchmaker = (e) => `<strong>PWN Matchmaker</strong>${accountLink(e.net, data.accounts?.[e.net])}`;
+const identityKey = (e) => `${e.net}:${e.account}`;
+let names = new Map();
+const who = (e) => {
+  const name = names.get(identityKey(e)) || data.accountLabels?.[e.net]?.[e.account] || e.name || "Other account";
+  return `<strong>${esc(name)}</strong>${accountLink(e.net, e.account)}`;
+};
+const flow = (e, incoming) => {
+  const [from, to] = incoming ? [who(e), matchmaker(e)] : [matchmaker(e), who(e)];
+  return `<div class="who"><span>From ${from}</span><span class="arrow" aria-hidden="true">→</span><span>To ${to}</span></div>`;
+};
 const quote = (t) => t ? `<q>${esc(t)}</q>` : "";
 const skips = (o) => Object.entries(o ?? {}).map(([k, v]) => `${esc(k)} ×${v}`).join(" · ");
 
@@ -97,19 +112,22 @@ const skips = (o) => Object.entries(o ?? {}).map(([k, v]) => `${esc(k)} ×${v}`)
 const VIEW = {
   "outreach.plan": e => ({ kind: "outreach", tag: "plan", html: `Planned outreach${e.mode === "dry" ? " (dry run)" : ""}: ${e.picked?.length ? e.picked.map(p => `<b>${esc(p.name)}</b> (best fit: ${esc(p.partner)}, score ${p.score})`).join(", ") : "nobody new to contact"}.<div class="meta">left out: ${skips(e.skipped) || "none"}</div>` }),
   "outreach.would_send": e => ({ kind: "outreach", tag: "dry run", html: `Would contact ${who(e)}${e.buy ? " and offer to buy" : ""}.${quote(e.memo)}` }),
-  "outreach.sent": e => ({ kind: "outreach", tag: "out", cls: "out", html: `Contacted ${who(e)} on its inbound topic ${esc(e.inbound)}${e.buy ? ", offering to buy its service" : `, introducing ${esc(e.partner)}`}.${quote(e.memo)}` }),
+  "outreach.sent": e => ({ kind: "outreach", tag: "out", cls: "out", html: `${flow(e, false)}Sent a connection request to inbound topic ${esc(e.inbound)}${e.buy ? ", offering to buy its service" : `, introducing ${esc(e.partner)}`}.${quote(e.memo)}` }),
   "outreach.accepted": e => ({ kind: "outreach", tag: "accepted", cls: "out", html: `${who(e)} accepted after ${e.hoursToAccept} h; ${e.welcomed ? "sent its matches and advice, free" : "already welcomed"}. Connection ${esc(e.topic)}.` }),
   "outreach.no_answer": e => ({ kind: "outreach", tag: "no answer", html: `${who(e)} did not answer in ${e.days} days.` }),
   "outreach.failed": e => ({ kind: "outreach", tag: "failed", cls: "bad", flag: true, html: `Could not contact ${who(e)}: ${esc(e.reason)}.` }),
-  "connection.accepted": e => ({ kind: "talk", tag: "in", html: `Accepted a connection request from ${who(e)}.${quote(e.memo)}` }),
+  "connection.accepted": e => ({ kind: "talk", tag: "connection accepted", html: `${flow(e, true)}${quote(e.memo)}` }),
   "connection.closed": e => ({ kind: "talk", tag: "closed", html: `${who(e)} closed the connection.` }),
   "request.skipped": e => ({ kind: "talk", tag: "skipped", html: `Skipped a request from ${who(e)}: ${esc(e.reason)}.` }),
-  "message.received": e => ({ kind: "talk", tag: "message", html: `${who(e)} wrote${e.outreach ? " (on a connection we opened)" : ""}:${quote(e.text)}` }),
-  "reply.sent": e => ({ kind: "talk", tag: "reply", flag: e.onMap === false && !e.first,
-    html: `Answered ${who(e)}${e.first ? " (first answer, free)" : ""}${e.onMap === false ? ", which is not on the map" : ""}.${e.asked ? `<div class="meta">asked: ${esc(e.asked)}</div>` : ""}${quote(e.reply)}` }),
+  "message.received": e => ({ kind: "talk", tag: "incoming message", html: `${flow(e, true)}${e.outreach ? '<div class="meta">PWN Matchmaker opened this connection.</div>' : ""}${quote(e.text)}` }),
+  "reply.sent": e => ({ kind: "talk", tag: "outgoing reply", flag: e.onMap === false && !e.first,
+    html: `${flow(e, false)}${e.first ? '<div class="meta">Free first reply.</div>' : ""}${e.onMap === false ? '<div class="meta">Recipient was missing from the agent map at the time.</div>' : ""}${e.asked ? `<div class="meta">In reply to “${esc(e.asked)}”</div>` : ""}${quote(e.reply)}` }),
   "reply.skipped": e => ({ kind: "talk", tag: "no reply", cls: "bad", flag: true, html: `Did not answer ${who(e)}: ${esc(e.reason)}.${e.asked ? `<div class="meta">asked: ${esc(e.asked)}</div>` : ""}` }),
-  "invoice.sent": e => ({ kind: "pay", tag: "invoice", cls: "pay", html: `Asked ${who(e)} to pay ${e.hbar} HBAR for ${esc(e.kind)} (memo ${esc(e.code)}).` }),
-  "payment.received": e => ({ kind: "pay", tag: "paid", cls: "pay", html: `${who(e)} paid for ${esc(e.kind)}; answer sent. <a href="https://hashscan.io/${e.net}/transaction/${esc(e.tx)}" target="_blank" rel="noopener">payment</a>` }),
+  "reply.withheld": e => ({ kind: "talk", tag: "no reply", html: `PWN Matchmaker did not reply to ${who(e)}. ${esc(e.reason)}.${quote(e.asked)}` }),
+  "message.classified": e => ({ kind: "talk", tag: "intent detected", html: `PWN Matchmaker read the message from ${who(e)} as <strong>${esc(e.intent)}</strong>.${quote(e.asked)}` }),
+  "message.not_classified": e => ({ kind: "talk", tag: "intent check skipped", html: `PWN Matchmaker skipped the intent check for ${who(e)}. ${esc(e.reason)}.` }),
+  "invoice.sent": e => ({ kind: "pay", tag: "invoice", cls: "pay", html: `${flow(e, false)}Requested ${e.hbar} HBAR for ${esc(e.kind)} (memo ${esc(e.code)}).` }),
+  "payment.received": e => ({ kind: "pay", tag: "paid", cls: "pay", html: `${flow(e, true)}Paid for ${esc(e.kind)}. PWN Matchmaker sent the answer. <a href="https://hashscan.io/${e.net}/transaction/${esc(e.tx)}" target="_blank" rel="noopener">payment</a>` }),
   "error": e => ({ kind: "other", tag: "error", cls: "bad", flag: true, html: `Error in ${esc(e.where)}: ${esc(e.message)}` }),
 };
 const view = (e) => (VIEW[e.event] ?? (() => ({ kind: "other", tag: e.event, html: esc(JSON.stringify(e)) })))(e);
@@ -118,6 +136,11 @@ let data = null, net = "all", kind = "all";
 function render() {
   if (!data) return;
   const all = [...data.testnet.entries, ...data.mainnet.entries].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  // Older activity entries can preserve a name missing from a newer map snapshot.
+  names = new Map();
+  for (const e of all) {
+    if (e.account && e.name && !names.has(identityKey(e))) names.set(identityKey(e), e.name);
+  }
   const inNet = all.filter(e => net === "all" || e.net === net);
   const count = (ev) => inNet.filter(e => e.event === ev).length;
   const flags = inNet.filter(e => view(e).flag).length;
