@@ -35,7 +35,7 @@ export function snapshotOf(map) {
     generatedAt: map.generatedAt, classify: map.classify?.model,
     agents: map.agents.filter(a => !a.demo).map(a => ({
       ...pick(a, ["id", "uaid", "name", "net", "account", "inbound", "endpoint", "channel", "copies", "x402", "priceUsd", "demo", "ours", "tier", "emoji"]),
-      ...(a.erc8004 && { erc8004: pick(a.erc8004, ["agentId", "owner"]) }),
+      ...(a.erc8004 && { erc8004: { ...pick(a.erc8004, ["agentId", "owner"]), ...(a.erc8004.reputation && { reputation: pick(a.erc8004.reputation, ["clients", "knownClients", "negativeClients", "feedback"]) }) } }),
       bio: a.bio ?? "",
       behaviour: a.behaviour ? pick(a.behaviour, ["received", "answered", "answerSec", "waiting"]) : null,
       ...(a.audit && { audit: a.audit.findings.map(f => pick(f, ["id", "severity", "fix"])) }),

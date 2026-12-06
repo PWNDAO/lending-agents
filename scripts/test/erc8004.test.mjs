@@ -82,3 +82,39 @@ test("tests, fake hosts, unreachable agents and templated cards are filler", asy
   assert.equal(templateOf("Public ERC-8004 agent card for did:t3n:a:2efe60742d8081ef."), templateOf("Public ERC-8004 agent card for did:t3n:a:5f9f5adffe76b9db."));
   assert.equal(fillerReason(ok, 3), "templated card");
 });
+
+test("reputation counts clients, not entries, and knows which clients are registered agents", async () => {
+  const { reputationOf } = await import("../lib/erc8004.mjs");
+  const iface = new ethers.Interface([
+    "event NewFeedback(uint256 indexed agentId, address indexed clientAddress, uint64 feedbackIndex, int128 value, uint8 valueDecimals, string indexed indexedTag1, string tag1, string tag2, string endpoint, string feedbackURI, bytes32 feedbackHash)",
+    "event FeedbackRevoked(uint256 indexed agentId, address indexed clientAddress, uint64 indexed feedbackIndex)"]);
+  const fb = (agentId, client, tag1, tag2 = "") => {
+    const e = iface.encodeEventLog("NewFeedback", [agentId, client, 0, 90, 0, tag1, tag1, tag2, "", "", ethers.ZeroHash]);
+    return { ...e, timestamp: "1796500000.1" };
+  };
+  const C1 = "0x00000000000000000000000000000000000000c1", C2 = "0x00000000000000000000000000000000000000c2";
+  const logs = [fb(7, C1, "uptime", "24h"), fb(7, C1, "uptime", "24h"), fb(7, C1, "uptime", "24h"), fb(7, C2, "quality"), fb(7, C2, "misconduct", "failed-settlement"), fb(7, C2, "recourse:v1", "0x05f5f622403839cff3093a931b131d45d82fa9e67b3c1e0763bd642e7986f91e"),
+    { ...iface.encodeEventLog("FeedbackRevoked", [7, C2, 0]), timestamp: "1796500001.1" }, { topics: ["0x01"], data: "0x" }];
+  const owners = new Map([["7", OWNER], ["9", C2]]);
+  const r = reputationOf(logs, owners).get("7");
+  assert.equal(r.feedback, 6);
+  assert.equal(r.negativeClients, 1);
+  assert.deepEqual(r.badTags, ["misconduct/failed-settlement"]);
+  assert.equal(r.clients, 2);
+  assert.equal(r.knownClients, 1);
+  assert.equal(r.revoked, 1);
+  assert.deepEqual(r.tags, ["uptime/24h", "quality", "recourse:v1"]);
+});
+
+test("feedback adds value, a revocation adds risk, and an identity without feedback gets a tip", async () => {
+  const { assess } = await import("../lib/agent-score.mjs");
+  const { adviceTips } = await import("../lib/matchmaker.mjs");
+  const base = { name: "X", bio: "Sells HBAR risk briefs to lending agents for 0.01 USDC a call.", channel: "http", endpoint: "https://x.app", endpointKind: "public", facts: {} };
+  const rated = assess({ ...base, erc8004: { agentId: "7", reputation: { clients: 4, knownClients: 3, feedback: 9, revoked: 1, negativeClients: 2, tags: ["uptime/24h"], badTags: ["misconduct/failed-settlement"] } } });
+  assert.ok(rated.value.reasons.some(r => r.points === 20 && /rated on ERC-8004 by 3 other registered agents \(uptime\/24h\)/.test(r.why)));
+  assert.ok(rated.risk.reasons.some(r => /1 ERC-8004 feedback entry was revoked/.test(r.why)));
+  assert.ok(rated.risk.reasons.some(r => r.points === 15 && /2 ERC-8004 clients reported a problem \(misconduct\/failed-settlement\)/.test(r.why)));
+  const tips = adviceTips({ ...base, net: "mainnet", risk: { reasons: [] }, erc8004: { agentId: "7" } });
+  assert.ok(tips.some(t => /ERC-8004 identity \(#7\) but no feedback/.test(t)));
+  assert.ok(!adviceTips({ ...base, net: "mainnet", risk: { reasons: [] }, erc8004: { agentId: "7", reputation: { clients: 1 } } }).some(t => /no feedback/.test(t)));
+});

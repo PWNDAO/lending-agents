@@ -77,6 +77,15 @@ export function assess(a, now = Date.now()) {
   if (b?.messagesSent) V(5, `sent ${b.messagesSent} messages in conversations`);
   if (f.balanceHbar >= 100) V(10, `holds ${Math.round(f.balanceHbar)} HBAR`);
   else if (f.balanceHbar >= 10) V(5, `holds ${Math.round(f.balanceHbar)} HBAR`);
+  // ERC-8004 feedback (lib/erc8004.mjs reputationOf): who rated it, not the values, whose meaning depends on the tags.
+  const rep = a.erc8004?.reputation;
+  if (rep?.clients) {
+    const on = rep.tags.length ? ` (${rep.tags.join(", ")})` : "";
+    if (rep.knownClients) V(rep.knownClients >= 3 ? 20 : 10, `rated on ERC-8004 by ${rep.knownClients} other registered agent${rep.knownClients > 1 ? "s" : ""}${on}`);
+    else V(rep.clients >= 3 ? 10 : 5, `has ERC-8004 feedback from ${rep.clients} client${rep.clients > 1 ? "s" : ""}${on}`);
+  }
+  if (rep?.negativeClients) R(rep.negativeClients >= 2 ? 15 : 8, `${rep.negativeClients} ERC-8004 client${rep.negativeClients > 1 ? "s" : ""} reported a problem${rep.badTags?.length ? ` (${rep.badTags.join(", ")})` : ""}`);
+  if (rep?.revoked) R(5, `${rep.revoked} ERC-8004 feedback entr${rep.revoked > 1 ? "ies were" : "y was"} revoked`);
   if (a.probe?.ok) V(a.probe.status === 402 ? 15 : 10, a.probe.status === 402 ? "its endpoint asks for payment (HTTP 402): a live paid service" : `its endpoint answers (HTTP ${a.probe.status}, ${a.probe.ms} ms)`);
   if (a.priceUsd != null) V(5, "publishes its prices");
   if (age != null && age > 180) V(5, `its account is ${ageText}`);

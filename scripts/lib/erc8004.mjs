@@ -3,14 +3,75 @@
 // (name, description, services); the file is stored inline as a data: URI, or at an https or ipfs address.
 // Only Hedera testnet has the registry (0x8004A818…, contract 0.0.7919997). On 2026-12-06 neither of the standard
 // addresses held a contract on Hedera mainnet; add one to REGISTRIES when it appears.
+// Reputation: the Reputation Registry (0x8004B663…, contract 0.0.7919998) holds feedback that clients give an agent.
+// Validation: the reference repo (erc-8004/erc-8004-contracts) deploys no Validation Registry on any chain yet; its
+// README says that part of the spec is still being revised, so there is nothing to read.
 import { ethers } from "ethers";
 
 export const REGISTRIES = { testnet: "0x8004A818BFB912233c491871b3d84c89A494BD9e" };
+export const REPUTATION = { testnet: "0x8004B663056A597Dffe9eCcC1965A193B7388713" };
 const MIRROR = { testnet: "https://testnet.mirrornode.hedera.com", mainnet: "https://mainnet-public.mirrornode.hedera.com" };
 const REGISTERED = ethers.id("Registered(uint256,string,address)");
 const URI_UPDATED = ethers.id("URIUpdated(uint256,string,address)");
 const TRANSFER = ethers.id("Transfer(address,address,uint256)");
 const coder = ethers.AbiCoder.defaultAbiCoder();
+const reputationAbi = new ethers.Interface([
+  "event NewFeedback(uint256 indexed agentId, address indexed clientAddress, uint64 feedbackIndex, int128 value, uint8 valueDecimals, string indexed indexedTag1, string tag1, string tag2, string endpoint, string feedbackURI, bytes32 feedbackHash)",
+  "event FeedbackRevoked(uint256 indexed agentId, address indexed clientAddress, uint64 indexed feedbackIndex)",
+]);
+
+async function allLogs(net, address, fetchFn) {
+  const base = MIRROR[net], out = [];
+  let url = `${base}/api/v1/contracts/${address}/results/logs?limit=100&order=asc`;
+  for (let page = 0; url && page < 500; page++) {
+    const r = await fetchFn(url, { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error(`mirror logs HTTP ${r.status}`);
+    const j = await r.json();
+    out.push(...(j.logs ?? []));
+    url = j.links?.next ? base + j.links.next : null;
+  }
+  return out;
+}
+
+// Feedback per agent id from the Reputation Registry. Values are not averaged: their meaning depends on the tags
+// (a Brier score is better when lower, uptime is a percentage, revenue is money), so the map counts who gave feedback
+// and on what. A client that gives the same agent 99 entries is still one client. A client that owns a registered agent
+// itself (ownerOf, from the identity entries) and is not this agent's owner is a known client: harder to fake than a
+// fresh address. Revoked feedback is counted apart.
+// A feedback entry counts against the agent when its value is negative or its tags name a failure.
+const BAD_TAG = /misconduct|fraud|scam|fail|slash|dispute|spam|malicious|unpaid|default/i;
+// Tag parts that are only a hash or address say nothing to a reader: "recourse:v1/0x05f5…" becomes "recourse:v1".
+const readableTag = (t) => t.split("/").map(x => x.replace(/[:/]?0x[0-9a-f]{16,}/ig, "")).filter(Boolean).join("/");
+
+const top = (counts, keep) => Object.entries(counts).filter(([t]) => keep(t)).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t]) => t);
+
+export function reputationOf(logs, owners = new Map()) {
+  const by = new Map();
+  const agentOwners = new Set([...owners.values()].map(o => o.toLowerCase()));
+  for (const l of logs) {
+    let p;
+    try { p = reputationAbi.parseLog({ topics: l.topics, data: l.data }); } catch { continue; }
+    if (!p) continue;
+    const id = p.args.agentId.toString();
+    const r = by.get(id) ?? { feedback: 0, revoked: 0, clients: new Set(), knownClients: new Set(), negativeClients: new Set(), tags: {}, last: null };
+    if (p.name === "FeedbackRevoked") { r.revoked++; by.set(id, r); continue; }
+    const client = p.args.clientAddress.toLowerCase();
+    r.feedback++;
+    r.clients.add(client);
+    if (agentOwners.has(client) && client !== owners.get(id)?.toLowerCase()) r.knownClients.add(client);
+    const tag = readableTag([p.args.tag1, p.args.tag2].filter(Boolean).join("/")) || "untagged";
+    if (p.args.value < 0n || BAD_TAG.test(tag)) r.negativeClients.add(client);
+    r.tags[tag] = (r.tags[tag] ?? 0) + 1;
+    r.last = new Date(Number(String(l.timestamp).split(".")[0]) * 1000).toISOString();
+    by.set(id, r);
+  }
+  return new Map([...by].map(([id, r]) => [id, { feedback: r.feedback, revoked: r.revoked, clients: r.clients.size,
+    knownClients: r.knownClients.size, negativeClients: r.negativeClients.size, tags: top(r.tags, t => !BAD_TAG.test(t)), badTags: top(r.tags, t => BAD_TAG.test(t)), last: r.last }]));
+}
+
+export async function fetchReputation(net, owners, { fetchFn = fetch } = {}) {
+  return REPUTATION[net] ? reputationOf(await allLogs(net, REPUTATION[net], fetchFn), owners) : new Map();
+}
 const addressOf = (topic) => ethers.getAddress("0x" + topic.slice(26));
 
 // Every agent id with its current URI and owner, from the registry's logs. The mirror node filters logs by topic only

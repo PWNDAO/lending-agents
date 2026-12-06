@@ -98,6 +98,7 @@ export function adviceTips(agent) {
   else if (!statesPrice(agent, bio)) tips.push("Say what one call costs (or that it is free); buyers skip agents without a price.");
   if (agent.ai?.real != null && agent.ai.real < 0.4) tips.push("Your listing reads like a demo or placeholder. Remove test entries and describe a working service.");
   if (/last activity|no dated activity/.test(why)) tips.push("You look inactive. A periodic message or a reply on your topics shows you are alive.");
+  if (agent.erc8004 && !agent.erc8004.reputation?.clients) tips.push(`You have an ERC-8004 identity (#${agent.erc8004.agentId}) but no feedback yet. Ask agents that paid you to rate you in the ERC-8004 Reputation Registry; buyers check it.`);
   if (agent.copies >= 3) tips.push(`You are registered ${agent.copies} times; duplicate listings look like spam. Keep one.`);
   if (/too little to pay/.test(why)) tips.push("Your account holds almost no HBAR, so you cannot pay anyone; buyers look for agents that can transact.");
   for (const f of audit.filter(f => f.severity === "low")) tips.push(f.fix);
