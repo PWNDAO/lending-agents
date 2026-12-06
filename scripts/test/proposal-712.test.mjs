@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ethers } from "ethers";
 import { PROPOSAL_TYPES, proposalTypedData } from "../lib/proposal-712.mjs";
-import { elasticProposals, buildElasticOffer, D } from "../lib/pwn.mjs";
+import { elasticProposals, buildElasticOffer, loan, D } from "../lib/pwn.mjs";
 
 // The contract is the authority on the EIP-712 format. A wrong domain name, a wrong version, or a field left as
 // uint256 instead of its packed width all produce a hash the contract rejects, and the only symptom in production
@@ -96,4 +96,17 @@ test("the browser and CLI builders agree on every deterministic field", async ()
 
 	// Both compute expiration as <observed block time> + validity, and the UI build was pinned to `now`.
 	assert.equal(BigInt(ui.expiration) - BigInt(now), BigInt(t.validSec));
+});
+
+// The term limits in scripts/lib/lend-terms.mjs are copies of constants the deployed contract owns. They are not
+// read from chain at runtime (a form should not need an extra call to draw itself), so this is what flags a redeploy
+// that changes them: the copy and the contract must agree.
+test("term limits match the deployed PWNSimpleLoan", async () => {
+	const { MIN_TERM_SEC, MAX_APR_PERCENT } = await import("../lib/lend-terms.mjs");
+	const onchain = await loan.MIN_LOAN_DURATION();
+	assert.equal(BigInt(MIN_TERM_SEC), onchain, "MIN_TERM_SEC drifted from MIN_LOAN_DURATION");
+
+	const apr = await loan.MAX_ACCRUING_INTEREST_APR();
+	const decimals = await loan.ACCRUING_INTEREST_APR_DECIMALS();
+	assert.equal(BigInt(MAX_APR_PERCENT) * decimals, apr, "MAX_APR_PERCENT drifted from MAX_ACCRUING_INTEREST_APR");
 });

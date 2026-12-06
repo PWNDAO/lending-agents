@@ -55,48 +55,10 @@ export type SignedOffer = {
 const tokenOf = (s: 'USDC' | 'WHBAR') => (s === 'USDC' ? USDC : WHBAR);
 export const shownToken = (s: 'USDC' | 'WHBAR') => (s === 'WHBAR' ? 'HBAR' : 'USDC');
 
-// The contract refuses a term shorter than MIN_LOAN_DURATION (600 s on testnet) and an APR above
-// MAX_ACCRUING_INTEREST_APR (16_000_000, two decimals). Mirroring them here keeps the wallet prompt from opening
-// for terms the chain would reject anyway.
-export const MIN_TERM_SEC = 600;
-export const MAX_APR_PERCENT = 160_000;
-
-/** A decimal input as a number, or a message. `Number('')` and `Number('abc')` are the dangerous cases: the first
- *  is 0 and would make an offer expire immediately, the second is NaN and only fails at the wallet prompt. */
-export const decimal = (raw: string, label: string, { min = 0, max = Number.MAX_SAFE_INTEGER } = {}): number | string => {
-	if (!/^\d+(\.\d+)?$/.test(raw)) return `${label} must be a number, e.g. 10`;
-	const n = Number(raw);
-	if (!Number.isFinite(n)) return `${label} must be a number, e.g. 10`;
-	if (n < min) return `${label} must be at least ${min}`;
-	if (n > max) return `${label} must be at most ${max}`;
-	return n;
-};
-
-/**
- * Every field the offer's numbers come from, checked together. Returns the messages to show instead of publishing,
- * so a bad input is caught while typing rather than at the signature prompt or on-chain.
- */
-export function termsProblem(t: LendTerms): string | null {
-	const checks: [string, string, { min?: number; max?: number }][] = [
-		['collateralPerCredit', 'Collateral per credit', { min: Number.MIN_VALUE }],
-		['aprPercent', 'APR %', { min: 0, max: MAX_APR_PERCENT }],
-		['minCredit', 'Smallest loan', { min: 0 }],
-		['limit', 'Total limit', { min: 0 }]
-	];
-	for (const [key, label, range] of checks) {
-		const v = decimal(t[key as 'collateralPerCredit' | 'aprPercent' | 'minCredit' | 'limit'], label, range);
-		if (typeof v === 'string') return v;
-	}
-	const min = Number(t.minCredit);
-	const limit = Number(t.limit);
-	if (min <= 0) return 'The smallest loan must be greater than 0';
-	if (limit < min) return 'The total limit cannot be less than the smallest loan';
-	if (!Number.isFinite(t.durationSec) || t.durationSec < MIN_TERM_SEC)
-		return `The term must be at least ${MIN_TERM_SEC / 60} minutes`;
-	if (!Number.isFinite(t.validSec) || (t.validSec ?? 0) < 60)
-		return 'The offer must stay valid for at least 1 minute';
-	return null;
-}
+// The term rules live in scripts/lib/lend-terms.mjs, shared with the agent-facing link builder, so a generated link
+// and this form cannot disagree. Re-exported where the page and the tests already import them.
+export { MIN_TERM_SEC, MAX_APR_PERCENT, MIN_VALID_SEC, decimal, termsProblem } from '../../../scripts/lib/lend-terms.mjs';
+import { termsProblem as termsProblemOf } from '../../../scripts/lib/lend-terms.mjs';
 
 const units = (whole: string, decimals: number): bigint => {
 	const [i, f = ''] = whole.split('.');
@@ -110,7 +72,7 @@ const units = (whole: string, decimals: number): bigint => {
  * buildElasticOffer. Pure enough to test: pass `now` to pin the timestamps.
  */
 export async function buildElasticOffer(proposer: Hex, t: LendTerms, now: number) {
-	const problem = termsProblem(t);
+	const problem = termsProblemOf(t);
 	if (problem) throw new Error(problem);
 	const credit = tokenOf(t.credit);
 	const collateral = tokenOf(t.collateral);

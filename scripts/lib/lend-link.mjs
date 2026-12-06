@@ -7,11 +7,11 @@
 // Query keys are the page's: credit, collateral, perCredit, min, limit, apr, days, validHours.
 // Token values are USDC or HBAR (the page maps HBAR to WHBAR).
 
-// Mirrors the contract's own limits, so a link is never generated for terms the chain would reject.
-export const MIN_TERM_SEC = 600;
-export const MAX_APR_PERCENT = 160_000;
+import { termsProblem, tokenName } from "./lend-terms.mjs";
 
-const DECIMAL = /^\d+(\.\d+)?$/;
+// The rules live in lend-terms.mjs, shared with the page, so a link can never be generated for terms the page or the
+// chain would reject. Re-exported for callers that imported them from here.
+export { MIN_TERM_SEC, MAX_APR_PERCENT } from "./lend-terms.mjs";
 
 /**
  * @param {{ credit?: string, collateral?: string, perCredit: string, min: string, limit: string, apr: string, days: string|number, validHours?: string|number }} t
@@ -19,34 +19,28 @@ const DECIMAL = /^\d+(\.\d+)?$/;
  * @returns {{ url: string } | { error: string }}
  */
 export function lendLink(t, { appUrl } = {}) {
-	const credit = token(t.credit ?? 'USDC');
-	const collateral = token(t.collateral ?? 'HBAR');
-	if ('error' in credit) return credit;
-	if ('error' in collateral) return collateral;
-	if (credit.token === collateral.token) return { error: 'credit and collateral must be different tokens' };
-
-	for (const [key, label, v] of [
-		['perCredit', 'perCredit', t.perCredit],
-		['min', 'min', t.min],
-		['limit', 'limit', t.limit],
-		['apr', 'apr', t.apr]
-	]) {
-		if (typeof v !== 'string' || !DECIMAL.test(v)) return { error: `${label} must be a plain decimal number, got ${JSON.stringify(v)}` };
-		void key;
-	}
-	if (Number(t.perCredit) <= 0) return { error: 'perCredit must be greater than 0' };
-	if (Number(t.apr) > MAX_APR_PERCENT) return { error: `apr must be at most ${MAX_APR_PERCENT}` };
-	if (Number(t.min) <= 0) return { error: 'min must be greater than 0' };
-	if (Number(t.limit) < Number(t.min)) return { error: 'limit cannot be less than min' };
+	const credit = tokenName(t.credit ?? 'USDC');
+	const collateral = tokenName(t.collateral ?? 'HBAR');
+	if (!credit) return { error: `credit must be USDC or HBAR, got ${JSON.stringify(t.credit)}` };
+	if (!collateral) return { error: `collateral must be USDC or HBAR, got ${JSON.stringify(t.collateral)}` };
+	if (credit === collateral) return { error: 'credit and collateral must be different tokens' };
 
 	const days = Number(t.days ?? 3);
-	if (!Number.isFinite(days) || days * 86_400 < MIN_TERM_SEC) return { error: `days must be at least ${MIN_TERM_SEC / 86_400} (the contract minimum term)` };
 	const validHours = Number(t.validHours ?? 24);
-	if (!Number.isFinite(validHours) || validHours < 1 / 60) return { error: 'validHours must be at least 0.017 (1 minute)' };
+	// Same validator the page runs, so the link and the form agree by construction rather than by convention.
+	const problem = termsProblem({
+		collateralPerCredit: t.perCredit,
+		aprPercent: t.apr,
+		minCredit: t.min,
+		limit: t.limit,
+		durationSec: days * 86_400,
+		validSec: validHours * 3600
+	});
+	if (problem) return { error: problem };
 
 	const qs = new URLSearchParams({
-		credit: credit.token,
-		collateral: collateral.token,
+		credit,
+		collateral,
 		perCredit: t.perCredit,
 		min: t.min,
 		limit: t.limit,
@@ -59,11 +53,4 @@ export function lendLink(t, { appUrl } = {}) {
 	if (!base) return { error: 'appUrl is required: the link must be absolute for a human to open it' };
 	if (!/^https?:\/\/[^/]+/.test(base)) return { error: 'appUrl must be an absolute http(s) URL' };
 	return { url: `${base}/#/lend?${qs}` };
-}
-
-function token(v) {
-	const u = String(v).toUpperCase();
-	if (u === 'HBAR' || u === 'WHBAR') return { token: 'HBAR' };
-	if (u === 'USDC') return { token: 'USDC' };
-	return { error: `token must be USDC or HBAR, got ${JSON.stringify(v)}` };
 }
