@@ -1,0 +1,7 @@
+{
+  "gateway": "https://x402-gateway-production-2ce4c23d.up.railway.app",
+  "applied": "https://x402-gateway-production-2ce4c23d.up.railway.app",
+  "aliases": [],
+  "host": "Railway",
+  "note": "Set gateway to the deployed HTTPS origin and run node scripts/site-url.mjs --write to update references to previous gateway origins. See Moving to a new domain in README.md for the deployment and HOL profile updates."
+}
