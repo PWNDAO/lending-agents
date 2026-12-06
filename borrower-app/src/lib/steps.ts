@@ -20,6 +20,9 @@ export interface Sender {
 	label: string; // wallet name for the header
 	evm: Hex; // identity: the borrower address on loans and reserved offers
 	send(step: Step, onSubmitted: (id: string) => void): Promise<Sent>; // resolves on SUCCESS
+	// EIP-712 over the wallet's ECDSA key, for a PWN proposal (scripts/lib/proposal-712.mjs). Only a proposer needs
+	// this; a borrower never signs a proposal, so a sender that cannot do it says so rather than faking it.
+	signTypedData?(typed: { domain: Record<string, unknown>; types: Record<string, unknown>; primaryType?: string; message: Record<string, unknown> }): Promise<Hex>;
 	recheck(id: string): Promise<Sent | 'pending'>;
 	disconnect(): Promise<void>;
 }

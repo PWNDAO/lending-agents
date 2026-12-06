@@ -1,0 +1,258 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { resolve } from '$app/paths';
+	import { openConnect, wallet } from '#lib/wallet.svelte.js';
+	import { buildElasticOffer, lenderReadiness, publishOffer, shownToken, signOffer, termsOf, type LendTerms } from '#lib/lend.js';
+	import { fmt, tokenOf, parseAmount } from '#lib/pwn.js';
+	import { grouped } from '#lib/format.js';
+	import Corners from '#lib/ui/Corners.svelte';
+	import Problem from '#lib/ui/Problem.svelte';
+	import Rows from '#lib/ui/Rows.svelte';
+
+	// A lender picks terms, signs with their own wallet, and the signed offer goes to the HCS topic via the gateway
+	// relay. Nothing here holds a key: the signature is the offer, and the gateway only pays the topic fee.
+
+	const form = $state<LendTerms>({
+		credit: 'USDC',
+		collateral: 'WHBAR',
+		collateralPerCredit: '25',
+		minCredit: '1',
+		limit: '20',
+		aprPercent: '10',
+		durationSec: 3 * 86_400,
+		validSec: 86_400
+	});
+
+	let busy = $state(false);
+	let error = $state<string | null>(null);
+	let published = $state<{ seq: number; url: string } | null>(null);
+	let signed = $state<{ json: string } | null>(null);
+	let readiness = $state<{ balance: bigint; allowance: bigint } | null>(null);
+
+	const creditToken = $derived(tokenOf(form.credit));
+	const evm = $derived(wallet.sender?.evm ?? null);
+	// A WalletConnect signer has no ECDSA path (see lend.ts), so the page says so before the user fills a form.
+	const canSign = $derived(!!wallet.sender?.signTypedData);
+
+	onMount(() => {
+		if (!evm) return;
+		lenderReadiness(evm, form)
+			.then((r) => (readiness = r))
+			.catch(() => (readiness = null));
+	});
+
+	async function submit() {
+		if (!wallet.sender || !evm) return;
+		busy = true;
+		error = null;
+		published = null;
+		signed = null;
+		try {
+			const now = Math.floor(Date.now() / 1000);
+			const why = rationale();
+			const proposal = await buildElasticOffer(evm, form, now);
+			const offer = await signOffer({
+				signer: wallet.sender,
+				proposal: proposal as never,
+				terms: termsOf(proposal as never, form),
+				rationale: why
+			});
+			signed = { json: JSON.stringify({ ...offer, rationale: why }, null, 2) };
+			const res = await publishOffer(offer, why);
+			published = { seq: res.seq, url: res.url };
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			busy = false;
+		}
+	}
+
+	const rationale = () =>
+		`Lend ${form.minCredit}–${form.limit} ${shownToken(form.credit)} against ${form.collateralPerCredit} ` +
+		`${shownToken(form.collateral)} per ${shownToken(form.credit)} at ${form.aprPercent}% APR for ${Math.round(form.durationSec / 86_400)} days. ` +
+		`Published from the borrower app with the lender's own wallet.`;
+
+	const enough = $derived(
+		readiness !== null &&
+			parseAmount(form.limit, creditToken.decimals) !== null &&
+			readiness.balance >= (parseAmount(form.limit, creditToken.decimals) ?? 0n) &&
+			readiness.allowance >= (parseAmount(form.limit, creditToken.decimals) ?? 0n)
+	);
+</script>
+
+<h1 class="page-title" style="margin-bottom:6px">Lend</h1>
+<p class="text-muted" style="margin:0 0 20px">
+	Publish an offer borrowers can take. You sign it with your own wallet — the app never holds a key — and it is
+	published to the offers topic so any borrower or agent can verify and accept it.
+</p>
+
+{#if !wallet.sender}
+	<div class="blueprint panel">
+		<Corners />
+		<h3>Connect a lender wallet</h3>
+		<p class="text-muted" style="margin:0 0 16px">
+			The offer is signed by the connected address, which becomes the proposer on every loan it funds.
+		</p>
+		<button onclick={openConnect} class="btn btn-primary blueprint" style="min-height:48px;width:100%">
+			<Corners />Connect wallet
+		</button>
+	</div>
+{:else if !canSign}
+	<Problem>
+		This wallet cannot sign an EIP-712 offer (it is probably an ED25519 Hedera key). Connect a browser wallet with
+		an ECDSA account, or publish from the CLI with <code>node scripts/offers.mjs post-elastic</code>.
+	</Problem>
+{:else}
+	<div class="blueprint panel">
+		<Corners />
+		<h3>Terms</h3>
+		<div class="grid">
+			<label>
+				<span class="card-kicker">You lend</span>
+				<select bind:value={form.credit}>
+					<option value="USDC">USDC</option>
+					<option value="WHBAR">HBAR</option>
+				</select>
+			</label>
+			<label>
+				<span class="card-kicker">You take as collateral</span>
+				<select bind:value={form.collateral}>
+					<option value="WHBAR">HBAR</option>
+					<option value="USDC">USDC</option>
+				</select>
+			</label>
+			<label>
+				<span class="card-kicker">{shownToken(form.collateral)} per {shownToken(form.credit)}</span>
+				<input type="text" inputmode="decimal" bind:value={form.collateralPerCredit} />
+			</label>
+			<label>
+				<span class="card-kicker">APR %</span>
+				<input type="text" inputmode="decimal" bind:value={form.aprPercent} />
+			</label>
+			<label>
+				<span class="card-kicker">Smallest loan ({shownToken(form.credit)})</span>
+				<input type="text" inputmode="decimal" bind:value={form.minCredit} />
+			</label>
+			<label>
+				<span class="card-kicker">Total limit ({shownToken(form.credit)})</span>
+				<input type="text" inputmode="decimal" bind:value={form.limit} />
+			</label>
+			<label>
+				<span class="card-kicker">Term (days)</span>
+				<input
+					type="number"
+					min="1"
+					value={Math.round(form.durationSec / 86_400)}
+					oninput={(e) => (form.durationSec = Number((e.currentTarget as HTMLInputElement).value) * 86_400)}
+				/>
+			</label>
+			<label>
+				<span class="card-kicker">Offer valid (hours)</span>
+				<input
+					type="number"
+					min="1"
+					value={Math.round((form.validSec ?? 86_400) / 3600)}
+					oninput={(e) => (form.validSec = Number((e.currentTarget as HTMLInputElement).value) * 3600)}
+				/>
+			</label>
+		</div>
+	</div>
+
+	<div class="blueprint panel" style="margin-top:16px">
+		<Corners />
+		<h3>Before you sign</h3>
+		{#if readiness}
+			<Rows
+				rows={[
+					{
+						k: `${shownToken(form.credit)} balance`,
+						v: `${grouped(fmt(readiness.balance, creditToken), 4)} ${shownToken(form.credit)}`
+					},
+					{
+						k: `Allowance to PWN`,
+						v: `${grouped(fmt(readiness.allowance, creditToken), 4)} ${shownToken(form.credit)}`
+					}
+				]}
+			/>
+			{#if !enough}
+				<p class="text-muted" style="margin:12px 0 0;font-size:13px">
+					A borrower can only take what you can back: hold at least the total limit and approve PWN to spend it.
+					Approve with your wallet (<code>approve(PWN, amount)</code> on {shownToken(form.credit)}) before
+					borrowers try to accept.
+				</p>
+			{/if}
+		{:else}
+			<p class="text-muted" style="margin:0">Reading your balance…</p>
+		{/if}
+		<p class="text-muted" style="margin:12px 0 0;font-size:13px">
+			There is no price-based liquidation: if a borrower does not repay before the term, you can claim the
+			collateral. Repaying does not free the shared limit again.
+		</p>
+	</div>
+
+	<button
+		onclick={submit}
+		disabled={busy}
+		class="btn btn-primary blueprint"
+		style="min-height:52px;width:100%;margin-top:16px">
+		<Corners />{busy ? 'Signing and publishing…' : 'Sign and publish offer'}
+	</button>
+
+	{#if error}
+		<div style="margin-top:14px"><Problem>{error}</Problem></div>
+	{/if}
+
+	{#if published}
+		<div class="blueprint panel" style="margin-top:16px">
+			<Corners />
+			<h3>Offer #{published.seq} is live</h3>
+			<p class="text-muted" style="margin:0 0 14px">Any borrower can now verify it and take a loan.</p>
+			<a href={published.url} class="btn btn-secondary" style="min-height:44px;width:100%">Open offer #{published.seq}</a>
+			<a href={resolve('/')} class="btn btn-ghost" style="min-height:44px;width:100%;margin-top:8px"
+				>See offers borrowers see</a
+			>
+		</div>
+	{:else if signed}
+		<div class="blueprint panel" style="margin-top:16px">
+			<Corners />
+			<h3>Signed, but not published</h3>
+			<p class="text-muted" style="margin:0 0 10px;font-size:13px">
+				The signature is valid on its own. Paste this envelope to any publisher, or retry when the relay is
+				back.
+			</p>
+			<pre class="json">{signed.json}</pre>
+		</div>
+	{/if}
+{/if}
+
+<style>
+	.grid {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+		gap: 12px;
+		margin-top: 10px;
+	}
+	label {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+	}
+	input,
+	select {
+		min-height: 44px;
+		padding: 0 10px;
+		font: inherit;
+		color: inherit;
+		background: transparent;
+		border: 1px solid var(--color-border, currentColor);
+		border-radius: 4px;
+	}
+	.json {
+		margin: 0;
+		max-height: 320px;
+		overflow: auto;
+		font-size: 12px;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+</style>

@@ -1,0 +1,190 @@
+// Publish a PWN v1.3 elastic offer from the browser: the lender's own wallet signs it, nothing is custodied.
+//
+// The hard constraints, established from the deployed contracts rather than assumed:
+//   - The offer signature is EIP-712 over proposalHash. The domain is "PWNSimpleLoanElasticProposal" v"1.1", not the
+//     loan contract's 1.3, and three fields are packed. scripts/lib/proposal-712.mjs holds that and a test pins it
+//     against getProposalHash() on-chain.
+//   - PWN checks the proposer's signature with PWNSignatureChecker.isValidSignatureNow, so the proposer must be a
+//     wallet's ECDSA address. A browser wallet has one; a Hedera ED25519 key does not.
+//   - HCS publishing is a NATIVE Hedera transaction. An EOA's EVM address is not a submit key on the topic and there
+//     is no EVM route to HCS submit, so the signed envelope is relayed by the gateway (POST /v1/offers), which pays
+//     the topic fee. The topic has no submit key, so the relay is convenience, not authority: the signature is what
+//     makes the offer valid, and anyone can verify or re-publish it.
+import { keccak256, toHex } from 'viem';
+import { ELASTIC, GATEWAY, LOAN, USDC, WHBAR, creditAbi, elasticAbi, loanAbi } from './config.js';
+import { publicClient } from './chain.js';
+import { proposalTypedData } from '../../../scripts/lib/proposal-712.mjs';
+import type { Hex } from './steps.js';
+
+export type LendTerms = {
+	credit: 'USDC' | 'WHBAR';
+	collateral: 'USDC' | 'WHBAR';
+	collateralPerCredit: string; // whole collateral tokens per whole credit token, e.g. "25"
+	minCredit: string; // whole credit tokens, the smallest loan the offer will fund
+	limit: string; // whole credit tokens, the shared ceiling across all takes
+	aprPercent: string; // e.g. "10"
+	durationSec: number;
+	validSec?: number; // how long the offer can be accepted; default 1 day
+};
+
+export type SignedOffer = {
+	proposal: Record<string, unknown>;
+	proposalHash: Hex;
+	signature: Hex;
+	terms: Record<string, unknown>;
+	published?: { seq: number; topic: string };
+};
+
+const tokenOf = (s: 'USDC' | 'WHBAR') => (s === 'USDC' ? USDC : WHBAR);
+export const shownToken = (s: 'USDC' | 'WHBAR') => (s === 'WHBAR' ? 'HBAR' : 'USDC');
+
+const units = (whole: string, decimals: number): bigint => {
+	const [i, f = ''] = whole.split('.');
+	if (!/^\d+$/.test(i || '0') || !/^\d*$/.test(f) || f.length > decimals)
+		throw new Error(`${whole} is not a valid ${decimals}-decimal amount`);
+	return BigInt((i || '0') + f.padEnd(decimals, '0'));
+};
+
+/**
+ * The proposal the lender signs, matching PWNSimpleLoanElasticProposal.Proposal and scripts/lib/pwn.mjs
+ * buildElasticOffer. Pure enough to test: pass `now` to pin the timestamps.
+ */
+export async function buildElasticOffer(proposer: Hex, t: LendTerms, now: number) {
+	const credit = tokenOf(t.credit);
+	const collateral = tokenOf(t.collateral);
+
+	// creditPerCollateralUnit = credit-units-per-token * 1e38 / collateral-units-per-token. With 25 WHBAR per USDC
+	// and the tokens' own decimals, this is the same integer pwn.mjs computes.
+	const perCredit = units(t.collateralPerCredit, collateral.decimals);
+	if (perCredit === 0n) throw new Error('collateral per credit must be greater than 0');
+	const cpcu = (10n ** BigInt(credit.decimals) * 10n ** 38n) / perCredit;
+
+	const nonce = BigInt(toHex(crypto.getRandomValues(new Uint8Array(16))));
+	return {
+		collateralCategory: 0,
+		collateralAddress: collateral.address,
+		collateralId: 0n,
+		checkCollateralStateFingerprint: false,
+		collateralStateFingerprint: `0x${'0'.repeat(64)}` as Hex,
+		creditAddress: credit.address,
+		creditPerCollateralUnit: cpcu,
+		minCreditAmount: units(t.minCredit, credit.decimals),
+		availableCreditLimit: units(t.limit, credit.decimals),
+		// Names the shared-credit bucket. One per offer, so two offers never share a limit.
+		utilizedCreditId: keccak256(toHex(nonce, { size: 32 })),
+		fixedInterestAmount: 0n,
+		accruingInterestAPR: Math.round(Number(t.aprPercent) * 100),
+		durationOrDate: Math.round(t.durationSec),
+		expiration: BigInt(now + (t.validSec ?? 86_400)),
+		allowedAcceptor: `0x${'0'.repeat(40)}` as Hex,
+		proposer,
+		proposerSpecHash: (await publicClient.readContract({
+			address: LOAN.address,
+			abi: loanAbi,
+			functionName: 'getLenderSpecHash',
+			args: [{ sourceOfFunds: proposer }]
+		})) as Hex,
+		isOffer: true,
+		refinancingLoanId: 0n,
+		nonceSpace: 0n,
+		nonce,
+		loanContract: LOAN.address
+	};
+}
+
+/** The typed data the wallet signs. The contract's own getProposalHash is the authority; proposal-712.test.mjs pins it. */
+export const typedDataFor = (proposal: Record<string, unknown>) =>
+	proposalTypedData({ chainId: 296, verifyingContract: ELASTIC }, proposal);
+
+/** Human-readable terms, the same shape docs/offer-format.md describes. Informational: trust the proposal. */
+export const termsOf = (proposal: Record<string, unknown>, t: LendTerms) => ({
+	credit: { symbol: t.credit, min: t.minCredit, limit: t.limit },
+	collateral: { symbol: t.collateral, perCredit: t.collateralPerCredit },
+	aprPercent: t.aprPercent,
+	durationSec: t.durationSec,
+	expiresAt: Number(proposal.expiration)
+});
+
+/**
+ * Sign the offer with the connected wallet, then hand the envelope to the gateway to publish on HCS.
+ * Returns the proposal, its hash and signature even when publishing fails: the signature is the offer, and the
+ * caller can retry the publish or paste the JSON anywhere.
+ */
+export async function signOffer({
+	signer,
+	proposal,
+	terms,
+	rationale
+}: {
+	signer: { evm: Hex; signTypedData?: (t: ReturnType<typeof typedDataFor>) => Promise<Hex> };
+	proposal: Record<string, unknown>;
+	terms: Record<string, unknown>;
+	rationale: string;
+}): Promise<SignedOffer> {
+	if (String(proposal.proposer).toLowerCase() !== signer.evm.toLowerCase())
+		throw new Error('the connected wallet is not the proposer of this offer');
+	if (!signer.signTypedData)
+		throw new Error('This wallet cannot sign EIP-712. Connect a browser wallet with an ECDSA account.');
+
+	const typed = typedDataFor(proposal);
+	const signature = await signer.signTypedData(typed);
+
+	// The same value the wallet signed, as the contract computes it; a mismatch here would be a bug in proposal-712.
+	const proposalHash = (await publicClient.readContract({
+		address: ELASTIC,
+		abi: elasticAbi,
+		functionName: 'getProposalHash',
+		args: [proposal as never]
+	})) as Hex;
+
+	return {
+		proposal: JSON.parse(JSON.stringify(proposal, (_, v) => (typeof v === 'bigint' ? v.toString() : v))),
+		proposalHash,
+		signature,
+		terms
+	};
+}
+
+/** Ask the gateway to publish the signed offer. The gateway pays the HCS fee; it cannot alter a valid signature. */
+export async function publishOffer(offer: SignedOffer, rationale: string): Promise<{ seq: number; topic: string; url: string }> {
+	const r = await fetch(`${GATEWAY}/v1/offers`, {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({
+			v: 1,
+			type: 'pwn.offer',
+			chainId: 296,
+			loanContract: LOAN.address,
+			proposalContract: ELASTIC,
+			proposal: offer.proposal,
+			proposalHash: offer.proposalHash,
+			signature: offer.signature,
+			terms: offer.terms,
+			rationale
+		})
+	});
+	const body = await r.json().catch(() => ({}));
+	if (!r.ok) throw new Error(body.error ?? `publish failed (${r.status})`);
+	return { seq: body.seq, topic: body.topic, url: `${GATEWAY}/offer/${body.seq}` };
+}
+
+export type LenderBalance = { balance: bigint; allowance: bigint };
+
+/** What the lender must already have for the offer to be takeable: credit tokens, and an allowance to PWN. */
+export async function lenderReadiness(lender: Hex, t: LendTerms): Promise<LenderBalance> {
+	const credit = tokenOf(t.credit);
+	const [balance, allowance] = await Promise.all([
+		publicClient
+			.readContract({ address: credit.address, abi: creditAbi, functionName: 'balanceOf', args: [lender] })
+			.catch(() => 0n),
+		publicClient
+			.readContract({
+				address: credit.address,
+				abi: creditAbi,
+				functionName: 'allowance',
+				args: [lender, LOAN.address]
+			})
+			.catch(() => 0n)
+	]);
+	return { balance: balance as bigint, allowance: allowance as bigint };
+}

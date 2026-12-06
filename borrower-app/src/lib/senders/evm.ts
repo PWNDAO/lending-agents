@@ -109,6 +109,20 @@ export async function connectInjected(
 				throw new StepPendingError(hash, url);
 			}
 		},
+		// eth_signTypedData_v4 is the wallet's own ECDSA key, which is exactly what PWN's isValidSignatureNow expects
+		// for an EOA proposer: no server-side key, and the lender keeps custody of the offer signature.
+		async signTypedData(typed) {
+			// viem types signTypedData from a literal type map; ours is built at runtime in proposal-712.mjs, so the
+			// call is made through a loose shape. The values are pinned to the contract by proposal-712.test.mjs.
+			const signTypedData = client.signTypedData as unknown as (a: Record<string, unknown>) => Promise<Hex>;
+			return signTypedData({
+				account: address,
+				domain: typed.domain,
+				types: typed.types,
+				primaryType: typed.primaryType ?? 'Proposal',
+				message: typed.message
+			});
+		},
 		async recheck(hash) {
 			const url = `${HASHSCAN}/transaction/${hash}`;
 			try {

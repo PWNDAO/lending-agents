@@ -53,11 +53,15 @@ import { agentView } from "./lib/agent-view.mjs";
 import { logFailure, logSettled, parkCall, usageView } from "./lib/usage-log.mjs";
 import { resolveAgent, agentSummary, matchList, adviceTips } from "./lib/matchmaker.mjs";
 import { mapRefresher } from "./lib/map-refresh.mjs";
+import { verifyOffer } from "./lib/pwn.mjs";
+import { clientFor, publish } from "./lib/hcs.mjs";
 
 dotenv.config({ path: new URL("../.env", import.meta.url), quiet: true });
 const D = JSON.parse(fs.readFileSync(new URL("../deployments/hedera-testnet.json", import.meta.url)));
-
 const env = process.env;
+// Which .env role pays to relay a lender's signed offer to HCS. Unset = the relay is off, and the borrower app tells
+// the lender to publish with scripts/offers.mjs instead.
+const OFFERS_PUBLISHER = env.OFFERS_PUBLISHER_ROLE ?? (env.OFFERS_PUBLISHER_ACCOUNT_ID && env.OFFERS_PUBLISHER_PRIVATE_KEY ? "OFFERS_PUBLISHER" : null);
 const PORT = Number(env.PORT ?? 8402);
 const NETWORK = "hedera:testnet";
 const USDC = "0.0.429274"; // Circle testnet USDC, 6 decimals
@@ -380,6 +384,29 @@ app.get("/borrow{/*path}", (req, res) => {
   const page = BORROW_APP + "200.html";
   if (!fs.existsSync(page)) return res.status(404).json({ error: "borrower app not built: cd borrower-app && npm ci && npm run build" });
   res.set("Cache-Control", "no-cache").sendFile(page);
+});
+// Relay a signed offer to the HCS offers topic. A browser wallet can sign an EIP-712 proposal but cannot submit an
+// HCS message (that is a native Hedera transaction, signed by a key). The signature is what makes the offer valid,
+// so the relay only pays the topic fee: it re-verifies the envelope with the same verifyOffer() borrowers use and
+// refuses anything that does not check out, which also means it cannot publish an offer for someone else.
+app.post("/v1/offers", async (req, res) => {
+  if (!OFFERS_PUBLISHER) return res.status(503).json({ error: "offer relay not configured: set OFFERS_PUBLISHER_ACCOUNT_ID/_PRIVATE_KEY" });
+  const m = req.body;
+  if (m?.type !== "pwn.offer") return res.status(400).json({ error: "body must be a pwn.offer envelope" });
+  if (JSON.stringify(m).length > 30_000) return res.status(413).json({ error: "offer too large" });
+  // A relay is a convenience, not an authority: reject what a borrower would reject, so a broken offer never lands
+  // on the topic and gets mirrored into every borrower's list.
+  const problem = await verifyOffer(m);
+  if (problem) return res.status(400).json({ error: problem });
+  try {
+    const client = clientFor(OFFERS_PUBLISHER);
+    const seq = await publish(client, D.offersTopic, m);
+    client.close();
+    console.log(`offer relayed: #${seq} from ${m.proposal.proposer}`);
+    res.json({ seq, topic: D.offersTopic, url: `${baseUrl(req)}/offer/${seq}` });
+  } catch (e) {
+    res.status(502).json({ error: `publish failed: ${e.message}` });
+  }
 });
 app.get("/v1/models", async (req, res) => {
   try {

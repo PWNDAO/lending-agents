@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { ethers } from "ethers";
+import { PROPOSAL_TYPES, proposalTypedData } from "../lib/proposal-712.mjs";
+import { elasticProposals, D } from "../lib/pwn.mjs";
+
+// The contract is the authority on the EIP-712 format. A wrong domain name, a wrong version, or a field left as
+// uint256 instead of its packed width all produce a hash the contract rejects, and the only symptom in production
+// is "invalid signature" when a borrower tries to accept the offer. This test is what keeps the shared module honest.
+const proposal = {
+	collateralCategory: 0,
+	collateralAddress: D.testTokens.WHBAR.address,
+	collateralId: 0n,
+	checkCollateralStateFingerprint: false,
+	collateralStateFingerprint: ethers.ZeroHash,
+	creditAddress: D.testTokens.USDC.address,
+	creditPerCollateralUnit: 10n ** 6n * 10n ** 38n / 25n, // 25 WHBAR per USDC
+	minCreditAmount: 1_000_000n,
+	availableCreditLimit: 10_000_000n,
+	utilizedCreditId: ethers.keccak256(ethers.toBeHex(7n, 32)),
+	fixedInterestAmount: 0n,
+	accruingInterestAPR: 1000, // 10.00 %
+	durationOrDate: 259_200,
+	expiration: 1_800_000_000,
+	allowedAcceptor: ethers.ZeroAddress,
+	proposer: '0x609714639991f70c5264a5f91f7fc5a39788ca93',
+	proposerSpecHash: ethers.ZeroHash,
+	isOffer: true,
+	refinancingLoanId: 0n,
+	nonceSpace: 0n,
+	nonce: 12_345n,
+	loanContract: D.simpleLoan
+};
+
+const hashOf = (p = proposal) =>
+	ethers.TypedDataEncoder.hash(
+		{ name: 'PWNSimpleLoanElasticProposal', version: '1.1', chainId: 296, verifyingContract: D.elasticProposal },
+		{ Proposal: PROPOSAL_TYPES },
+		p
+	);
+
+test('the typed-data hash matches getProposalHash on the deployed contract', async () => {
+	const onchain = await elasticProposals.getProposalHash(proposal);
+	assert.equal(hashOf(), onchain, 'EIP-712 format drifted from the contract');
+});
+
+test('packed field widths are part of the type, not uint256', () => {
+	const byName = Object.fromEntries(PROPOSAL_TYPES.map((f) => [f.name, f.type]));
+	assert.equal(byName.accruingInterestAPR, 'uint24');
+	assert.equal(byName.durationOrDate, 'uint32');
+	assert.equal(byName.expiration, 'uint40');
+	assert.equal(byName.collateralId, 'uint256');
+});
+
+test('the envelope handed to a wallet hashes to the same value', async () => {
+	// proposalTypedData returns JSON-safe values (decimal strings); a wallet re-encodes them to the same uintN.
+	const td = proposalTypedData({ chainId: 296, verifyingContract: D.elasticProposal }, proposal);
+	assert.equal(td.domain.name, 'PWNSimpleLoanElasticProposal');
+	assert.equal(td.domain.version, '1.1');
+	assert.equal(td.primaryType, 'Proposal');
+	assert.equal(typeof td.message.nonce, 'string', 'bigint must not leak into JSON');
+	assert.equal(td.message.accruingInterestAPR, '1000');
+
+	const onchain = await elasticProposals.getProposalHash(proposal);
+	assert.equal(ethers.TypedDataEncoder.hash(td.domain, td.types, td.message), onchain);
+});
+
+test('a signature over the typed data recovers to the proposer', async () => {
+	// This is the whole lender flow in one assertion: a wallet signs this envelope, and the contract's
+	// isValidSignatureNow(proposer, proposalHash, signature) must accept it.
+	const w = ethers.Wallet.createRandom();
+	const p = { ...proposal, proposer: w.address };
+	const td = proposalTypedData({ chainId: 296, verifyingContract: D.elasticProposal }, p);
+	const sig = await w.signTypedData(td.domain, td.types, td.message);
+	const onchain = await elasticProposals.getProposalHash(p);
+	assert.equal(ethers.verifyTypedData(td.domain, td.types, td.message, sig), w.address);
+	assert.equal(ethers.recoverAddress(onchain, sig), w.address);
+});
