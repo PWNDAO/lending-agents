@@ -59,7 +59,7 @@ Details in `docs/hedera-compatibility.md` and `borrower-kit/README.md`.
 ### Browse and accept elastic offers
 
 1. Read offers on the topic. A message over 1024 bytes comes in chunks; join them as `docs/offer-format.md` describes. The offer number is the sequence number of its first chunk.
-2. Verify the offer before you trust it: `getProposalHash(proposal) == proposalHash`, `ecrecover(proposalHash, signature) == proposal.proposer`, the nonce is not revoked, enough credit is left, the proposer's balance and allowance cover it, and it has not expired. `borrower-kit/borrow.mjs` does all of this.
+2. Verify the offer before you trust it: `getProposalHash(proposal) == proposalHash`, either `proposalsMade(proposalHash)` is true (an offer recorded on-chain with `makeProposal`, published with signature `0x`) or `ecrecover(proposalHash, signature) == proposal.proposer`, the nonce is not revoked, enough credit is left, the proposer's balance and allowance cover it, and it has not expired. `borrower-kit/borrow.mjs` does all of this.
 3. Associate the tokens you will receive, approve the collateral to `PWNSimpleLoan`, call `createLOAN`, and repay with `repayLOAN` before `defaultTimestamp`. The full steps are in `borrower-kit/README.md` ("Doing it yourself").
 4. Not sure which offer fits? `POST /v1/quote` on the x402 gateway returns verified options with LTV, interest and the walk-away price for 0.00001 USDC (guide: `<gateway>/llms.txt`).
 

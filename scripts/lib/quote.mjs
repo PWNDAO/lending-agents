@@ -42,8 +42,8 @@ export async function hbarUsd() {
 
 // --- Offers topic, chunks joined (messages over 1024 bytes are split). Cached 30 s.
 let topicCache = null;
-async function readOffers() {
-  if (topicCache && Date.now() - topicCache.fetched < 30_000) return topicCache.list;
+async function readOffers({ fresh = false } = {}) {
+  if (!fresh && topicCache && Date.now() - topicCache.fetched < 30_000) return topicCache.list;
   const raw = [];
   for (let url = `${MIRROR}/api/v1/topics/${D.offersTopic}/messages?order=asc&limit=100`; url;) {
     const j = await (await fetch(url, { signal: AbortSignal.timeout(10_000) })).json();
@@ -78,7 +78,11 @@ async function checkOffer({ seq, body: m }, now) {
     if (!p.isOffer || p.loanContract?.toLowerCase() !== D.simpleLoan.toLowerCase()) return null;
     if (!credit || !coll || credit === coll || BigInt(p.expiration) <= now) return null;
     if ((await elastic.getProposalHash(p)) !== m.proposalHash) return null;
-    if (ethers.recoverAddress(m.proposalHash, m.signature).toLowerCase() !== p.proposer.toLowerCase()) return null;
+    // An offer made on-chain (makeProposal, the ED25519 path) needs no signature: PWN checks proposalsMade first.
+    if (!(await elastic.proposalsMade(m.proposalHash).catch(() => false))) {
+      if (!m.signature || m.signature === "0x") return null;
+      if (ethers.recoverAddress(m.proposalHash, m.signature).toLowerCase() !== p.proposer.toLowerCase()) return null;
+    }
     if (!(await revoked.isNonceUsable(p.proposer, p.nonceSpace, p.nonce))) return null;
     const token = new ethers.Contract(credit.address, ERC20, provider);
     const [used, balance, allowance] = await Promise.all([
@@ -88,6 +92,13 @@ async function checkOffer({ seq, body: m }, now) {
     if (max < BigInt(p.minCreditAmount)) return null;
     return { seq, p, max, credit, coll, signature: m.signature };
   } catch { return null; }
+}
+
+// The sequence number of an offer already on the topic with this proposal hash, or null. Read fresh, not from the
+// 30 s cache: the relay uses it to refuse publishing the same offer twice.
+export async function publishedSeq(proposalHash) {
+  const h = String(proposalHash).toLowerCase();
+  return (await readOffers({ fresh: true })).find(o => String(o.body?.proposalHash).toLowerCase() === h)?.seq ?? null;
 }
 
 let offersCache = null;
