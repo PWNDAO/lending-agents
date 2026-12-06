@@ -32,7 +32,7 @@ The 402 lists two options: USDC first, then HBAR. An x402 client takes the first
 
 ## Retries and privacy
 
-- Send an `Idempotency-Key` header (any unique string, at most 255 characters). Repeating the same request with the same key within 10 minutes returns the first answer with `Idempotency-Replayed: true` and no new payment, even if your client signed a new one. Resending the same `PAYMENT-SIGNATURE` is treated the same way. Same key with a different body: `422`. Same key while the first request still runs: `409`, retry shortly.
+- Send an `Idempotency-Key` header (any unique string, at most 255 characters). Repeating the same request with the same key within 10 minutes returns the first answer with `Idempotency-Replayed: true` and no new payment, even if your client signed a new one. Resending the same `PAYMENT-SIGNATURE` is treated the same way, and so is a fresh payment that carries the same x402 `payment-identifier` id (16-128 characters, `[A-Za-z0-9_-]`; every 402 declares the extension). Same key or id with a different body: `422`. Same key while the first request still runs: `409`, retry shortly.
 - The replayed answer is held only in memory for those 10 minutes, encrypted with a key derived from your Idempotency-Key and request body, so it cannot be read without your request. Nothing is written to disk.
 - Prompts and completions are never logged; only the model, `max_tokens`, price and cost are. OpenRouter is told to route only to providers that do not store or train on your data (`data_collection: deny`), so a few models may answer `502` (not charged).
 

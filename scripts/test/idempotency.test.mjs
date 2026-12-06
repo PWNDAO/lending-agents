@@ -51,3 +51,28 @@ test("unpaid responses are not stored; a concurrent duplicate gets 409", async (
   assert.deepEqual([p1.status, p2.status].sort(), [200, 409]);
   s.close();
 });
+
+// A PAYMENT-SIGNATURE header as x402 clients send it: base64 JSON, with the payment-identifier extension when given.
+const signed = (nonce, id) => Buffer.from(JSON.stringify({ x402Version: 2, payload: { nonce },
+  ...(id && { extensions: { "payment-identifier": { info: { required: false, id } } } }) })).toString("base64");
+
+test("a fresh payment with the same payment-identifier replays the first answer; another body is 422", async () => {
+  const s = await server();
+  const id = "pay_retry_0123456789abcdef";
+  const a = await s.post({ q: 1 }, { "payment-signature": signed("first", id) });
+  const b = await s.post({ q: 1 }, { "payment-signature": signed("second", id) });
+  assert.equal(b.headers.get("idempotency-replayed"), "true");
+  assert.equal(b.headers.get("payment-response"), a.headers.get("payment-response"));
+  assert.equal(s.runs(), 1);
+  assert.equal((await s.post({ q: 2 }, { "payment-signature": signed("third", id) })).status, 422);
+  s.close();
+});
+
+test("an invalid payment-identifier is ignored, so a fresh payment runs again", async () => {
+  const s = await server();
+  await s.post({ q: 1 }, { "payment-signature": signed("first", "short") });
+  const b = await s.post({ q: 1 }, { "payment-signature": signed("second", "short") });
+  assert.equal(b.headers.get("idempotency-replayed"), null);
+  assert.equal(s.runs(), 2);
+  s.close();
+});

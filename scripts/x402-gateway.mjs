@@ -33,6 +33,7 @@ import express from "express";
 import fs from "fs";
 import dotenv from "dotenv";
 import { paymentMiddleware } from "@x402/express";
+import { PAYMENT_IDENTIFIER, declarePaymentIdentifierExtension } from "@x402/extensions/payment-identifier";
 import { HTTPFacilitatorClient, x402ResourceServer } from "@x402/core/server";
 import { ExactHederaScheme } from "@x402/hedera/exact/server";
 import { hbarUsd, offersView, parseQuoteRequest, quote } from "./lib/quote.mjs";
@@ -138,6 +139,7 @@ const resourceServer = new x402ResourceServer([new HTTPFacilitatorClient({ url: 
 
 // The chat price is computed from the request body; the paid retry carries the same body, so it gets the same price.
 const chatUsdAtomic = async (ctx) => {
+  if (isProbe(ctx.adapter.getBody(), ctx.paymentHeader)) return PRICING.minAtomic; // see isProbe
   const r = priceChat(ctx.adapter.getBody(), await loadCatalog(), PRICING);
   if (r.error) throw new Error(r.error); // unreachable: the validator below rejects bad bodies first
   return r.atomic;
@@ -161,6 +163,13 @@ const hbarPrice = (usdAtomicOf) => async (ctx) => {
   const amount = signed && signed * 100n >= tinybars * 97n ? signed : tinybars;
   return { asset: HBAR, amount: String(amount) };
 };
+// An unpaid request with an empty body ({} or none) is a probe for the payment terms, as marketplace verifiers send:
+// it gets the 402 instead of a 400. Any request with content, and every paid one, is validated before payment.
+const isProbe = (body, paymentHeader) => !paymentHeader && (body == null || (typeof body === "object" && !Array.isArray(body) && !Object.keys(body).length));
+const probe = (req) => isProbe(req.body, req.get("payment-signature") ?? req.get("x-payment"));
+// Every paid route declares the payment-identifier extension (optional): a client may put an id in its payment, and
+// a retry with the same id is answered from lib/idempotency.mjs without settling again.
+const extensions = { [PAYMENT_IDENTIFIER]: declarePaymentIdentifierExtension(false) };
 const usdAtomic = (price) => BigInt(Math.round(Number(price.replace("$", "")) * 1e6));
 const QUOTE_USD_ATOMIC = usdAtomic(QUOTE_PRICE);
 // Testnet first (existing clients), then mainnet when a mainnet payTo is configured; USDC or HBAR on each.
@@ -169,20 +178,20 @@ const fixed = (price, description) => ({
     { scheme: "exact", price: hbarPrice(() => usdAtomic(price)), network: NETWORK, payTo: PAY_TO },
     ...(MAINNET_PAY_TO ? [{ scheme: "exact", price, network: MAINNET, payTo: MAINNET_PAY_TO },
       { scheme: "exact", price: hbarPrice(() => usdAtomic(price)), network: MAINNET, payTo: MAINNET_PAY_TO }] : [])],
-  mimeType: "application/json", description,
+  mimeType: "application/json", description, extensions,
 });
 
 const routes = {
   "POST /v1/quote": {
     accepts: [{ scheme: "exact", price: QUOTE_PRICE, network: NETWORK, payTo: PAY_TO },
-      { scheme: "exact", price: hbarPrice(() => QUOTE_USD_ATOMIC), network: NETWORK, payTo: PAY_TO }], mimeType: "application/json",
+      { scheme: "exact", price: hbarPrice(() => QUOTE_USD_ATOMIC), network: NETWORK, payTo: PAY_TO }], mimeType: "application/json", extensions,
     description: "PWN loan quote on Hedera testnet: borrow USDC against HBAR or HBAR against USDC. Live verified offers, LTV, interest, walk-away price, and the command to take the loan.",
   },
   "POST /v1/match": fixed(MATCH_PRICE, "PWN Matchmaker: the agents registered for Hedera that best fit yours, a one-sentence reason each, and how to reach them."),
   "POST /v1/advice": fixed(ADVICE_PRICE, "PWN Matchmaker: how the agent map scores your agent and up to five concrete fixes so other agents find and choose it."),
   "POST /v1/chat/completions": {
     accepts: [{ scheme: "exact", price: chatPrice, network: NETWORK, payTo: PAY_TO },
-      { scheme: "exact", price: hbarPrice(chatUsdAtomic), network: NETWORK, payTo: PAY_TO }], mimeType: "application/json",
+      { scheme: "exact", price: hbarPrice(chatUsdAtomic), network: NETWORK, payTo: PAY_TO }], mimeType: "application/json", extensions,
     description: "OpenAI-compatible chat completion via OpenRouter. Priced per request from the model's token prices: input estimate + max_tokens, plus margin. No streaming.",
   },
 };
@@ -208,7 +217,7 @@ app.get("/", (req, res) => res.json({
   name: "PWN lending agent x402 gateway", network: NETWORK, payTo: PAY_TO, facilitator: FACILITATOR,
   ...(MAINNET_PAY_TO && { mainnet: { routes: ["/v1/match", "/v1/advice"], network: MAINNET, payTo: MAINNET_PAY_TO, facilitator: MAINNET_FACILITATOR, assets: `USDC ${MAINNET_USDC} or HBAR (0.0.0)` } }),
   asset: `USDC ${USDC} (Circle testnet USDC; get some at faucet.circle.com) or HBAR (0.0.0, same USD price at the current rate)`,
-  retries: "send an Idempotency-Key header: a repeat within 10 minutes returns the first response and is not charged again",
+  retries: "send an Idempotency-Key header or an x402 payment-identifier: a repeat within 10 minutes returns the first response and is not charged again",
   privacy: "prompts and completions are not logged; OpenRouter routes only to providers that do not store or train on them",
   endpoints: {
     "POST /v1/quote": { price: QUOTE_PRICE, body: { borrow: "USDC | HBAR", amount: "what you borrow, e.g. \"5\" (or collateral: what you lock)", borrower: "optional 0x address, includes offers reserved for you", explain: "optional bool, adds a short LLM summary" } },
@@ -238,7 +247,7 @@ app.get(["/llms.txt", "/llms.md"], (req, res) => {
   res.type("text/markdown; charset=utf-8").send(LLMS.replace(/\{\{(\w+)\}\}/g, (m, k) => String(v[k] ?? m)));
 });
 const payment = (price, { mainnet = false } = {}) => ({ "x-x402": { version: 2, scheme: "exact", network: NETWORK, assets: { USDC, HBAR: "0.0.0 (tinybars, same USD price at the current rate)" },
-  payTo: PAY_TO, facilitator: FACILITATOR, price, idempotency: "Idempotency-Key header; repeats within 10 minutes replay the first response free",
+  payTo: PAY_TO, facilitator: FACILITATOR, price, idempotency: "Idempotency-Key header or x402 payment-identifier; repeats within 10 minutes replay the first response free",
   ...(mainnet && MAINNET_PAY_TO && { alsoOn: { network: MAINNET, assets: { USDC: MAINNET_USDC, HBAR: "0.0.0" }, payTo: MAINNET_PAY_TO, facilitator: MAINNET_FACILITATOR } }) } });
 const idemHeader = { name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 255 },
   description: "Repeat the same key with the same body within 10 minutes to get the first paid response again without paying. Same key with a different body: 422. While the first request runs: 409." };
@@ -246,7 +255,7 @@ const agentBody = { type: "object", required: ["agent"], properties: {
   agent: { type: "string", description: "Your Hedera account (0.0.x), HOL UAID, or registered name" },
   network: { type: "string", enum: ["testnet", "mainnet"], description: "Which listing, when your account exists on both" } } };
 const error = { description: "Error", content: { "application/json": { schema: { type: "object", properties: { error: { type: "string" } } } } } };
-const paymentRequired = { description: "Payment required. The PAYMENT-REQUIRED header (base64 JSON) states the amount; repeat the identical request with PAYMENT-SIGNATURE. Failed requests (>= 400) are not settled.",
+const paymentRequired = { description: "Payment required. The PAYMENT-REQUIRED header (base64 JSON) states the amount and declares the payment-identifier extension; repeat the identical request with PAYMENT-SIGNATURE. An unpaid empty body ({}) also gets the 402. Failed requests (>= 400) are not settled.",
   headers: { "PAYMENT-REQUIRED": { schema: { type: "string" } } } };
 app.get("/openapi.json", (req, res) => res.json({
   openapi: "3.1.0",
@@ -318,13 +327,15 @@ app.get("/v1/models", async (req, res) => {
 // Retries: replay a paid response for a repeated Idempotency-Key or PAYMENT-SIGNATURE, before any payment step.
 app.post(["/v1/quote", "/v1/match", "/v1/advice", "/v1/chat/completions"], idempotency());
 
-// Validate (and price) before asking for payment, so a bad request gets 400/503 instead of a 402.
-app.post("/v1/quote", (req, res, next) => {
+// Validate (and price) before asking for payment, so a bad request gets 400/503 instead of a 402. An empty unpaid
+// probe skips validation and gets the 402 (see isProbe); its paid retry is validated here like any other request.
+const unlessProbe = (validate) => (req, res, next) => probe(req) ? next() : validate(req, res, next);
+app.post("/v1/quote", unlessProbe((req, res, next) => {
   const q = parseQuoteRequest(req.body);
   if (q.error) return res.status(400).json({ error: q.error });
   req.quote = { ...q, explain: req.body.explain === true };
   next();
-});
+}));
 // The matchmaker's page for people: what it is, a free "is my agent on the map?" lookup, and how to ask for matches.
 app.get("/matchmaker", (req, res) => res.sendFile(new URL("./matchmaker-page/index.html", import.meta.url).pathname, { dotfiles: "allow" }));
 app.get("/matchmaker/pay.mjs", (req, res) => res.type("text/plain").sendFile(new URL("./matchmaker-page/pay.mjs", import.meta.url).pathname, { dotfiles: "allow" }));
@@ -428,7 +439,7 @@ app.get(["/v1/match", "/v1/advice"], (req, res) => {
 });
 
 // Match and advice: find the caller on the map first, so an unknown agent is told so and not charged.
-app.post(["/v1/match", "/v1/advice"], (req, res, next) => {
+app.post(["/v1/match", "/v1/advice"], unlessProbe((req, res, next) => {
   let map;
   try { map = agentMap(); } catch { return res.status(503).json({ error: "agent map unavailable" }); }
   const network = req.body?.network;
@@ -437,8 +448,8 @@ app.post(["/v1/match", "/v1/advice"], (req, res, next) => {
   if (r.error) return res.status(r.status ?? 400).json({ error: r.error });
   req.match = { map, agent: r.agent };
   next();
-});
-app.post("/v1/chat/completions", async (req, res, next) => {
+}));
+app.post("/v1/chat/completions", unlessProbe(async (req, res, next) => {
   if (!env.OPEN_ROUTER_API_KEY) return res.status(503).json({ error: "inference is not configured" });
   let models;
   try { models = await loadCatalog(); } catch (e) { return res.status(503).json({ error: "model catalog unavailable" }); }
@@ -447,7 +458,7 @@ app.post("/v1/chat/completions", async (req, res, next) => {
   if (!budgetAllows(r.estimateUsd)) return res.status(503).json({ error: "daily inference budget used up; try again tomorrow (UTC) or lower max_tokens" });
   req.chat = r;
   next();
-});
+}));
 
 app.use(paymentMiddleware(routes, resourceServer));
 
