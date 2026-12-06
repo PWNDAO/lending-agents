@@ -52,37 +52,5 @@ test("requires an absolute app URL, because a human has to open it", () => {
 	assert.match(String(lendLink(terms, { appUrl: "/ui" }).error), /absolute/);
 });
 
-// The link builder and the page's form must accept and reject the same terms. They now share one validator
-// (scripts/lib/lend-terms.mjs), and this is what would catch a future rule added to only one side.
-test("the link builder and the page's validator agree on every case", async () => {
-	const { termsProblem } = await import("../../borrower-app/src/lib/lend.ts");
-	const matrix = [
-		{ perCredit: "10", min: "1", limit: "1", apr: "15", days: "3", validHours: "24" }, // valid
-		{ perCredit: "16", min: "0.5", limit: "16", apr: "10", days: "30", validHours: "1" }, // valid, other shape
-		{ perCredit: "10", min: "1", limit: "1", apr: "160001", days: "3" }, // apr over max
-		{ perCredit: "10", min: "0", limit: "1", apr: "10", days: "3" }, // min zero
-		{ perCredit: "10", min: "5", limit: "1", apr: "10", days: "3" }, // limit below min
-		{ perCredit: "0", min: "1", limit: "1", apr: "10", days: "3" }, // perCredit zero
-		{ perCredit: "10", min: "1", limit: "1", apr: "10", days: "0" }, // term too short
-		{ perCredit: "10", min: "1", limit: "1", apr: "10", days: "3", validHours: "0" }, // validity too short
-		{ perCredit: "x", min: "1", limit: "1", apr: "10", days: "3" } // not a number
-	];
-	for (const t of matrix) {
-		const days = Number(t.days);
-		const pageVerdict = termsProblem({
-			collateralPerCredit: t.perCredit,
-			aprPercent: t.apr,
-			minCredit: t.min,
-			limit: t.limit,
-			durationSec: days * 86_400,
-			validSec: Number(t.validHours ?? 24) * 3600
-		});
-		const linkVerdict = lendLink(t, { appUrl: APP });
-		// Both reject, or both accept. The messages may differ, the decision must not.
-		assert.equal(
-			pageVerdict !== null,
-			'error' in linkVerdict,
-			`disagree on ${JSON.stringify(t)}: page=${pageVerdict ?? 'ok'} link=${linkVerdict.error ?? 'ok'}`
-		);
-	}
-});
+// The parity check with the page's validator is in borrower-app/src/lib/parity.test.ts: it imports lend.ts, which
+// needs Vite's resolution.

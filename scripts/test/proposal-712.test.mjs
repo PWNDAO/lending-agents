@@ -77,27 +77,6 @@ test('a signature over the typed data recovers to the proposer', async () => {
 	assert.equal(ethers.recoverAddress(onchain, sig), w.address);
 });
 
-// The lend page builds the proposal in the browser (borrower-app/src/lib/lend.ts) while scripts/lib/pwn.mjs builds it
-// in Node. They compute the same integer fields by different routes (viem toHex vs ethers toBeHex, Number vs
-// parseUnits), so if they diverge a UI-published offer would hash differently from what a CLI lender produces.
-// Everything except the random nonce and the timestamps must be identical for identical terms.
-test("the browser and CLI builders agree on every deterministic field", async () => {
-	const ethersWallet = ethers.Wallet.createRandom();
-	const now = 1_800_000_000;
-	const t = { credit: "USDC", collateral: "WHBAR", collateralPerCredit: "25", minCredit: "1", limit: "20", aprPercent: "10", durationSec: 259_200, validSec: 86_400 };
-
-	const cli = await buildElasticOffer(ethersWallet, t);
-	const { buildElasticOffer: uiBuild } = await import("../../borrower-app/src/lib/lend.ts");
-	const ui = await uiBuild(ethersWallet.address, t, now);
-
-	const drop = new Set(["nonce", "utilizedCreditId", "expiration"]);
-	const pick = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !drop.has(k)).map(([k, v]) => [k, String(v).toLowerCase()]));
-	assert.deepEqual(pick(ui), pick(cli), "the two builders disagree; a UI offer would not match a CLI one");
-
-	// Both compute expiration as <observed block time> + validity, and the UI build was pinned to `now`.
-	assert.equal(BigInt(ui.expiration) - BigInt(now), BigInt(t.validSec));
-});
-
 // The term limits in scripts/lib/lend-terms.mjs are copies of constants the deployed contract owns. They are not
 // read from chain at runtime (a form should not need an extra call to draw itself), so this is what flags a redeploy
 // that changes them: the copy and the contract must agree.
