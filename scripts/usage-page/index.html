@@ -6,7 +6,7 @@
 <title>PWN x402 gateway: usage</title>
 <style>
   :root { color-scheme:dark; --bg:#0e1116; --panel:#161b22; --line:#262d36; --grid:#21262d; --text:#e6edf3; --muted:#8b949e;
-    --ok:#3fb950; --bad:#f85149; --accent:#58a6ff; --s1:#338ced; --s2:#e76624; --s3:#00a888; }
+    --ok:#3fb950; --bad:#f85149; --accent:#58a6ff; }
   * { box-sizing:border-box }
   body { margin:0; font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif; background:var(--bg); color:var(--text) }
   a { color:var(--accent); text-decoration:none } a:hover { text-decoration:underline }
@@ -28,14 +28,14 @@
   .tag { display:inline-block; padding:1px 7px; border-radius:5px; font-size:12px; font-weight:600; background:#21262d }
   .ok { color:var(--ok) } .bad { color:var(--bad) }
   .swatch { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px }
-  .legend { display:flex; gap:16px; color:var(--muted); font-size:12px; margin:-4px 0 8px }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 16px; color:var(--muted); font-size:12px; margin:-4px 0 8px }
   .chart { position:relative } .chart svg { display:block; width:100%; overflow:visible }
   .chart text { fill:var(--muted); font-size:11px }
   .tip { position:absolute; pointer-events:none; background:#0b0f14; border:1px solid var(--line); border-radius:6px; padding:6px 9px;
     font-size:12px; white-space:nowrap; display:none; z-index:2; box-shadow:0 4px 14px #0008 }
   .bars .row { display:grid; grid-template-columns:minmax(120px, 38%) 1fr auto; gap:10px; align-items:center; padding:5px 0 }
   .bars .name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-  .bars .track { height:12px; position:relative } .bars .fill { height:100%; background:var(--s1); border-radius:0 4px 4px 0; min-width:2px }
+  .bars .track { height:12px; position:relative } .bars .fill { height:100%; background:var(--accent); border-radius:0 4px 4px 0; min-width:2px }
   .bars .val { color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums }
   .note { color:var(--muted); font-size:12px; margin-top:8px }
   .filters { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px }
@@ -48,8 +48,8 @@
 <header>
   <div>
     <h1>x402 gateway <span class="muted">· usage</span></h1>
-    <div class="sub">Paid LLM inference and loan quotes, settled per request in USDC or HBAR on Hedera testnet.
-      Calls come from the gateway's usage log (model, tokens, our OpenRouter cost); payments are cross-checked on the mirror node.
+    <div class="sub">Paid inference, loan quotes and matchmaking in USDC or HBAR on Hedera.
+      The gateway's usage log records routes and LLM usage. Mirror Node data also includes payments with no matching call record.
       Prompts and completions are never logged.</div>
     <div class="filters" id="range">
       <button data-h="24">24 h</button><button data-h="168">7 days</button><button data-h="720">30 days</button><button data-h="0" class="on">all</button>
@@ -65,7 +65,7 @@
   <section class="panel span12"><h2>At a glance</h2><div class="kpis" id="kpis"></div><div class="note" id="kpiNote"></div></section>
 
   <section class="panel span7"><h2>Paid calls over time</h2>
-    <div class="legend"><span><span class="swatch" style="background:var(--s1)"></span>chat</span><span><span class="swatch" style="background:var(--s2)"></span>quote</span><span><span class="swatch" style="background:var(--s3)"></span>unknown (on-chain only)</span></div>
+    <div class="legend" id="routeLegend"></div>
     <div class="chart" id="timeline"><div class="tip"></div></div></section>
   <section class="panel span5"><h2>Models</h2><div class="bars" id="models"></div><div class="note">Bar: paid calls. Value: calls · charged · our cost.</div></section>
 
@@ -80,8 +80,21 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<":
 const usd = (v, d = 6) => v == null ? "—" : "$" + Number(v).toFixed(d).replace(/0+$/, "").replace(/\.$/, ".00");
 const int = (v) => v == null ? "—" : Number(v).toLocaleString("en-US");
 const when = (iso) => new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-const kind = (c) => c.route === "/v1/chat/completions" ? "chat" : c.route === "/v1/quote" ? "quote" : "unknown";
-const COLORS = { chat: "var(--s1)", quote: "var(--s2)", unknown: "var(--s3)" };
+const routeOf = (c) => c.route && c.route !== "?" ? c.route : null;
+const routes = new Map([
+  ["/v1/chat/completions", { label: "Chat", color: "#338ced" }],
+  ["/v1/quote", { label: "Quote", color: "#e76624" }],
+  ["/v1/match", { label: "Match", color: "#00a888" }],
+  ["/v1/advice", { label: "Advice", color: "#b79af7" }],
+  ["other", { label: "Other routes", color: "#d8b456" }],
+  ["missing", { label: "Route unavailable", color: "#8b949e" }],
+]);
+const routeGroup = (c) => {
+  const route = routeOf(c);
+  return route ? (routes.has(route) ? route : "other") : "missing";
+};
+const withoutLlm = (c) => c.route === "/v1/match" || c.route === "/v1/advice" || (c.route === "/v1/quote" && c.costUsd === 0);
+const costOf = (c) => c.costUsd ?? (withoutLlm(c) ? 0 : null);
 let data = null, hours = 0;
 
 $("range").addEventListener("click", (e) => {
@@ -98,19 +111,21 @@ function render() {
   const paid = calls.filter(c => c.status === "paid");
   const failed = calls.filter(c => c.status === "failed");
   const charged = paid.reduce((s, c) => s + (c.chargedUsd ?? 0), 0);
-  const known = paid.filter(c => c.costUsd != null);
-  const cost = known.reduce((s, c) => s + c.costUsd, 0);
+  const known = paid.filter(c => costOf(c) != null);
+  const cost = known.reduce((s, c) => s + costOf(c), 0);
   const chargedKnown = known.reduce((s, c) => s + (c.chargedUsd ?? 0), 0);
   const tokens = paid.reduce((s, c) => s + (c.promptTokens ?? 0) + (c.completionTokens ?? 0), 0);
   const payers = new Set(paid.map(c => c.payer));
   const b = data.budget;
   $("kpis").innerHTML = [
-    [int(paid.length), "paid calls"], [usd(charged, 4), "charged (USDC)"], [usd(cost, 4), "our LLM cost (OpenRouter)"],
+    [int(paid.length), "paid calls"], [usd(charged, 4), "charged (USD equivalent)"], [usd(cost, 4), "our LLM cost (OpenRouter)"],
     [usd(chargedKnown - cost, 4), "margin on calls with known cost"], [int(tokens), "tokens (in + out)"], [int(payers.size), "payers"],
     [int(failed.length), "failed, not charged"], [usd(b.spentTodayUsd, 4) + " / $" + b.dailyLlmUsd, "LLM spend today / cap"],
   ].map(([v, l]) => `<div class="kpi"><b>${v}</b><span>${l}</span></div>`).join("");
-  const unknownCost = paid.length - known.length;
-  $("kpiNote").textContent = (unknownCost ? `${unknownCost} paid calls predate the usage log, so their model and cost are unknown. ` : "")
+  const chainOnly = paid.filter(c => c.fromChainOnly).length;
+  const missingCost = paid.length - known.length;
+  $("kpiNote").textContent = (chainOnly ? `Payments without a matching gateway record: ${chainOnly}. ` : "")
+    + (missingCost ? `Payments without cost data: ${missingCost}. ` : "")
     + (data.logFile !== "persistent" ? "Usage log is in memory only on this instance: details reset on redeploy. " : "")
     + (data.chainError ? `Mirror node unavailable (${data.chainError}). ` : "");
 
@@ -123,15 +138,25 @@ function render() {
 function timeline(paid, from) {
   const el = $("timeline"), tip = el.querySelector(".tip");
   el.querySelector("svg")?.remove();
+  const active = new Set(paid.map(routeGroup));
+  const series = [...routes].filter(([key]) => active.has(key));
+  $("routeLegend").innerHTML = series.map(([, { label, color }]) =>
+    `<span><span class="swatch" style="background:${color}"></span>${label}</span>`).join("");
   if (!paid.length) { tip.insertAdjacentHTML("beforebegin", ""); el.insertAdjacentHTML("afterbegin", `<svg height="40"><text x="0" y="20">No paid calls in this range.</text></svg>`); return; }
   const first = Math.min(...paid.map(c => Date.parse(c.at)));
   const start = Math.max(from || first, first), span = Date.now() - start;
   const step = span <= 6 * 3600e3 ? 15 * 60e3 : span <= 3 * 86400e3 ? 3600e3 : 86400e3;
   const t0 = Math.floor(start / step) * step, n = Math.max(1, Math.ceil((Date.now() - t0) / step));
-  const bins = Array.from({ length: n }, (_, i) => ({ t: t0 + i * step, chat: 0, quote: 0, unknown: 0, usd: 0 }));
-  for (const c of paid) { const bin = bins[Math.min(n - 1, Math.floor((Date.parse(c.at) - t0) / step))]; bin[kind(c)]++; bin.usd += c.chargedUsd ?? 0; }
+  const bins = Array.from({ length: n }, (_, i) => ({ t: t0 + i * step, counts: {}, total: 0, usd: 0 }));
+  for (const c of paid) {
+    const bin = bins[Math.min(n - 1, Math.floor((Date.parse(c.at) - t0) / step))];
+    const key = routeGroup(c);
+    bin.counts[key] = (bin.counts[key] ?? 0) + 1;
+    bin.total++;
+    bin.usd += c.chargedUsd ?? 0;
+  }
   const W = el.clientWidth || 600, H = 190, L = 28, B = 22, top = 8;
-  const max = Math.max(1, ...bins.map(x => x.chat + x.quote + x.unknown));
+  const max = Math.max(1, ...bins.map(x => x.total));
   const bw = (W - L) / n, y = (v) => top + (H - top - B) * (1 - v / max);
   const ticks = [...new Set([0, Math.ceil(max / 2), max])];
   let s = ticks.map(v => `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`).join("");
@@ -140,11 +165,12 @@ function timeline(paid, from) {
   bins.forEach((x, i) => {
     const bx = L + i * bw + Math.min(2, bw * .1), w = Math.max(1, bw - Math.min(4, bw * .2));
     let acc = 0;
-    for (const k of ["chat", "quote", "unknown"]) {
-      if (!x[k]) continue;
-      const y1 = y(acc + x[k]), y0 = y(acc), h = Math.max(1, y0 - y1 - (acc ? 2 : 0));
-      s += `<rect x="${bx}" y="${y1}" width="${w}" height="${h}" rx="${Math.min(3, w / 2)}" fill="${COLORS[k]}"/>`;
-      acc += x[k];
+    for (const [key, { color }] of series) {
+      const count = x.counts[key];
+      if (!count) continue;
+      const y1 = y(acc + count), y0 = y(acc), h = Math.max(1, y0 - y1 - (acc ? 2 : 0));
+      s += `<rect x="${bx}" y="${y1}" width="${w}" height="${h}" rx="${Math.min(3, w / 2)}" fill="${color}"/>`;
+      acc += count;
     }
     s += `<rect class="hit" data-i="${i}" x="${L + i * bw}" y="${top}" width="${bw}" height="${H - top - B}" fill="transparent"/>`;
     if (i % every === 0) s += `<text x="${L + i * bw + bw / 2}" y="${H - 6}" text-anchor="middle">${new Date(x.t).toLocaleString("en-GB", fmt)}</text>`;
@@ -153,8 +179,9 @@ function timeline(paid, from) {
   el.querySelector("svg").addEventListener("mousemove", (e) => {
     const r = e.target.closest(".hit"); if (!r) { tip.style.display = "none"; return; }
     const x = bins[r.dataset.i], box = el.getBoundingClientRect();
+    const counts = series.filter(([key]) => x.counts[key]).map(([key, { label }]) => `${label} ${x.counts[key]}`).join(" · ");
     tip.innerHTML = `<b>${new Date(x.t).toLocaleString("en-GB", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</b><br>`
-      + `chat ${x.chat} · quote ${x.quote}${x.unknown ? ` · unknown ${x.unknown}` : ""}<br>charged ${usd(x.usd)}`;
+      + `${counts || "No paid calls"}<br>charged ${usd(x.usd)}`;
     tip.style.display = "block";
     tip.style.left = Math.min(e.clientX - box.left + 12, box.width - tip.offsetWidth) + "px";
     tip.style.top = (e.clientY - box.top - 10) + "px";
@@ -165,10 +192,11 @@ function timeline(paid, from) {
 function groupModels(paid) {
   const m = new Map();
   for (const c of paid) {
-    const k = c.model ?? (kind(c) === "quote" ? "(quote, no LLM)" : "(unknown, before usage log)");
+    const k = c.model ?? (withoutLlm(c) ? "(no LLM)" : "(model unavailable)");
     const g = m.get(k) ?? { model: k, calls: 0, charged: 0, cost: 0, costKnown: 0, pin: 0, pout: 0, last: c.at };
     g.calls++; g.charged += c.chargedUsd ?? 0; g.pin += c.promptTokens ?? 0; g.pout += c.completionTokens ?? 0;
-    if (c.costUsd != null) { g.cost += c.costUsd; g.costKnown++; }
+    const cost = costOf(c);
+    if (cost != null) { g.cost += cost; g.costKnown++; }
     if (c.at > g.last) g.last = c.at;
     m.set(k, g);
   }
@@ -198,11 +226,11 @@ function callTable(calls) {
   $("callsNote").textContent = `· latest ${Math.min(calls.length, 200)} of ${calls.length}`;
   $("calls").innerHTML = `<tr><th>Time</th><th>Route</th><th>Model</th><th class="r">Tokens in/out</th><th class="r">Charged</th><th class="r">Our cost</th><th>Payer</th><th>Payment</th></tr>`
     + calls.slice(0, 200).map(c => `<tr><td>${when(c.at)}</td>
-      <td><span class="tag" style="color:${c.status === "failed" ? "var(--bad)" : "var(--text)"}">${c.status === "failed" ? "failed" : kind(c)}</span></td>
+      <td><span class="tag">${esc(routeOf(c) ?? (c.fromChainOnly ? "On-chain only" : "Route unavailable"))}</span>${c.status === "failed" ? ' <span class="bad">failed</span>' : ""}</td>
       <td class="mono wrap">${esc(c.model ?? "—")}${c.error ? `<div class="bad">${esc(c.error)}</div>` : ""}</td>
       <td class="r">${c.promptTokens != null ? int(c.promptTokens) + " / " + int(c.completionTokens) : "—"}</td>
       <td class="r">${c.status === "paid" ? (c.asset === "HBAR" ? c.amount + " HBAR" : usd(c.chargedUsd)) : "not charged"}</td>
-      <td class="r">${c.costUsd != null ? usd(c.costUsd) : "—"}</td>
+      <td class="r">${usd(costOf(c))}</td>
       <td class="mono">${esc(c.payer ?? "—")}</td>
       <td>${c.link ? `<a href="${esc(c.link)}" target="_blank">HashScan</a>` : c.tx ? `<span class="muted mono">${esc(c.tx)}</span>` : "—"}</td></tr>`).join("");
 }
