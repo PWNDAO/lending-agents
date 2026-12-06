@@ -23,12 +23,13 @@ export function lendLink(t, { appUrl } = {}) {
 	const collateral = tokenName(t.collateral ?? 'HBAR');
 	if (!credit) return { error: `credit must be USDC or HBAR, got ${JSON.stringify(t.credit)}` };
 	if (!collateral) return { error: `collateral must be USDC or HBAR, got ${JSON.stringify(t.collateral)}` };
-	if (credit === collateral) return { error: 'credit and collateral must be different tokens' };
 
 	const days = Number(t.days ?? 3);
 	const validHours = Number(t.validHours ?? 24);
 	// Same validator the page runs, so the link and the form agree by construction rather than by convention.
 	const problem = termsProblem({
+		credit,
+		collateral,
 		collateralPerCredit: t.perCredit,
 		aprPercent: t.apr,
 		minCredit: t.min,

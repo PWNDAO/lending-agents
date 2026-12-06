@@ -45,6 +45,18 @@ test("refuses terms the contract or the form would reject", () => {
 	bad({ validHours: "0" }, /stay valid for at least/);
 	bad({ credit: "USDC", collateral: "USDC" }, /different tokens/);
 	bad({ credit: "ETH" }, /USDC or HBAR/);
+	// Amounts finer than the token would pass here and only fail at build time, after the wallet's approve ran.
+	bad({ credit: "USDC", collateral: "HBAR", min: "0.0000001", limit: "1" }, /at most 6 decimals for USDC/);
+	bad({ credit: "HBAR", collateral: "USDC", limit: "1.000000001" }, /at most 8 decimals for HBAR/);
+	bad({ credit: "HBAR", collateral: "USDC", perCredit: "0.0650001" }, /at most 6 decimals for USDC/);
+	bad({ apr: "4.005" }, /at most 2 decimals/);
+	// Above 1e9 s PWN reads durationOrDate as a unix timestamp: 12,000 days would default in 2002.
+	bad({ days: "12000" }, /at most 11574 days/);
+});
+
+test("accepts the finest amounts each token can hold", () => {
+	assert.ok(lendLink({ ...terms, credit: "USDC", collateral: "HBAR", min: "0.000001", limit: "0.5", perCredit: "27.12345678" }, { appUrl: APP }).url);
+	assert.ok(lendLink({ ...terms, apr: "4.25", days: "11574" }, { appUrl: APP }).url);
 });
 
 test("requires an absolute app URL, because a human has to open it", () => {

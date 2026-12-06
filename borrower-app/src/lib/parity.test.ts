@@ -10,7 +10,8 @@ import { lendLink } from '../../../scripts/lib/lend-link.mjs';
 describe('link builder and lend page', () => {
 	// They share one validator (scripts/lib/lend-terms.mjs); this catches a future rule added to only one side.
 	it('accept and reject the same terms', () => {
-		const matrix = [
+		type Row = { perCredit: string; min: string; limit: string; apr: string; days: string; validHours?: string; credit?: string; collateral?: string };
+		const matrix: Row[] = [
 			{ perCredit: '10', min: '1', limit: '1', apr: '15', days: '3', validHours: '24' }, // valid
 			{ perCredit: '16', min: '0.5', limit: '16', apr: '10', days: '30', validHours: '1' }, // valid, other shape
 			{ perCredit: '10', min: '1', limit: '1', apr: '160001', days: '3' }, // apr over max
@@ -19,10 +20,20 @@ describe('link builder and lend page', () => {
 			{ perCredit: '0', min: '1', limit: '1', apr: '10', days: '3' }, // perCredit zero
 			{ perCredit: '10', min: '1', limit: '1', apr: '10', days: '0' }, // term too short
 			{ perCredit: '10', min: '1', limit: '1', apr: '10', days: '3', validHours: '0' }, // validity too short
-			{ perCredit: 'x', min: '1', limit: '1', apr: '10', days: '3' } // not a number
+			{ perCredit: 'x', min: '1', limit: '1', apr: '10', days: '3' }, // not a number
+			{ perCredit: '10', min: '1', limit: '1', apr: '10', days: '3', credit: 'USDC', collateral: 'USDC' }, // same token
+			{ perCredit: '10', min: '0.0000001', limit: '1', apr: '10', days: '3', credit: 'USDC' }, // finer than USDC
+			{ perCredit: '0.0650001', min: '1', limit: '2', apr: '4', days: '7', credit: 'HBAR', collateral: 'USDC' }, // rate finer than USDC
+			{ perCredit: '10', min: '1', limit: '1', apr: '4.005', days: '3' }, // APR finer than the contract stores
+			{ perCredit: '10', min: '1', limit: '1', apr: '10', days: '12000' } // term past 1e9 s, read as a date
 		];
 		for (const t of matrix) {
+			const credit = t.credit ?? 'HBAR';
+			const collateral = t.collateral ?? 'USDC';
+			// The page's selects hold WHBAR for HBAR; the link uses HBAR. Both name the same token.
 			const page = termsProblem({
+				credit: credit === 'HBAR' ? 'WHBAR' : credit,
+				collateral: collateral === 'HBAR' ? 'WHBAR' : collateral,
 				collateralPerCredit: t.perCredit,
 				aprPercent: t.apr,
 				minCredit: t.min,
@@ -30,7 +41,7 @@ describe('link builder and lend page', () => {
 				durationSec: Number(t.days) * 86_400,
 				validSec: Number(t.validHours ?? 24) * 3600
 			});
-			const link = lendLink(t, { appUrl: 'https://gateway.example/ui' });
+			const link = lendLink({ ...t, credit, collateral }, { appUrl: 'https://gateway.example/ui' });
 			// Both reject, or both accept. The messages may differ, the decision must not.
 			expect('error' in link, `disagree on ${JSON.stringify(t)}: page=${page ?? 'ok'} link=${'error' in link ? link.error : 'ok'}`).toBe(
 				page !== null

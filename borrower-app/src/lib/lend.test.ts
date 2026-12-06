@@ -45,7 +45,7 @@ describe('elastic offer terms', () => {
 	});
 
 	it('rejects more decimals than the token has', async () => {
-		await expect(buildElasticOffer(proposer, { ...terms, minCredit: '1.0000001' }, NOW)).rejects.toThrow(/6-decimal amount/);
+		await expect(buildElasticOffer(proposer, { ...terms, minCredit: '1.0000001' }, NOW)).rejects.toThrow(/at most 6 decimals for USDC/);
 	});
 });
 
