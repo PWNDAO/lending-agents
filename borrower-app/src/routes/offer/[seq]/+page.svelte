@@ -17,9 +17,13 @@
 	import Problem from '#lib/ui/Problem.svelte';
 
 	const seq = Number(page.params.seq);
+	// Links put the query inside the hash (`#/offer/24?amount=5`), where page.url.searchParams does not see it under
+	// hash routing; a query before the hash works too.
+	const hashQuery = new URLSearchParams(page.url.hash.split('?')[1] ?? '');
+	const param = (k: string) => page.url.searchParams.get(k) ?? hashQuery.get(k);
 	// A link may name the topic to read the offer from, so it works whatever app default this build has.
-	const topic = page.url.searchParams.get('topic') ?? undefined;
-	let amountInput = $state(page.url.searchParams.get('amount') ?? '');
+	const topic = param('topic') ?? undefined;
+	let amountInput = $state(param('amount') ?? '');
 	let keepWhbar = $state(false);
 	let copied = $state(false);
 	let data = $state(fetchOffers(topic));
@@ -70,6 +74,14 @@
 		const id = run?.results.map((r) => loanCreatedFrom(r.logs)).findLast((x) => x !== null) ?? null;
 		if (id === null) notice = 'All steps are done.';
 		else open = { id, dueBy: new Date(Date.now() + o.proposal.durationOrDate * 1000) };
+	}
+
+	// After a failure: once the loan is open, only the steps after it are sent again (a fresh plan would open a
+	// second loan); before that, the offer and balances are re-read and the plan rebuilt.
+	async function tryAgain(o: LiveOffer) {
+		if (run && run.results.some((r) => loanCreatedFrom(r.logs) !== null)) {
+			if ((await run.resume()) === 'done') finished(o);
+		} else reset();
 	}
 
 	async function start(amount: bigint) {
@@ -300,7 +312,7 @@
 										<Corners />{phase === 'starting' ? 'Checking the offer…' : 'Start'}
 									</button>
 								{:else if phase === 'failed'}
-									<button onclick={reset} class="btn btn-primary blueprint btn-big" style="margin-top:20px"><Corners />Try again</button>
+									<button onclick={() => tryAgain(o)} class="btn btn-primary blueprint btn-big" style="margin-top:20px"><Corners />Try again</button>
 								{:else if phase === 'done' && open}
 									<button
 										onclick={() => {

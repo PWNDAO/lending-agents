@@ -1,6 +1,6 @@
 import { UserRejectedRequestError } from 'viem';
 import { wallet } from './wallet.svelte.js';
-import { StepPendingError, type Sender, type Sent, type Step } from './steps.js';
+import { StepFailedError, StepPendingError, type Sender, type Sent, type Step } from './steps.js';
 
 export type ItemStatus = 'waiting' | 'confirm' | 'submitted' | 'done' | 'failed' | 'pending';
 export type Item = {
@@ -32,14 +32,33 @@ export class Run {
 			const sent = await this.sender.recheck(item.id!);
 			if (sent === 'pending') return 'pending';
 			item.status = 'done';
+			item.error = undefined;
 			item.url = sent.url;
 			this.results.push(sent);
 		} catch (e) {
+			// Only a result the network reported is a failure; a read error leaves the step pending, to check again.
+			if (!(e instanceof StepFailedError)) {
+				item.error = shortMessage(e);
+				return 'pending';
+			}
 			item.status = 'failed';
-			item.error = (e as Error).message;
+			item.error = e.message;
+			if (e.url) item.url = e.url;
 			return 'failed';
 		}
 		return this.runFrom(i + 1);
+	}
+
+	// Sends again from the failed step on, keeping the steps already done. Starting the plan over instead would resend
+	// a createLOAN or repayLOAN that already went through when only a later step (an unwrap) failed.
+	async resume(): Promise<'done' | 'failed' | 'pending'> {
+		const i = this.items.findIndex((x) => x.status === 'failed');
+		if (i < 0) return this.items.some((x) => x.status === 'pending') ? 'pending' : 'done';
+		for (const item of this.items.slice(i)) {
+			item.status = 'waiting';
+			item.error = undefined;
+		}
+		return this.runFrom(i);
 	}
 
 	// Runs the steps in order from `from`, stopping at the first one that does not reach `done`. A pending step is

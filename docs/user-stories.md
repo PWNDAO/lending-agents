@@ -145,7 +145,7 @@ Every surface above assumes a coding agent or a terminal. E1 closed that gap for
 - **Wallets:** browser extensions over EIP-1193 (MetaMask, or HashPack's EVM provider) for ECDSA accounts; HashPack or Kabila over WalletConnect for any account type, mobile included. The key never leaves the wallet, and the gateway signs nothing.
 - **What it replaced:** the hosted accept page, and with it the terminal and the pasted private key. The `ScheduleCreate` / `RETURN_BYTES` research in [`hedera-tx-proposal.md`](./hedera-tx-proposal.md) turned out not to be needed: the browser builds `createLOAN` itself, and the signature over the offer comes from the lender.
 - **Verified:** the encoder reproduces two real `borrower-kit` loans byte for byte; the page renders offer 24's terms against live chain state; the offers list, loan list and both wallet routes work in a browser against an EIP-1193 test double.
-- **Not verified:** a funded ECDSA account borrowing and repaying for real. That is the one check left, and it is also the first live test of the HTS USDC allowance the app grants.
+- **Not verified:** a funded ECDSA account borrowing and repaying for real. That is the one check left, and it is also the first live test of the Hedera Token Service (HTS) USDC allowance the app grants.
 - **Done when:** a non-technical user with a HashPack wallet borrows without touching a terminal.
 
 ### E2. Approve a large loan from a wallet — **not built**

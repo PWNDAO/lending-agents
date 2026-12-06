@@ -87,6 +87,34 @@ describe('Run', () => {
 		expect(run.items[0].error).toBe('failed on Hedera');
 	});
 
+	it('a read error on recheck keeps the step pending instead of failing it', async () => {
+		const s = { ...senderThat(() => 'pending'), recheck: async () => Promise.reject(new Error('mirror node 503')) };
+		wallet.sender = s;
+		const run = new Run(s);
+		expect(await run.start([step('a')])).toBe('pending');
+		expect(await run.recheck()).toBe('pending');
+		expect(run.items[0].status).toBe('pending');
+	});
+
+	it('resume sends only the failed step and those after it', async () => {
+		let fail = true;
+		const sentLabels: string[] = [];
+		const s = senderThat((label) => {
+			if (label === 'b' && fail) {
+				fail = false;
+				return new Error('User rejected the request.');
+			}
+			sentLabels.push(label);
+			return sent(label);
+		});
+		wallet.sender = s;
+		const run = new Run(s);
+		expect(await run.start([step('a'), step('b')])).toBe('failed');
+		expect(await run.resume()).toBe('done');
+		expect(sentLabels).toEqual(['a', 'b']);
+		expect(run.results.map((r) => r.id)).toEqual(['a', 'b']);
+	});
+
 	it('refuses to run once the app has switched to another wallet', async () => {
 		const run = new Run(sender);
 		wallet.sender = senderThat((label) => sent(label));

@@ -55,7 +55,7 @@ and prints the `gh release create` command; it publishes nothing itself.
 |`src/lib/runner.svelte.ts`|Runs the steps in order. A step whose result is unknown stays `pending` and is never resent, so a second `createLOAN` cannot open a second loan.|
 
 `src/lib/fixtures/golden-loans.json` records two `createLOAN` calls that `borrower-kit` actually sent
-(loans #8 and #9, with their HCS offers). The tests assert that the encoder reproduces both byte for
+(loans #8 and #9, with their Hedera Consensus Service (HCS) offers). The tests assert that the encoder reproduces both byte for
 byte, so a refactor that changes the calldata fails before it reaches a wallet.
 
 ## Notes
@@ -64,5 +64,5 @@ byte, so a refactor that changes the calldata fails before it reaches a wallet.
   imported. The package root and `dist/reown` pull in `ethers` and AppKit, which this app does not use.
 - `@hiero-ledger/sdk` is pinned to the version `hedera-wallet-connect` 2.1.3 expects: its `DAppSigner`
   builds the SDK's `Transaction` objects.
-- USDC is an HTS token, so its allowance is a native `AccountAllowanceApproveTransaction`; WHBAR is an
+- USDC is a Hedera Token Service (HTS) token, so its allowance is a native `AccountAllowanceApproveTransaction`; WHBAR is an
   ERC-20 contract, so its allowance is an ERC-20 `approve` call.

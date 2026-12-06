@@ -17,6 +17,7 @@ import { toNativeTx } from './native-tx.js';
 // Only the dist/lib entry points are imported: dist/reown pulls in ethers and AppKit, which this app does not use.
 const KEY = 'borrow.wallet';
 let connector: DAppConnector | null = null;
+let sessionDeleted: (() => void) | null = null;
 
 export async function initConnector(): Promise<DAppConnector> {
 	if (connector) return connector;
@@ -60,6 +61,9 @@ export async function connectWalletConnect({
 	const accountId = signer.getAccountId().toString();
 	const account: Account | null = await mirrorAccount(accountId);
 	if (!account) throw new Error(`account ${accountId} not found on Hedera testnet`);
+	// One listener at a time, however often the app reconnects.
+	if (sessionDeleted) c.walletConnectClient?.off('session_delete', sessionDeleted);
+	sessionDeleted = onDisconnect;
 	c.walletConnectClient?.on('session_delete', onDisconnect);
 	localStorage[KEY] = JSON.stringify({ route: 'walletconnect' });
 
@@ -75,15 +79,22 @@ export async function connectWalletConnect({
 			const resp = await tx.executeWithSigner(signer);
 			const id = resp.transactionId.toString();
 			onSubmitted(id);
-			const r = await waitMirrorResult(id);
-			if (r === 'pending') throw new StepPendingError(id);
-			if (r.result !== 'SUCCESS')
-				throw new StepFailedError(`${step.label}: ${r.result}`, `${HASHSCAN}/transaction/${r.timestamp}`);
-			return {
-				id,
-				url: `${HASHSCAN}/transaction/${r.timestamp}`,
-				logs: await contractLogs(id)
-			};
+			// Submitted already: a mirror-node error leaves the result unknown, so it is pending, never failed (a step
+			// reported failed could be resent, and a second createLOAN opens a second loan).
+			try {
+				const r = await waitMirrorResult(id);
+				if (r === 'pending') throw new StepPendingError(id);
+				if (r.result !== 'SUCCESS')
+					throw new StepFailedError(`${step.label}: ${r.result}`, `${HASHSCAN}/transaction/${r.timestamp}`);
+				return {
+					id,
+					url: `${HASHSCAN}/transaction/${r.timestamp}`,
+					logs: await contractLogs(id)
+				};
+			} catch (e) {
+				if (e instanceof StepFailedError || e instanceof StepPendingError) throw e;
+				throw new StepPendingError(id);
+			}
 		},
 		async recheck(id) {
 			const r = await mirrorResult(id);

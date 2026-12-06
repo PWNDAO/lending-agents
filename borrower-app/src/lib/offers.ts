@@ -18,7 +18,7 @@ import {
 	utilizedAbi
 } from './config.js';
 import { hbarUsd, mirror, publicClient } from './chain.js';
-import { tokenOf, type LiveOffer, type OffersData, type Proposal } from './pwn.js';
+import { tokenByAddress, tokenOf, type LiveOffer, type OffersData, type Proposal } from './pwn.js';
 import type { Hex } from './steps.js';
 type Chunk = {
 	sequence_number: number;
@@ -26,7 +26,7 @@ type Chunk = {
 	message: string;
 	chunk_info?: { total: number; number: number; initial_transaction_id: { account_id: string; transaction_valid_start: string } };
 };
-type OfferMessage = { proposal: Proposal; signature: Hex };
+type OfferMessage = { chainId?: number; proposalContract?: string; proposal: Proposal; signature: Hex };
 
 // Every message on the topic, with chunked ones rejoined: a long offer travels as several messages.
 async function readMessages(topic: string): Promise<{ seq: number; body: OfferMessage }[]> {
@@ -52,9 +52,9 @@ async function readMessages(topic: string): Promise<{ seq: number; body: OfferMe
 	for (const parts of groups.values()) {
 		if (parts.length < (parts[0].chunk_info?.total ?? 1)) continue; // still being written
 		parts.sort((a, b) => (a.chunk_info?.number ?? 1) - (b.chunk_info?.number ?? 1));
-		const text = parts
-			.map((p) => new TextDecoder().decode(Uint8Array.from(atob(p.message), (c) => c.charCodeAt(0))))
-			.join('');
+		// Join the bytes before decoding, as the gateway does: a multi-byte character can straddle two chunks.
+		const bytes = Uint8Array.from(parts.flatMap((p) => Array.from(atob(p.message), (c) => c.charCodeAt(0))));
+		const text = new TextDecoder().decode(bytes);
 		try {
 			const body = JSON.parse(text);
 			if (body?.type === 'pwn.offer') out.push({ seq: parts[0].sequence_number, body });
@@ -68,13 +68,15 @@ async function readMessages(topic: string): Promise<{ seq: number; body: OfferMe
 // One offer, verified on-chain and by signature, or null.
 async function checkOffer(seq: number, body: OfferMessage): Promise<LiveOffer | null> {
 	try {
+		if (body.chainId !== 296 || body.proposalContract?.toLowerCase() !== ELASTIC.toLowerCase()) return null;
 		const p = body.proposal;
 		if (BigInt(p.expiration) <= BigInt(Math.floor(Date.now() / 1000))) return null;
 		if (!p.isOffer || p.loanContract.toLowerCase() !== LOAN.address.toLowerCase()) return null;
-		const usdc = tokenOf('USDC').address.toLowerCase();
-		const credit = tokenOf(p.creditAddress.toLowerCase() === usdc ? 'USDC' : 'WHBAR');
-		const coll = tokenOf(p.collateralAddress.toLowerCase() === usdc ? 'USDC' : 'WHBAR');
-		if (credit === coll) return null;
+		// Only the two known tokens, exactly as quote.mjs: a topic is open to anyone, and an unknown token must not
+		// pass as WHBAR.
+		const credit = tokenByAddress(p.creditAddress);
+		const coll = tokenByAddress(p.collateralAddress);
+		if (!credit || !coll || credit === coll) return null;
 
 		const hash = (await publicClient.readContract({
 			address: ELASTIC,
@@ -169,9 +171,12 @@ export async function fetchOffers(topic = OFFERS_TOPIC): Promise<OffersData> {
 			: null;
 	if (hosted) return hosted;
 	const local = await offersFromTopic(topic);
-	// Where this build lives, without a trailing slash. resolve() below adds the route, and under hash routing it
-	// returns '#/offer/24', so a link opens in either build without assuming where the file sits.
-	const app = new URL('.', location.href).href.replace(/\/$/, '');
+	// Where this build lives: the page's own URL without its query and hash, so the single file keeps its file name
+	// (resolving '.' would drop it and link to the folder). resolve() below adds the route as '#/offer/24'.
+	const here = new URL(location.href);
+	here.search = '';
+	here.hash = '';
+	const app = here.href;
 	return {
 		...local,
 		app,
@@ -181,8 +186,8 @@ export async function fetchOffers(topic = OFFERS_TOPIC): Promise<OffersData> {
 			const amount = min < max ? min : max;
 			return {
 				...o,
-				// resolve() returns '#/offer/24' under hash routing and '/borrow/offer/24' when served, so the same
-				// code produces a link that opens in either build.
+				// Both builds use hash routing, so resolve() returns '#/offer/24'. The query goes inside the hash, as in
+				// the gateway's links; the offer page reads it from there.
 				open: `${app}${resolve('/offer/[seq]', { seq: String(o.offer) })}?topic=${topic}&amount=${formatUnits(amount, tokenOf(o.credit).decimals)}`
 			};
 		})

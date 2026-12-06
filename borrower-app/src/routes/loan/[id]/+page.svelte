@@ -85,6 +85,13 @@
 		await r.start(plan.steps);
 	}
 
+	// After a failure: steps already done (a repayLOAN, a wrap) are kept and only the rest is sent again. With nothing
+	// done yet, the plan is rebuilt from the review.
+	async function tryAgain() {
+		if (run?.items.some((i) => i.status === 'done')) await run.resume();
+		else run = null;
+	}
+
 	function closeSheet() {
 		const finished = phase !== 'review';
 		sheet = null;
@@ -299,7 +306,7 @@
 			{#if phase === 'review'}
 				<button onclick={start} class="btn btn-primary blueprint btn-big" style="margin-top:20px"><Corners />Start repayment</button>
 			{:else if phase === 'failed'}
-				<button onclick={() => (run = null)} class="btn btn-primary blueprint btn-big" style="margin-top:20px"><Corners />Try again</button>
+				<button onclick={tryAgain} class="btn btn-primary blueprint btn-big" style="margin-top:20px"><Corners />Try again</button>
 			{:else if phase === 'done'}
 				<button onclick={closeSheet} class="btn btn-primary blueprint btn-big" style="margin-top:20px"><Corners />Done</button>
 			{/if}

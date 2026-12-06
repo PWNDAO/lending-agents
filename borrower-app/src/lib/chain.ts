@@ -1,6 +1,6 @@
 import { createPublicClient, decodeEventLog, http, type Abi } from 'viem';
 import { hederaTestnet } from 'viem/chains';
-import { HASHSCAN, LOAN, MIRROR, RPC, WHBAR, loanAbi, tokenAbi } from './config.js';
+import { HASHSCAN, LOAN, MIRROR, RPC, USDC, WHBAR, loanAbi, tokenAbi } from './config.js';
 import type { Account, Hex, Sent } from './steps.js';
 
 // No JSON-RPC batching: Hashio rejects some batches (see scripts/lib/pwn.mjs in the gateway).
@@ -24,7 +24,7 @@ export async function mirrorAccount(idOrEvm: string): Promise<Account | null> {
 
 export async function usdcState(accountId: string): Promise<{ associated: boolean; balance: bigint }> {
 	const j = await mirror<{ tokens: { balance: number }[] }>(
-		`/api/v1/accounts/${accountId}/tokens?token.id=0.0.429274`
+		`/api/v1/accounts/${accountId}/tokens?token.id=${USDC.id}`
 	);
 	const t = j?.tokens?.[0];
 	return { associated: !!t, balance: t ? BigInt(t.balance) : 0n };

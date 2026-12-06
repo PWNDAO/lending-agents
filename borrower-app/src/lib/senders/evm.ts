@@ -1,7 +1,6 @@
 import {
 	TransactionReceiptNotFoundError,
 	UserRejectedRequestError,
-	WaitForTransactionReceiptTimeoutError,
 	createWalletClient,
 	custom,
 	type EIP1193Provider
@@ -19,6 +18,7 @@ export type InjectedWallet = {
 };
 
 const KEY = 'borrow.wallet';
+let unlisten: (() => void) | null = null; // removes the listeners of the last connected wallet
 
 // EIP-6963 discovery: every wallet extension announces itself, so there is no need for a provider registry.
 export function discoverWallets(onChange: (w: InjectedWallet[]) => void): () => void {
@@ -74,8 +74,17 @@ export async function connectInjected(
 	}
 
 	localStorage[KEY] = JSON.stringify({ route: 'evm', rdns: w.info.rdns });
+	// One set of listeners at a time: `onChange` reconnects through here, and adding it again on every reconnect
+	// would double the reconnects each account switch.
+	unlisten?.();
 	w.provider.on?.('accountsChanged', onChange);
 	w.provider.on?.('chainChanged', onChange);
+	const off = () => {
+		w.provider.removeListener?.('accountsChanged', onChange);
+		w.provider.removeListener?.('chainChanged', onChange);
+		if (unlisten === off) unlisten = null;
+	};
+	unlisten = off;
 
 	const sender: Sender = {
 		route: 'evm',
@@ -94,8 +103,10 @@ export async function connectInjected(
 				if (receipt.status !== 'success') throw new StepFailedError(`${step.label} failed on Hedera`, url);
 				return { id: hash, url, logs: receipt.logs as Sent['logs'] };
 			} catch (e) {
-				if (e instanceof WaitForTransactionReceiptTimeoutError) throw new StepPendingError(hash, url);
-				throw e;
+				// Submitted already: only a failed receipt is a failure. A timeout or an RPC error leaves the result
+				// unknown, and a step reported failed could be resent (a second createLOAN opens a second loan).
+				if (e instanceof StepFailedError) throw e;
+				throw new StepPendingError(hash, url);
 			}
 		},
 		async recheck(hash) {
@@ -110,8 +121,7 @@ export async function connectInjected(
 			}
 		},
 		async disconnect() {
-			w.provider.removeListener?.('accountsChanged', onChange);
-			w.provider.removeListener?.('chainChanged', onChange);
+			off();
 			localStorage.removeItem(KEY);
 		}
 	};
