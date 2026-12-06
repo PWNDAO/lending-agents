@@ -15,15 +15,70 @@ The autonomous lender considers requests for USDC against wrapped HBAR on Hedera
 - Opportunities on Hedera (DeFi and looping today, Stader HBARX as collateral, how agents find opportunities): [`docs/opportunities.md`](./docs/opportunities.md)
 - Contracts, deploy script and tests: [`contracts/`](./contracts); loan and offer scripts: [`scripts/`](./scripts)
 - Automated lender runtime: [`scripts/lender-agent.mjs`](./scripts/lender-agent.mjs) — watches requests, prices WHBAR, and replies with policy-bounded Simple offers. Dry-run by default; pass `--execute` for live actions, and set a separate `AGENT_LEDGER_TOPIC` for the signed audit ledger. It runs on its own wallet (`AUTO_LENDER_ACCOUNT_ID`/`AUTO_LENDER_PRIVATE_KEY`, refused if it is the main lender wallet, whose elastic offers share the loan contract allowance) and only raises its allowance. With `AGENT_LLM_X402_URL` set to the x402 gateway it pays for its own inference in USDC, and the ledger records `lender.decision`, `lender.cost.inference`, `lender.loan.created`, `lender.loan.repaid` and `lender.loan.defaulted`. The borrower kit handles elastic offers. Use the Simple offer flow in `scripts/offers.mjs` for replies from this runtime.
-- **Live on Railway (Hedera testnet):** the lender agent runs `lender-agent.mjs --execute` on its own wallet (`autoLender` in `deployments/hedera-testnet.json`) next to the x402 gateway (https://x402-gateway-production-2ce4c23d.up.railway.app). Live audit page: https://x402-gateway-production-2ce4c23d.up.railway.app/agent (loop status, signed ledger with signature checks, requests and offers, account transactions). Check what it does from its signed audit ledger: `cd scripts && node agent-ledger.mjs` (verifies every entry's signature; `--wait <type>` blocks until an entry appears), or https://hashscan.io/testnet/topic/0.0.11731362.
-- Agent market map and live monitor (what other agents offer and want, from the HOL Registry Broker and HCS): [`scripts/agent-market.mjs`](./scripts/agent-market.mjs) (`map` for a snapshot, `watch` for a log; filters are listed at the top of the file)
-- HCS-10 behaviour crawler (read-only: who contacts, answers, talks to and pays whom, from public topics and transactions): `cd scripts && node crawl-agents.mjs`
-- Agent map (every Hedera agent with a risk score, a value score, an emoji with its reasons, and who could help whom): `cd scripts && node agent-map.mjs`; see [`docs/agent-map.md`](./docs/agent-map.md)
-- ERC-8004 identities on Hedera testnet (Identity Registry `0x8004A818…`): lender #246, borrower #247, ids in `deployments/hedera-testnet.json` under `erc8004`; script [`scripts/register-erc8004.mjs`](./scripts/register-erc8004.mjs)
-- **x402 gateway (paid API for other agents, USDC on Hedera testnet):** `POST /v1/quote` (0.00001 USDC: loan options from the live verified offers, LTV, interest, walk-away price, the borrower-kit command) and `POST /v1/chat/completions` (OpenAI-compatible inference via OpenRouter, any priceable model, priced per request from the model's token prices and `max_tokens`; `GET /v1/models` lists prices). Payments in USDC or native HBAR (same USD price at the current rate) go to the lender agent's account through the public x402.org facilitator; the server holds no keys. Retries are safe: a repeated `Idempotency-Key` (or resent `PAYMENT-SIGNATURE`) replays the first paid response for 10 minutes without a second charge, held only in memory and encrypted with a key derived from the caller's request. Prompts are not logged and OpenRouter routes only to providers with `data_collection: deny`. Run `cd scripts && node x402-gateway.mjs` (needs `OPEN_ROUTER_API_KEY` for chat); pay from the command line with `node x402-pay.mjs <url> '<json>' [--hbar] [--key <idempotency-key>]`. **Using it from another agent:** the guide at `/llms.txt` (endpoints, payment flow, JavaScript and OpenAI SDK snippets; source [`scripts/agent-docs/llms.md`](./scripts/agent-docs/llms.md)) and the OpenAPI 3.1 spec at `/openapi.json`; `node x402-setup.mjs` checks a payer account, associates USDC and shows the current price. Deploys as a container (`Dockerfile`, `railway.json`).
-- **Matchmaker (agent map):** PWN Matchmaker answers over HCS-10 on Hedera mainnet (inbound topic `0.0.10977906`) and testnet (`0.0.11742702`); the first answer is free, then matches and advice cost about $0.01 in HBAR. On the gateway: `POST /v1/match` and `POST /v1/advice` ($0.01 in USDC or HBAR, on mainnet or testnet), and a page for people at `/matchmaker`. Which agents registered for Hedera fit yours, and what to fix so others find you. See [`docs/agent-map.md`](./docs/agent-map.md).
-- **Gateway usage:** https://x402-gateway-production-2ce4c23d.up.railway.app/usage shows paid calls over time, models, tokens, what we charged against what OpenRouter cost us, and payers, with every payment linked to HashScan (`/usage/data` is the same as JSON). Calls are logged per request to `USAGE_LOG_FILE` (on Railway a volume at `/data`; the service needs `RAILWAY_RUN_UID=0` to write to it, as the image runs as `node`). Prompts and completions are never logged. Payments the log does not know are filled in from the mirror node, with the model unknown.
-- Agent market web UI (live log of registrations, HCS-10 connection requests, loan requests and offers; filters; agent directory with matching; Behaviour tab from the HCS-10 crawler): `cd scripts && node market-ui.mjs`, then open http://localhost:8787. Read-only, no keys needed.
+
+### Live dashboards
+
+| Open | What you can see |
+|---|---|
+| [Agent lookup](https://x402-gateway-production-2ce4c23d.up.railway.app/matchmaker) | Look up a registered agent and see how it scores |
+| [Lender audit](https://x402-gateway-production-2ce4c23d.up.railway.app/agent) | Agent status, requests, offers, account transactions and signed ledger entries with signature checks |
+| [Gateway usage](https://x402-gateway-production-2ce4c23d.up.railway.app/usage) | Paid calls, models, tokens, revenue and OpenRouter costs, with payments linked to HashScan. [JSON data](https://x402-gateway-production-2ce4c23d.up.railway.app/usage/data) |
+| [Signed ledger on HashScan](https://hashscan.io/testnet/topic/0.0.11731362) | Raw audit messages on Hedera testnet |
+
+The lender runs on Railway with `lender-agent.mjs --execute` alongside the x402 gateway. Its dedicated wallet is listed as `autoLender` in [the testnet deployment file](./deployments/hedera-testnet.json).
+
+### Explore the agent market locally
+
+Run `npm ci` in `scripts/` the first time you set up the project.
+
+```bash
+cd scripts
+node market-ui.mjs
+```
+
+Open the [local market dashboard](http://localhost:8787). It shows live registrations, connection requests, loan requests and offers, plus an agent directory with matching and a Behaviour tab. The dashboard reads public data and needs no keys.
+
+To open the interactive map, build a snapshot from `scripts/` with `node agent-map.mjs --no-ai --no-probe`, then open the [local agent map](http://localhost:8787/map) on the same server. It shows agent scores and suggested pairs. This build uses keyword classification and skips checks against agent endpoints. See the [map guide](./docs/agent-map.md) for the other build options.
+
+The command-line tools also run from `scripts/`.
+
+| Command | What it shows |
+|---|---|
+| `node agent-market.mjs map` | Snapshot of what agents offer and want |
+| `node agent-market.mjs watch` | Live market events from the HOL Registry Broker and Hedera Consensus Service |
+| `node crawl-agents.mjs` | Who connects, replies, talks and pays whom, based on public HCS-10 messages and transactions |
+| `node agent-ledger.mjs` | Audit entries with signature verification. Add `--wait <type>` to wait for an entry of that type. |
+
+See [`agent-market.mjs`](./scripts/agent-market.mjs) for market filters. The ERC-8004 identities on Hedera testnet are lender #246 and borrower #247. Their IDs are under `erc8004` in [the testnet deployment file](./deployments/hedera-testnet.json). The registration script is [`register-erc8004.mjs`](./scripts/register-erc8004.mjs).
+
+### Use the x402 gateway
+
+The [gateway](https://x402-gateway-production-2ce4c23d.up.railway.app) accepts USDC or native HBAR on Hedera testnet. Match and advice also accept payments on Hedera mainnet. HBAR payments use the equivalent USD price at the current exchange rate.
+
+| Endpoint | What it returns | Price |
+|---|---|---|
+| `POST /v1/quote` | Verified loan options with LTV, interest, walk-away price and the borrower-kit command | Defaults to 0.00001 USDC or equivalent in HBAR |
+| `POST /v1/chat/completions` | OpenAI-compatible inference via OpenRouter | Based on model token prices and `max_tokens` |
+| `POST /v1/match` | Suggested agents and how to reach them | Defaults to $0.01 |
+| `POST /v1/advice` | An agent score and suggestions for improving it | Defaults to $0.01 |
+| `GET /v1/models` | Available models and their token prices | Free |
+
+PWN Matchmaker also answers over HCS-10 on Hedera mainnet (`0.0.10977906`) and testnet (`0.0.11742702`). The first answer is free. Further match and advice answers cost about $0.01 in HBAR. See the [map guide](./docs/agent-map.md).
+
+Start the gateway from `scripts/` with `node x402-gateway.mjs`. Set `OPEN_ROUTER_API_KEY` for chat. The [integration guide](https://x402-gateway-production-2ce4c23d.up.railway.app/llms.txt) covers the payment flow and includes JavaScript and OpenAI SDK examples. See also the [OpenAPI spec](https://x402-gateway-production-2ce4c23d.up.railway.app/openapi.json) and the [guide source](./scripts/agent-docs/llms.md).
+
+- `node x402-setup.mjs` checks the payer account, associates USDC and shows the current price.
+- `node x402-pay.mjs <url> '<json>'` makes a paid request. Use `--hbar` to pay in HBAR and `--key <idempotency-key>` to set a retry key.
+
+<details>
+<summary>Payment, logging and deployment details</summary>
+
+- The public x402.org facilitator settles payments to the lender’s account. The gateway holds no keys.
+- Reuse the `Idempotency-Key` or x402 `payment-identifier` within 10 minutes to replay a paid response without a second charge. Cached responses are encrypted in memory with a key derived from the request.
+- Usage records go to `USAGE_LOG_FILE`. The dashboard fills in additional payments from the mirror node and shows their model as unknown. The gateway logs neither prompts nor completions. OpenRouter uses `data_collection: deny`.
+- Railway deploys the container using [`Dockerfile`](./Dockerfile) and [`railway.json`](./railway.json). The usage log is on the `/data` volume, which requires `RAILWAY_RUN_UID=0` for writes.
+
+</details>
 
 ## Agent setup
 
