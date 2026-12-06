@@ -201,7 +201,8 @@ export async function publishOffer(offer: SignedOffer, rationale: string): Promi
 	});
 	const body = await r.json().catch(() => ({}));
 	if (!r.ok) throw new Error(body.error ?? `publish failed (${r.status})`);
-	return { seq: body.seq, topic: body.topic, url: `${GATEWAY}/offer/${body.seq}` };
+	// The shareable page for the offer: the app is hash-routed at /ui, so the route lives in the fragment.
+	return { seq: body.seq, topic: body.topic, url: `${GATEWAY}/ui/#/offer/${body.seq}` };
 }
 
 export type LendPrep = {
