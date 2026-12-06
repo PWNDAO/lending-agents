@@ -64,7 +64,7 @@
 	{:else}
 		{#each browserWallets as w (w.info.rdns)}
 			<button class="row" onclick={() => pickEvm(w)}>
-				<span class="mark">{#if w.info.icon}<img src={w.info.icon} alt="" />{:else}{w.info.name[0]}{/if}</span>{w.info.name}
+				<span class="mark">{#if w.info.icon}<img src={w.info.icon} alt="" />{:else}{w.info.name[0]}{/if}</span>{w.info.name} (EVM)
 			</button>
 		{/each}
 	{/if}
@@ -75,7 +75,7 @@
 	{:else}
 		{#each extensions as e (e.id)}
 			<button class="row" onclick={() => pickExtension(e)}>
-				<span class="mark">{#if e.icon}<img src={e.icon} alt="" />{:else}{(e.name ?? e.id)[0]}{/if}</span>{e.name ?? e.id}
+				<span class="mark">{#if e.icon}<img src={e.icon} alt="" />{:else}{(e.name ?? e.id)[0]}{/if}</span>{e.name ?? e.id} (WalletConnect)
 			</button>
 		{/each}
 		<button class="row" onclick={pickQr}><span class="mark">Q</span>QR code (mobile)</button>
