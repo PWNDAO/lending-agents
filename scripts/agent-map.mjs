@@ -18,7 +18,7 @@
 // Sources (HOL registry broker, HCS-10 crawl, Blocky402 Bazaar, ERC-8004 registry) and scoring: lib/agent-index.mjs, lib/agent-classify.mjs, lib/agent-score.mjs.
 import fs from "fs";
 import { buildIndex } from "./lib/agent-index.mjs";
-import { scoreIndex, applyJudgement } from "./lib/agent-score.mjs";
+import { scoreIndex, applyJudgement, MIN_FIT } from "./lib/agent-score.mjs";
 import { classifyAgents, judgePairs, sessionClasses, sessionPairs, DEFAULT_MODEL, SESSION_MODEL } from "./lib/agent-classify.mjs";
 
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : d; };
@@ -75,12 +75,37 @@ export async function buildMap({ rescore = false, ai = true, session = false, fi
     map = scoreIndex(index, { classes });
     const usedModel = model ?? process.env.AGENT_MAP_MODEL ?? DEFAULT_MODEL;
     map.classify = { ...stats, model: session ? (fill && stats.asked ? `${SESSION_MODEL} + ${usedModel}` : SESSION_MODEL) : usedModel };
-    const byId = new Map(map.agents.map(a => [a.id, a]));
-    let { judged, stats: js } = session ? sessionPairs(map.pairs) : offline ? { judged: new Map(), stats: { missing: map.pairs.length } } : await judgePairs(map.pairs, byId, { ...opts, limit: limits.pairs });
-    if (session && fill && !offline && js.missing) {
-      const r = await judgePairs(map.pairs.filter(p => !judged.has(`${p.a}|${p.b}`)), byId, { ...opts, limit: limits.pairs, prefer, judged });
-      for (const [k, v] of r.judged) judged.set(k, v);
-      js = { ...r.stats, cached: js.cached + r.stats.cached };
+    const classify = map.classify, key = (p) => `${p.a}|${p.b}`;
+    // Judge in rounds. Each agent's own share of the pair table (lib/agent-score.mjs pairTable) skips pairs the
+    // model has already rejected, so an agent whose first candidates were all rejected gets its next ones in the
+    // next round, until nothing new is rejected or the build's model limit is spent. Cached judgements are free and
+    // are used even offline (over the daily budget).
+    const judged = new Map(), skip = new Set();
+    const js = { cached: 0, asked: 0, failed: 0, costUsd: 0, missing: 0, rounds: 0 };
+    let left = limits.pairs ?? Infinity;
+    for (let round = 0; round < 4; round++) {
+      if (round) { map = scoreIndex(index, { classes, skip }); map.classify = classify; }
+      const byId = new Map(map.agents.map(a => [a.id, a]));
+      let todo = map.pairs.filter(p => !judged.has(key(p)));
+      if (!todo.length) break;
+      js.rounds++;
+      if (session) {
+        const s = sessionPairs(todo);
+        for (const [k, v] of s.judged) judged.set(k, v);
+        js.cached += s.stats.cached;
+        todo = todo.filter(p => !judged.has(key(p)));
+      }
+      if (todo.length && (!session || fill)) {
+        const r = await judgePairs(todo, byId, { ...opts, limit: offline ? 0 : left, prefer, judged });
+        for (const [k, v] of r.judged) judged.set(k, v);
+        Object.assign(js, { cached: js.cached + r.stats.cached, asked: js.asked + r.stats.asked, failed: js.failed + r.stats.failed,
+          costUsd: +(js.costUsd + (r.stats.costUsd ?? 0)).toFixed(5), missing: r.stats.missing, ...(r.stats.error && { error: r.stats.error }) });
+        left -= r.stats.asked + r.stats.failed;
+        if (r.stats.error) break;
+      } else js.missing = todo.length;
+      const before = skip.size;
+      for (const [k, v] of judged) if (v.fit < MIN_FIT) skip.add(k);
+      if (skip.size === before) break;
     }
     log(`judge: ${JSON.stringify(js)}`);
     if (js.error) throw new Error(`pair judgement stopped: ${js.error}`);

@@ -111,7 +111,7 @@ Each point has a reason in the output, so every score can be explained. Weights 
 2. **Pairs.** Both directions are folded into one unordered pair. A mutual pair gets a third of the weaker direction on top of the stronger.
 3. **Judgement (model).** Category overlap is coarse ("data" covers both news feeds and a venue directory), so the model judges every pair as a whole. Score = rule score × (0.3 + 0.7 × fit). Pairs with fit under 0.35 are set apart as rejected. A pair the model has not judged yet stays on the map with `fit: null` and is judged by a later build; answers (`/v1/match`, the matchmaker loop, the page) use only judged pairs.
 
-   The pair table holds the best 150 pairs overall **plus each agent's own best four**. A global cut alone once dropped every pair of an agent whose partners all had better pairs elsewhere (2026-12-06: Alexandria Librarian paid for `/v1/match` and got an empty list).
+   The pair table holds the best 150 pairs overall **plus each agent's own best four**, not counting pairs the model rejected: the model judges in rounds, so an agent whose first four were all rejected gets its next candidates in the same build (up to four rounds, within the build's pair limit). A global cut alone once dropped every pair of an agent whose partners all had better pairs elsewhere (2026-12-06: Alexandria Librarian paid for `/v1/match` and got an empty list).
 
 ## Cost
 

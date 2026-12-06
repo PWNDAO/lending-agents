@@ -169,3 +169,12 @@ test("a pair the model has not judged yet is kept at half its score, marked fit 
   assert.deepEqual(pairs.map(x => [`${x.a}|${x.b}`, x.fit, x.score]), [["a|b", 0.9, Math.round(80 * 0.93)], ["c|d", null, 30]]);
   assert.deepEqual(rejected.map(x => `${x.a}|${x.b}`), ["e|f"]);
 });
+
+test("pairs the model rejected leave room for an agent's next candidates", () => {
+  const dir = (buyer, seller, score) => ({ buyer, seller, buyerName: buyer, sellerName: seller, score, why: [{ why: "x" }] });
+  // a's partners b and c each have a better pair elsewhere, so only a's own share can hold a|c.
+  const cands = [dir("b", "b2", 90), dir("c", "c2", 90), dir("a", "b", 50), dir("a", "c", 40)];
+  const keys = (o) => pairTable(cands, { top: 0, perAgent: 1, ...o }).map(p => `${p.a}|${p.b}`);
+  assert.ok(!keys().includes("a|c"));
+  assert.ok(keys({ skip: new Set(["a|b"]) }).includes("a|c"), "a|b rejected: a's next candidate gets its turn");
+});

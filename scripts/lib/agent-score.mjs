@@ -206,7 +206,8 @@ export function findMatches(agents, assessed, { perBuyer = 3, top = 50 } = {}, l
 // (mutual) gets a third of the weaker direction on top of the stronger one.
 // The table is the best `top` pairs overall plus each agent's own best `perAgent` (as buyer or seller): a global
 // cut alone drops an agent whose partners all have better pairs elsewhere, and its paid /v1/match comes back empty.
-export function pairTable(cands, { top = 150, perAgent = 4 } = {}) {
+// skip: "a|b" keys the model has rejected; they do not use up an agent's share, so its next candidates get a turn.
+export function pairTable(cands, { top = 150, perAgent = 4, skip = new Set() } = {}) {
   const byPair = new Map();
   for (const c of cands) {
     const [a, b] = [c.buyer, c.seller].sort(), k = `${a}|${b}`;
@@ -225,6 +226,7 @@ export function pairTable(cands, { top = 150, perAgent = 4 } = {}) {
   }).sort((x, y) => y.score - x.score);
   const keep = new Set(all.slice(0, top)), per = new Map();
   for (const p of all) for (const id of [p.a, p.b]) {
+    if (skip.has(`${p.a}|${p.b}`)) continue;
     const n = per.get(id) ?? 0;
     if (n < perAgent) { keep.add(p); per.set(id, n + 1); }
   }
@@ -253,13 +255,13 @@ export function applyJudgement(pairs, judged) {
 export const serviceKey = (a) => String(a?.name ?? a?.id ?? "").toLowerCase().replace(/\s*\(.*\)$/, "").trim();
 
 // Score a whole index from lib/agent-index.mjs. classes: optional Map id -> model classification.
-export function scoreIndex(index, { now = Date.parse(index.generatedAt) || Date.now(), classes = null } = {}) {
+export function scoreIndex(index, { now = Date.parse(index.generatedAt) || Date.now(), classes = null, skip } = {}) {
   const records = index.agents.map(a => (classes?.has(a.id) ? { ...a, ai: classes.get(a.id) } : a));
   const assessed = new Map(records.map(a => [a.id, assess(a, now)]));
   const agents = records.map(a => ({ ...a, ...assessed.get(a.id) }));
   const cands = candidates(records, assessed, index.pairs ?? []);
   const matches = findMatches(records, assessed, {}, index.pairs ?? []);
-  const pairs = pairTable(cands);
+  const pairs = pairTable(cands, { skip });
   const count = (k) => agents.reduce((m, a) => ((m[a[k]] = (m[a[k]] ?? 0) + 1), m), {});
   return {
     generatedAt: index.generatedAt, sources: index.sources, notes: index.notes,
