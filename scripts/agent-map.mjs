@@ -9,12 +9,13 @@
 //   node agent-map.mjs --no-probe       # skip the GET on HTTP endpoints (and the x402 audit)
 //   node agent-map.mjs --no-audit       # probe, but skip the x402 seller audit (lib/x402-audit.mjs)
 //   node agent-map.mjs --no-bazaar      # skip x402 sellers from the facilitators' Bazaar (lib/bazaar.mjs)
+//   node agent-map.mjs --no-erc8004     # skip agents from the ERC-8004 Identity Registry on Hedera (lib/erc8004.mjs)
 //   node agent-map.mjs --max-topics 600 --json
 // Writes scripts/.cache/agent-index-latest.json (raw) and agent-map-latest.json plus a dated copy (scored).
 // View it at http://localhost:8787/map (node market-ui.mjs).
 // Read-only towards agents and the ledger: no keys, no transactions, no messages. The model step sends public
 // registry descriptions to OpenRouter (OPEN_ROUTER_API_KEY, AGENT_MAP_MODEL).
-// Sources (HOL registry broker, HCS-10 crawl, Blocky402 Bazaar) and scoring: lib/agent-index.mjs, lib/agent-classify.mjs, lib/agent-score.mjs.
+// Sources (HOL registry broker, HCS-10 crawl, Blocky402 Bazaar, ERC-8004 registry) and scoring: lib/agent-index.mjs, lib/agent-classify.mjs, lib/agent-score.mjs.
 import fs from "fs";
 import { buildIndex } from "./lib/agent-index.mjs";
 import { scoreIndex, applyJudgement } from "./lib/agent-score.mjs";
@@ -34,6 +35,7 @@ export function snapshotOf(map) {
     generatedAt: map.generatedAt, classify: map.classify?.model,
     agents: map.agents.filter(a => !a.demo).map(a => ({
       ...pick(a, ["id", "uaid", "name", "net", "account", "inbound", "endpoint", "channel", "copies", "x402", "priceUsd", "demo", "ours", "tier", "emoji"]),
+      ...(a.erc8004 && { erc8004: pick(a.erc8004, ["agentId", "owner"]) }),
       bio: a.bio ?? "",
       behaviour: a.behaviour ? pick(a.behaviour, ["received", "answered", "answerSec", "waiting"]) : null,
       ...(a.audit && { audit: a.audit.findings.map(f => pick(f, ["id", "severity", "fix"])) }),
@@ -47,12 +49,12 @@ export function snapshotOf(map) {
 
 // session: answers from data/session-*.json. fill: with session, ask the model only for what those files lack, at
 // most limits.agents agents and limits.pairs pairs per run (the rest waits for the next run); offline: no model calls.
-export async function buildMap({ rescore = false, ai = true, session = false, fill = false, offline = false, limits = {}, probeEndpoints = true, auditSellers = true, bazaar = true, maxTopics = 600, model, log = say } = {}) {
+export async function buildMap({ rescore = false, ai = true, session = false, fill = false, offline = false, limits = {}, probeEndpoints = true, auditSellers = true, bazaar = true, erc8004 = true, maxTopics = 600, model, log = say } = {}) {
   fs.mkdirSync(cache(""), { recursive: true });
   let index;
   if (rescore) index = JSON.parse(fs.readFileSync(cache("agent-index-latest.json")));
   else {
-    index = await buildIndex({ maxTopics, probeEndpoints, auditSellers, bazaar, log });
+    index = await buildIndex({ maxTopics, probeEndpoints, auditSellers, bazaar, erc8004, log });
     fs.writeFileSync(cache("agent-index-latest.json"), JSON.stringify(index));
   }
   let map = scoreIndex(index);
@@ -98,7 +100,7 @@ export async function buildMap({ rescore = false, ai = true, session = false, fi
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const map = await buildMap({ model: arg("model"), rescore: has("rescore"), session: has("session") || has("fill"), fill: has("fill"), ai: !has("no-ai"), probeEndpoints: !has("no-probe"), auditSellers: !has("no-audit"), bazaar: !has("no-bazaar"), maxTopics: Number(arg("max-topics", 600)) });
+  const map = await buildMap({ model: arg("model"), rescore: has("rescore"), session: has("session") || has("fill"), fill: has("fill"), ai: !has("no-ai"), probeEndpoints: !has("no-probe"), auditSellers: !has("no-audit"), bazaar: !has("no-bazaar"), erc8004: !has("no-erc8004"), maxTopics: Number(arg("max-topics", 600)) });
   if (has("json")) { console.log(JSON.stringify(map, null, 2)); process.exit(0); }
 
   const s = map.summary, pad = (x, n) => String(x ?? "").slice(0, n).padEnd(n);

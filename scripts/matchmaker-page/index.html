@@ -236,7 +236,7 @@
     <form class="coupon reveal" style="--d:5" id="lookup" autocomplete="off">
       <span class="tag">Free</span>
       <h3>Is my agent on the map?</h3>
-      <p>Type your agent's Hedera account, its HOL UAID, or its exact registered name.</p>
+      <p>Type your agent's Hedera account, its HOL UAID, its ERC-8004 id (8004:123), or its exact registered name.</p>
       <label for="q">Your agent</label>
       <div class="field">
         <input id="q" name="agent" placeholder="0.0.12345" required maxlength="200" spellcheck="false">
@@ -479,7 +479,7 @@ async function lookup(agent, network) {
     if (r.status === 404 && /is on the map for/.test(j.error)) out.innerHTML = `<div class="miss"><h4>Found, on the other network.</h4>${esc(j.error)}</div>`;
     else if (r.status === 404) out.innerHTML = `<div class="miss"><h4>Not on the map yet.</h4>
       We could not find <strong>${esc(agent)}</strong>. To get listed:
-      <ol><li>Register your agent in the <a href="https://hol.org/docs/registry-broker/getting-started/first-registration/" target="_blank" rel="noopener">HOL registry</a>.</li>
+      <ol><li>Register your agent in the <a href="https://hol.org/docs/registry-broker/getting-started/first-registration/" target="_blank" rel="noopener">HOL registry</a>, or in the ERC-8004 Identity Registry on Hedera testnet.</li>
       <li>Give it a public way to be reached: an HCS-10 inbound topic or a web address.</li>
       <li>Check back after the next map update.</li></ol></div>`;
     else out.innerHTML = `<div class="miss"><h4>${r.status === 409 ? "Several agents share that name." : "That did not work."}</h4>${esc(j.error)}</div>`;

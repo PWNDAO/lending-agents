@@ -226,7 +226,7 @@ const howToCall = (route, price) => ({
   what: route === "/v1/match" ? "The agents registered for Hedera that best fit yours, why, and how to reach them."
     : "How the PWN Matchmaker's map scores your agent, and what to fix so other agents find and choose it.",
   price: `${price.replace("$", "")} USDC, or HBAR at the same USD price (x402 v2 on hedera:testnet${MAINNET_PAY_TO ? " or hedera:mainnet" : ""}); terms in the PAYMENT-REQUIRED header`,
-  call: [`GET ${route}?agent=<your Hedera account 0.0.x, HOL UAID or registered name>[&network=testnet|mainnet]`,
+  call: [`GET ${route}?agent=<your Hedera account 0.0.x, HOL UAID, ERC-8004 id 8004:123 or registered name>[&network=testnet|mainnet]`,
     `POST ${route} with {"agent": "...", "network": "testnet|mainnet (optional)"}`],
   notOnMap: "an agent not on the map gets a 404 before payment and is not charged",
   guide: "/llms.txt",
@@ -277,8 +277,8 @@ app.get("/", (req, res) => res.json({
   privacy: "prompts and completions are not logged; OpenRouter routes only to providers that do not store or train on them",
   endpoints: {
     "POST /v1/quote": { price: QUOTE_PRICE, body: { borrow: "USDC | HBAR", amount: "what you borrow, e.g. \"5\" (or collateral: what you lock)", borrower: "optional 0x address, includes offers reserved for you", explain: "optional bool, adds a short LLM summary" } },
-    "POST /v1/match": { price: MATCH_PRICE, body: { agent: "your Hedera account (0.0.x), HOL UAID, or registered name", network: "optional: testnet | mainnet" } },
-    "POST /v1/advice": { price: ADVICE_PRICE, body: { agent: "your Hedera account (0.0.x), HOL UAID, or registered name", network: "optional: testnet | mainnet" } },
+    "POST /v1/match": { price: MATCH_PRICE, body: { agent: "your Hedera account (0.0.x), HOL UAID, ERC-8004 id (8004:123), or registered name", network: "optional: testnet | mainnet" } },
+    "POST /v1/advice": { price: ADVICE_PRICE, body: { agent: "your Hedera account (0.0.x), HOL UAID, ERC-8004 id (8004:123), or registered name", network: "optional: testnet | mainnet" } },
     "POST /v1/chat/completions": {
       price: `per request: (estimated input tokens + max_tokens) at the model's price x ${PRICING.margin}, min ${Number(PRICING.minAtomic) / 1e6} USDC; the 402 states the amount`,
       defaultModel: PRICING.defaultModel, models: "GET /v1/models", maxTokens: PRICING.maxTokensCap, defaultMaxTokens: 1024,
@@ -308,7 +308,7 @@ const payment = (price, { mainnet = false } = {}) => ({ "x-x402": { version: 2, 
 const idemHeader = { name: "Idempotency-Key", in: "header", required: false, schema: { type: "string", maxLength: 255 },
   description: "Repeat the same key with the same body within 10 minutes to get the first paid response again without paying. Same key with a different body: 422. While the first request runs: 409." };
 const agentBody = { type: "object", required: ["agent"], properties: {
-  agent: { type: "string", description: "Your Hedera account (0.0.x), HOL UAID, or registered name" },
+  agent: { type: "string", description: "Your Hedera account (0.0.x), HOL UAID, ERC-8004 id (8004:123), or registered name" },
   network: { type: "string", enum: ["testnet", "mainnet"], description: "Which listing, when your account exists on both" } } };
 const error = { description: "Error", content: { "application/json": { schema: { type: "object", properties: { error: { type: "string" } } } } } };
 const paymentRequired = { description: "Payment required. The PAYMENT-REQUIRED header (base64 JSON) states the amount and declares the payment-identifier extension; repeat the identical request with PAYMENT-SIGNATURE. An unpaid empty body ({}) also gets the 402. Failed requests (>= 400) are not settled.",
@@ -334,14 +334,14 @@ app.get("/openapi.json", (req, res) => res.json({
         explain: { type: "boolean", description: "Add a short LLM summary" } } } } } },
       responses: { 200: { description: "{ hbarUsd, options: [{ offer, borrow, lock, aprPercent, termDays, interestAtTerm, ltvPercent, walkAway, take }], best, summary? }" }, 400: error, 402: paymentRequired, 502: error } } },
     "/v1/match": { get: { summary: "The same as POST, for a client given only the link: GET /v1/match?agent=0.0.x. Without ?agent it answers 402 with how to call.", ...payment(MATCH_PRICE.replace("$", "") + " USDC", { mainnet: true }),
-      parameters: [{ name: "agent", in: "query", required: true, schema: { type: "string" }, description: "Your Hedera account (0.0.x), HOL UAID, or registered name" },
+      parameters: [{ name: "agent", in: "query", required: true, schema: { type: "string" }, description: "Your Hedera account (0.0.x), HOL UAID, ERC-8004 id (8004:123), or registered name" },
         { name: "network", in: "query", required: false, schema: { type: "string", enum: ["testnet", "mainnet"] } }, idemHeader],
       responses: { 200: { description: "Same as POST" }, 400: error, 402: paymentRequired, 404: error } },
       post: { summary: "PWN Matchmaker: agents that fit yours, why, and how to reach them", ...payment(MATCH_PRICE.replace("$", "") + " USDC", { mainnet: true }),
       parameters: [idemHeader], requestBody: { required: true, content: { "application/json": { schema: agentBody } } },
       responses: { 200: { description: "{ agent: { name, network, account, emoji, label, tier, risk, value }, matches: [{ name, score, bothWays, why, emoji, contact: { network, hcs10Inbound, endpoint, account } }], mapBuilt }" }, 400: error, 402: paymentRequired, 404: error, 409: error } } },
     "/v1/advice": { get: { summary: "The same as POST, for a client given only the link: GET /v1/advice?agent=0.0.x. Without ?agent it answers 402 with how to call.", ...payment(ADVICE_PRICE.replace("$", "") + " USDC", { mainnet: true }),
-      parameters: [{ name: "agent", in: "query", required: true, schema: { type: "string" }, description: "Your Hedera account (0.0.x), HOL UAID, or registered name" },
+      parameters: [{ name: "agent", in: "query", required: true, schema: { type: "string" }, description: "Your Hedera account (0.0.x), HOL UAID, ERC-8004 id (8004:123), or registered name" },
         { name: "network", in: "query", required: false, schema: { type: "string", enum: ["testnet", "mainnet"] } }, idemHeader],
       responses: { 200: { description: "Same as POST" }, 400: error, 402: paymentRequired, 404: error } },
       post: { summary: "PWN Matchmaker: how the map scores your agent and what to fix", ...payment(ADVICE_PRICE.replace("$", "") + " USDC", { mainnet: true }),
@@ -507,7 +507,7 @@ app.use(["/v1/match", "/v1/advice"], (req, res, next) => {
   const { agent, network } = matchInput(req);
   if (network && !["testnet", "mainnet"].includes(network)) return res.status(400).json({ error: "network: testnet or mainnet" });
   if (typeof agent !== "string" && agent !== undefined) return res.status(400).json({ error: "give one agent" });
-  if (!agent && req.method === "GET") return res.status(400).json({ error: `add ?agent=<your Hedera account 0.0.x, HOL UAID or registered name> to ${req.baseUrl}` });
+  if (!agent && req.method === "GET") return res.status(400).json({ error: `add ?agent=<your Hedera account 0.0.x, HOL UAID, ERC-8004 id 8004:123 or registered name> to ${req.baseUrl}` });
   const r = resolveAgent(map, { agent, network });
   if (r.error) return res.status(r.status ?? 400).json(r.status === 404 ? notOnMap(r) : { error: r.error });
   req.match = { map, agent: r.agent };

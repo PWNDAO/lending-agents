@@ -8,6 +8,7 @@
 import { fetchAgents, classify, prospect, OUR_ACCOUNTS, DEMO_NAME } from "./market.mjs";
 import { auditSeller } from "./x402-audit.mjs";
 import { fetchBazaar, sellersFrom, sellerName } from "./bazaar.mjs";
+import { fetchErc8004, REGISTRIES as ERC8004 } from "./erc8004.mjs";
 import { crawl, get, api } from "./crawler.mjs";
 
 const HEDERA_REGISTRIES = new Set(["hashgraph-online", "hol"]);
@@ -110,7 +111,7 @@ function record(b, c) {
   };
 }
 
-export async function buildIndex({ maxTopics = 600, probeEndpoints = true, auditSellers = true, bazaar = true, log = () => {} } = {}) {
+export async function buildIndex({ maxTopics = 600, probeEndpoints = true, auditSellers = true, bazaar = true, erc8004 = true, log = () => {} } = {}) {
   const started = Date.now();
   const notes = [];
   log("broker: Hedera registries");
@@ -155,6 +156,32 @@ export async function buildIndex({ maxTopics = 600, probeEndpoints = true, audit
         continue;
       }
       agents.push(sellerRecord(s));
+    }
+  }
+
+  // Agents in the ERC-8004 Identity Registry on Hedera's EVM (lib/erc8004.mjs). One already known by account, UAID or
+  // endpoint gets its ERC-8004 identity added; the rest join the map with the registry as their source.
+  let erc8004Agents = 0;
+  if (erc8004) {
+    for (const net of Object.keys(ERC8004)) {
+      let list = [];
+      try { list = await fetchErc8004(net, { log }); } catch (e) { notes.push(`erc-8004 ${net}: ${e.message}`); }
+      erc8004Agents += list.length;
+      for (const x of list) {
+        const identity = { agentId: x.agentId, owner: x.owner, registry: `eip155:${net === "mainnet" ? 295 : 296}:${ERC8004[net]}` };
+        // Same account, UAID or endpoint; else the one live agent with the same name on the same network, which is
+        // how a service listed in HOL or the Bazaar under another account usually shows up here.
+        const sameName = agents.filter(a => !a.demo && a.net === net && a.name.toLowerCase() === x.name.toLowerCase());
+        const known = agents.find(a => (x.account && a.account === x.account && a.net === net) || (x.uaid && a.uaid === x.uaid)
+          || (x.endpoint && a.endpoint === x.endpoint)) ?? (sameName.length === 1 && !x.filler ? sameName[0] : null);
+        if (known) {
+          known.erc8004 ??= identity;
+          if (!known.bio && x.bio) known.bio = x.bio;
+          if (!known.endpoint && x.endpoint) Object.assign(known, { endpoint: x.endpoint, endpointKind: endpointKind(x.endpoint), channel: known.inbound ? "hcs-10" : "http" });
+          continue;
+        }
+        agents.push(erc8004Record(x, identity));
+      }
     }
   }
 
@@ -211,7 +238,7 @@ export async function buildIndex({ maxTopics = 600, probeEndpoints = true, audit
   return {
     generatedAt: new Date().toISOString(),
     durationSec: Math.round((Date.now() - started) / 1000),
-    sources: { brokerEntries: broker.length, crawl: snap.summary, probed: probeEndpoints, bazaarListings },
+    sources: { brokerEntries: broker.length, crawl: snap.summary, probed: probeEndpoints, bazaarListings, erc8004Agents },
     notes,
     agents,
     pairs: snap.pairs,
@@ -227,6 +254,23 @@ export function listedCall(l) {
     return { url: u.toString(), method };
   }
   return { url: l.resource, method, body: method === "GET" ? undefined : l.example };
+}
+
+// An agent known only from the ERC-8004 registry: its token is its identity, and its Hedera account (named in its file,
+// or the owner's) may be missing. Tests and filler (lib/erc8004.mjs fillerReason) are kept as demo.
+function erc8004Record(x, identity) {
+  const cls = classify(`${x.name} ${x.bio}`);
+  return {
+    id: `erc8004:${x.net}:${x.agentId}`, name: x.name, bio: x.bio, registry: "erc-8004", uaid: x.uaid, copies: x.copies ?? 1,
+    net: x.net, account: x.account, inbound: x.inbound, outbound: null,
+    channel: x.inbound ? "hcs-10" : x.endpoint ? "http" : "none", endpoint: x.endpoint, endpointKind: endpointKind(x.endpoint),
+    protocols: x.services, x402: x.x402, priceUsd: null,
+    offers: cls.offers ?? [], wants: cls.wants ?? [], wantsText: cls.wantsText ?? "",
+    prospect: prospect({ name: x.name, bio: x.bio }), ours: !!(x.account && OUR_ACCOUNTS.has(x.account)),
+    demo: DEMO_NAME.test(x.name) || !!x.filler, demoWhy: x.filler ?? undefined, registeredAt: x.registeredAt, behaviour: null,
+    facts: { balanceHbar: null, created: null, lastTx: null, inboundFeeHbar: null, inboundFeeTokens: [], inboundSubmitKey: null, inboundDeleted: null },
+    probe: null, erc8004: identity,
+  };
 }
 
 // An agent known only from the Bazaar: the payTo account is its identity.

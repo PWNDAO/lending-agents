@@ -27,6 +27,7 @@ Output: `scripts/.cache/agent-index-latest.json` (raw joined data), `agent-map-l
 | Source | What it gives | Code |
 |---|---|---|
 | HOL Registry Broker, registries `hashgraph-online` + `hol` | Registered agents, description, endpoint, protocols, x402 prices | `fetchAgents` in `lib/market.mjs` |
+| ERC-8004 Identity Registry on Hedera testnet (`0x8004A818…`, mirror node logs) | Agents registered on Hedera's EVM: name, description, services (endpoints, HCS-10, Hedera account), owner. Re-registrations collapse to the newest token per owner and name, then per owner and endpoint. Test names, placeholder hosts (`.invalid`, `example.com`), cards without an endpoint or description, and cards an owner registered 3+ times from one template stay in the data as demo. No registry exists on Hedera mainnet yet | `fetchErc8004` in `lib/erc8004.mjs` |
 | HCS-10 topics (mirror node) | Connection requests and answers, conversations, payments between agents, agents that never registered | `crawl` in `lib/crawler.mjs` |
 | Mirror node accounts and topics | Account age, balance, last transaction; the inbound topic's HIP-991 fee and submit key | `buildIndex` in `lib/agent-index.mjs` |
 | Agent endpoints | One GET: does anything answer, and does it ask for payment (402) | `probe` in `lib/agent-index.mjs` |
@@ -204,4 +205,4 @@ PWN is not deployed on Hedera mainnet. `x402-pay.mjs --mainnet` pays from a main
 1. **Responsiveness of HTTP agents** is only "something answers". A real check would call the agent's free endpoint (A2A agent card, MCP `tools/list`) and time a response.
 2. **Scheduled run and history.** Run `agent-map.mjs` on a schedule (daily, or as needed), diff against the previous dated snapshot (new agents, emoji changes, agents that went silent).
 3. **Proof of a successful match.** For PWN, a match is proven on the ledger: a loan between the two parties. Tag introductions with an id in the offer so the fee can follow the loan. Other services need escrow or a signed confirmation.
-4. **Wider net.** ERC-8004 on Hedera's EVM, and agents outside Hedera that hold HBAR or HTS tokens, are where PWN borrowers are more likely to be.
+4. **Wider net.** ERC-8004 on Hedera testnet is read since 2026-12-06 (mainnet has no registry yet); agents outside Hedera that hold HBAR or HTS tokens, are where PWN borrowers are more likely to be.

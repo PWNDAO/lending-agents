@@ -19,17 +19,19 @@ export const agentFor = (map, account, net = "testnet") =>
 // HTTP callers name themselves by Hedera account (0.0.x, optionally with a network), UAID, or exact name.
 export function resolveAgent(map, { agent, network } = {}) {
   const q = String(agent ?? "").trim();
-  if (!q) return { error: "give \"agent\": your Hedera account (0.0.x), your HOL UAID, or your registered name" };
+  if (!q) return { error: "give \"agent\": your Hedera account (0.0.x), your HOL UAID, your ERC-8004 id (8004:123) or owner address (0x…), or your registered name" };
   const live = map.agents.filter(a => !a.demo && (!network || a.net === network));
   let hits;
   if (/^0\.0\.\d+$/.test(q)) hits = live.filter(a => a.account === q);
   else if (q.startsWith("uaid:")) hits = live.filter(a => a.uaid && a.uaid.split(";")[0] === q.split(";")[0]);
+  else if (/^0x[0-9a-f]{40}$/i.test(q)) hits = live.filter(a => a.erc8004?.owner?.toLowerCase() === q.toLowerCase());
+  else if (/^(erc-?)?8004:\d+$/i.test(q)) hits = live.filter(a => a.erc8004?.agentId === q.split(":")[1]);
   else hits = live.filter(a => a.name?.toLowerCase() === q.toLowerCase());
   if (!hits.length && network) {
     const other = resolveAgent(map, { agent: q });
     if (other.agent) return { error: `${q} is on the map for ${other.agent.net ?? "no network"}, not ${network}. Search without a network, or pick ${other.agent.net ?? "any network"}.`, status: 404 };
   }
-  if (!hits.length) return { error: `${q} is not on the map built ${map.generatedAt?.slice(0, 10) ?? "recently"}. Register in the HOL registry (https://hol.org/docs/registry-broker/getting-started/first-registration/); new agents appear when the map is next rebuilt.`, status: 404 };
+  if (!hits.length) return { error: `${q} is not on the map built ${map.generatedAt?.slice(0, 10) ?? "recently"}. Register in the HOL registry (https://hol.org/docs/registry-broker/getting-started/first-registration/) or the ERC-8004 Identity Registry on Hedera testnet; new agents appear when the map is next rebuilt.`, status: 404 };
   if (hits.length > 1) {
     const byNet = hits.find(a => a.net === "mainnet") ?? hits[0];
     if (/^0\.0\./.test(q) || q.startsWith("uaid:")) return { agent: byNet };
