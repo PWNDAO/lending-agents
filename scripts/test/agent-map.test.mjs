@@ -145,7 +145,7 @@ test("our agents are scored like anyone else's, and traffic between them is inte
   const lender = agent({ id: "testnet:0.0.1", name: "Lender", net: "testnet", behaviour: { received: 1, answered: 1, answerSec: 5 } });
   const a = assess(lender, NOW), b = assess({ ...lender, ours: true }, NOW);
   assert.deepEqual([b.risk.score, b.value.score, b.tier], [a.risk.score, a.value.score, a.tier]);
-  assert.ok(b.risk.reasons.some(r => /testnet/.test(r.why)));
+  assert.ok(!b.risk.reasons.some(r => /testnet/.test(r.why))); // testnet is not a risk for anyone
   // The borrower and the auto-lender are ours too; a payment between two of ours is not evidence of use.
   assert.ok(OUR_ACCOUNTS.has("0.0.11717013") && OUR_ACCOUNTS.has("0.0.11731359"));
   assert.ok(internal("testnet:0.0.11717013", "testnet:0.0.11742699"));

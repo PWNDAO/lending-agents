@@ -65,7 +65,7 @@ export function assess(a, now = Date.now()) {
   const age = days(f.created, now);
   const ageText = age === 0 ? "less than a day old" : age === 1 ? "1 day old" : `${age} days old`;
   if (age != null && age < 7) R(5, `its account is ${ageText}`);
-  if (a.net === "testnet") R(10, "lives on testnet, where no real money moves");
+  // Testnet is not a risk in itself: most agents here are hackathon builds on testnet, and what matters is how they behave.
   if (a.ai && a.ai.real < 0.4 && !a.demo) R(15, `reads like a demo or placeholder, not a working service (model: ${a.ai.real})`);
 
   // Evidence of a real counterparty.

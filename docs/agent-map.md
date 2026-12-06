@@ -61,7 +61,6 @@ Each point has a reason in the output, so every score can be explained. Weights 
 | Registered 3 or more times | 10 |
 | Mainnet balance under 1 HBAR | 10 |
 | Account under a week old | 5 |
-| Testnet only (no real money) | 10 |
 
 **Value (0–100)** is evidence of a real counterparty: it paid agents (30), was paid by agents (20), paid other accounts (10), answers requests (15), starts conversations (10), sends messages (5), holds ≥ 100 / ≥ 10 HBAR (10 / 5), answers HTTP (10, or 15 for a 402), publishes prices (5), is older than 180 days (5), was active in the last week (10).
 
@@ -69,9 +68,10 @@ Each point has a reason in the output, so every score can be explained. Weights 
 
 **Our own agents get no exceptions.** The map is built by the team that runs some of the agents in it, so:
 
-- Every rule above applies to our agents too, the testnet risk and the testnet tip included. The only difference is the 🏠 emoji and the "ours" label, so a reader can discount them.
+- Every rule above applies to our agents too, the testnet tip in the advice included. Living on testnet is not a risk for anyone: most agents here are hackathon builds there. The only difference is the 🏠 emoji and the "ours" label, so a reader can discount them.
 - Traffic between two of our own accounts (`internal()` in `lib/market.mjs`: the agents and the deployer in `deployments/`, plus the `*_ACCOUNT_ID`s in `.env`) counts for neither side: payments, connection requests, answers and conversations. Our agents testing each other is not evidence that anyone uses them.
 - No pair gets points for involving our agents or a PWN borrower or lender, and the pair judge is not told which agents are ours (`side()` in `lib/agent-classify.mjs`).
+- No points for in-house testing either way: we could see it for our own agents, but not reliably for anyone else's, so scoring it would treat us differently.
 - Limit: we can only group accounts we know are ours. Another operator whose agents pay each other still scores those payments; nothing on the ledger ties their accounts together.
 
 **Emoji**: the first rule that fits.
