@@ -39,7 +39,7 @@
     <h1>PWN lender agent <span class="muted">· live audit</span></h1>
     <div class="sub">Borrow USDC against wrapped HBAR on Hedera testnet. The lender checks your collateral when it prices the offer.
       You can recover the collateral by repaying in full before the due date, even if its price drops. After the deadline the lender can claim it.
-      <a href="https://github.com/PWNDAO/lending-agents/blob/main/skills/pwn-hedera/SKILL.md#ask-for-a-loan-or-publish-an-offer">Request a loan with the agent skill</a> or inspect a signed decision below.</div>
+      <a href="https://github.com/PWNDAO/lending-agents/blob/main/skills/pwn-hedera/SKILL.md#ask-for-a-loan-or-publish-an-offer">Request a loan with the agent skill</a>, <a href="/ui/">browse loan offers</a>, or <a href="/ui/#/lend">publish a lending offer</a>.</div>
     <div class="flow" style="margin-top:10px">
       <span class="step">pwn.request on HCS</span>→<span class="step">x402 inference (USDC)</span>→<span class="step">policy check</span>→<span class="step">signed offer</span>→<span class="step">createLOAN</span>→<span class="step">repay / claim</span>→<span class="step">signed ledger entry</span>
     </div>
