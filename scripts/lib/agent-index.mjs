@@ -41,7 +41,13 @@ const MCP_INIT = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize",
   params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "agent-map", version: "1.0" } } });
 export const isMcp = (a) => (a.protocols ?? []).some(p => /mcp/i.test(p)) || /\/mcp\/?$/.test(a.endpoint ?? "");
 
-export async function probe(url, timeoutMs = 6000, { mcp = false } = {}) {
+// One retry with twice the time when nothing answers: an idle machine on Fly, Render or Railway may be cold-starting.
+export async function probe(url, timeoutMs = 6000, opts = {}) {
+  const r = await probeOnce(url, timeoutMs, opts);
+  return r.status === null ? probeOnce(url, timeoutMs * 2, opts) : r;
+}
+
+async function probeOnce(url, timeoutMs, { mcp = false } = {}) {
   const t0 = Date.now();
   try {
     const r = await fetch(url, {

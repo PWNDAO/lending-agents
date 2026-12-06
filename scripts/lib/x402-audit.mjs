@@ -106,6 +106,9 @@ export async function auditSeller({ url, method: listed, body, fetchImpl = fetch
   try { origin = new URL(url).origin; } catch { add("bad-url", "high", `"${url}" is not a URL.`); return out; }
 
   let res = await call(fetchImpl, url, { method: out.method, body, timeoutMs });
+  // No answer at all is often a cold start (Fly, Render and Railway suspend idle machines): ask once more, with time
+  // to wake, before calling the endpoint unreachable.
+  if (res.status === null) res = await call(fetchImpl, url, { method: out.method, body, timeoutMs: timeoutMs * 2 });
   // Express and most frameworks answer 404 for a POST-only route hit with GET: without a listed method, try POST too.
   if (res.status === 404 && !listed && out.method === "GET") {
     const alt = await call(fetchImpl, url, { method: "POST", body: {}, timeoutMs });

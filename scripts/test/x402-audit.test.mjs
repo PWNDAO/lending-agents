@@ -85,3 +85,16 @@ test("advice puts x402 fixes that break a sale before profile tips", () => {
   assert.equal(tips[0], "HOLLOW");
   assert.ok(tips.includes("DOCS"));
 });
+
+test("a seller that does not answer the first call (a cold start) is asked once more before it is unreachable", async () => {
+  let calls = 0;
+  const w = await world({
+    seller: (app) => app.get("/price", (req, res) => { if (++calls === 1) return; res.status(402).set("PAYMENT-REQUIRED", b64(terms())).json({}); }),
+    accounts: { "0.0.100": { memo: "hcs-11:hcs://1/0.0.200" } },
+  });
+  const r = await w.audit("/price", { method: "GET", timeoutMs: 300, docs: false });
+  assert.equal(r.status, 402);
+  assert.ok(!ids(r).includes("unreachable"));
+  assert.equal(calls, 2);
+  w.close();
+});
