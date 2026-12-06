@@ -304,6 +304,8 @@ export type LenderBalance = { balance: bigint; allowance: bigint };
 /** What the lender must already have for the offer to be takeable: credit tokens, and an allowance to PWN. */
 export async function lenderReadiness(lender: Hex, t: LendTerms): Promise<LenderBalance> {
 	const credit = tokenOf(t.credit);
+	// An HTS token's balanceOf/allowance REVERT for an account with no token relation instead of returning 0
+	// (verified on testnet USDC). Reading them as 0 is what the caller wants: no relation means no credit.
 	const [balance, allowance] = await Promise.all([
 		publicClient
 			.readContract({ address: credit.address, abi: creditAbi, functionName: 'balanceOf', args: [lender] })

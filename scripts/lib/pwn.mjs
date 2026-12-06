@@ -133,8 +133,13 @@ export async function verifyOffer(m) {
       if (left < need) return "credit limit used up";
     }
     const credit = new ethers.Contract(p.creditAddress, ERC20, provider);
-    if ((await credit.balanceOf(p.proposer)) < need) return "lender lacks credit";
-    if ((await credit.allowance(p.proposer, D.simpleLoan)) < need) return "lender allowance too low";
+    // An HTS token's balanceOf REVERTS, rather than returning 0, for an account that has no token relation with it
+    // (verified on testnet USDC: a random address reverts, a funded holder answers). Treat that as "lacks credit":
+    // it is the truthful answer, and the unhandled revert used to surface as "invalid: execution reverted" for every
+    // offer whose proposer had never associated the token.
+    const readOrZero = async (call) => { try { return await call(); } catch { return 0n; } };
+    if ((await readOrZero(() => credit.balanceOf(p.proposer))) < need) return "lender lacks credit";
+    if ((await readOrZero(() => credit.allowance(p.proposer, D.simpleLoan))) < need) return "lender allowance too low";
     return null;
   } catch (e) { return "invalid: " + (e.shortMessage ?? e.message); }
 }
