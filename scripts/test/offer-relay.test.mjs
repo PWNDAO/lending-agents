@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { relayGuard } from "../lib/offer-relay.mjs";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { RelayLimitError, relayGuard } from "../lib/offer-relay.mjs";
 
 // POST /v1/offers is free and pays the HCS fee, so the same offer must be published once, and one client cannot
 // relay without limit.
@@ -46,4 +49,32 @@ test("caps relays per client per window", () => {
 	assert.equal(g.allow("5.6.7.8"), true, "another client has its own budget");
 	t = 1001;
 	assert.equal(g.allow("1.2.3.4"), true, "the window slides");
+});
+
+test("keeps a shared publish budget across clients and restarts, including failed writes", async (t) => {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "offer-relay-"));
+	t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+	let now = 100;
+	const options = {
+		findPublished: async (hash) => hash === "known" ? 11 : null,
+		publishLimit: 2,
+		stateFile: path.join(dir, "attempts.json"),
+		windowMs: 1000,
+		now: () => now
+	};
+	let sent = 0;
+	const publish = async () => ++sent;
+	const first = relayGuard(options);
+	assert.equal(first.allow("first-address"), true);
+	await assert.rejects(first.once("unsure", async () => { throw new Error("receipt unavailable"); }), /receipt unavailable/);
+	await first.once("first", publish);
+
+	const restarted = relayGuard(options);
+	assert.equal(restarted.allow("second-address"), true);
+	await assert.rejects(restarted.once("second", publish), RelayLimitError);
+	assert.deepEqual(await restarted.once("known", publish), { seq: 11, duplicate: true });
+	assert.equal(sent, 1);
+
+	now += 1000;
+	assert.deepEqual(await restarted.once("second", publish), { seq: 2, duplicate: false });
 });

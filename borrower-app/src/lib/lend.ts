@@ -10,7 +10,7 @@
 //     is no EVM route to HCS submit, so the signed envelope is relayed by the gateway (POST /v1/offers), which pays
 //     the topic fee. The topic has no submit key, so the relay is convenience, not authority: the signature is what
 //     makes the offer valid, and anyone can verify or re-publish it.
-import { encodeFunctionData, keccak256, parseAbi, toHex } from 'viem';
+import { encodeFunctionData, formatUnits, keccak256, maxUint256, parseAbi, toHex } from 'viem';
 import { ELASTIC, ELASTIC_ID, GAS, GATEWAY, HBAR_FEE_RESERVE, LOAN, USDC, WHBAR, creditAbi, elasticAbi, loanAbi, tokenAbi } from './config.js';
 import { publicClient, usdcState } from './chain.js';
 import { proposalTypedData } from '../../../scripts/lib/proposal-712.mjs';
@@ -226,12 +226,14 @@ export function planLend({
 	terms: t,
 	account,
 	usdc,
-	whbar
+	whbar,
+	allowance = 0n
 }: {
 	terms: LendTerms;
 	account: Account;
 	usdc: { associated: boolean; balance: bigint };
 	whbar: bigint;
+	allowance?: bigint;
 }): LendPrep | { error: string } {
 	const credit = tokenOf(t.credit);
 	if (credit.symbol === 'USDC' && !usdc.associated)
@@ -268,16 +270,20 @@ export function planLend({
 				`${t.limit}. Lower the total limit or add ${shownToken(t.credit)}.`
 		};
 
-	// Approve the whole limit: the contract pulls credit per loan, up to the shared ceiling.
-	steps.push({
-		kind: 'approve',
-		label: `Allow the PWN loan contract to take ${t.limit} ${shownToken(t.credit)} when a borrower accepts`,
-		token: credit,
-		hts: credit.hts,
-		spender: LOAN,
-		amount: need,
-		gas: credit.hts ? GAS.approveHts : GAS.approveErc20
-	});
+	// Approve additional credit so the allowance set by earlier offers remains available.
+	const maxAllowance = credit.hts ? (1n << 63n) - 1n : maxUint256;
+	const additional = need < maxAllowance - allowance ? need : maxAllowance - allowance;
+	if (additional > 0n) {
+		steps.push({
+			kind: 'approve',
+			label: `Increase the PWN allowance by ${formatUnits(additional, credit.decimals)} ${shownToken(t.credit)}`,
+			token: credit,
+			hts: credit.hts,
+			spender: LOAN,
+			amount: allowance + additional,
+			gas: credit.hts ? GAS.approveHts : GAS.approveErc20
+		});
+	}
 
 	return { steps, need, have, associated: credit.symbol === 'USDC' ? usdc.associated : true };
 }
@@ -310,12 +316,19 @@ export async function isMadeOnChain(proposalHash: Hex): Promise<boolean> {
 }
 
 /** Everything planLend needs, read once: the account (for HBAR), its USDC state, and its WHBAR balance. */
-export async function lendState(evm: Hex, account: Account | null) {
+export async function lendState(account: Account, symbol: LendTerms['credit']) {
+	const credit = tokenOf(symbol);
 	const [usdc, whbar] = await Promise.all([
-		account ? usdcState(account.id) : Promise.resolve({ associated: false, balance: 0n }),
-		publicClient.readContract({ address: WHBAR.address, abi: tokenAbi, functionName: 'balanceOf', args: [evm] })
+		usdcState(account.id),
+		publicClient.readContract({ address: WHBAR.address, abi: tokenAbi, functionName: 'balanceOf', args: [account.evm] })
 	]);
-	return { account, usdc, whbar: whbar as bigint };
+	const allowance = credit.hts && !usdc.associated ? 0n : await publicClient.readContract({
+		address: credit.address,
+		abi: creditAbi,
+		functionName: 'allowance',
+		args: [account.evm, LOAN.address]
+	});
+	return { account, usdc, whbar: whbar as bigint, allowance: allowance as bigint };
 }
 
 export type LenderBalance = { balance: bigint; allowance: bigint };

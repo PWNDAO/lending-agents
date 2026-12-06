@@ -46,8 +46,11 @@ async function readOffers({ fresh = false } = {}) {
   if (!fresh && topicCache && Date.now() - topicCache.fetched < 30_000) return topicCache.list;
   const raw = [];
   for (let url = `${MIRROR}/api/v1/topics/${D.offersTopic}/messages?order=asc&limit=100`; url;) {
-    const j = await (await fetch(url, { signal: AbortSignal.timeout(10_000) })).json();
-    raw.push(...(j.messages ?? []));
+    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) throw new Error(`offers topic returned HTTP ${response.status}`);
+    const j = await response.json();
+    if (!Array.isArray(j.messages)) throw new Error("invalid offers topic response");
+    raw.push(...j.messages);
     url = j.links?.next ? MIRROR + j.links.next : null;
   }
   const groups = new Map();
@@ -98,7 +101,13 @@ async function checkOffer({ seq, body: m }, now) {
 // 30 s cache: the relay uses it to refuse publishing the same offer twice.
 export async function publishedSeq(proposalHash) {
   const h = String(proposalHash).toLowerCase();
-  return (await readOffers({ fresh: true })).find(o => String(o.body?.proposalHash).toLowerCase() === h)?.seq ?? null;
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  for (const offer of await readOffers({ fresh: true })) {
+    if (offer.body.v === 1 && String(offer.body.proposalHash).toLowerCase() === h && await checkOffer(offer, now)) {
+      return offer.seq;
+    }
+  }
+  return null;
 }
 
 let offersCache = null;

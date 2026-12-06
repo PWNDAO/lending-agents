@@ -14,7 +14,8 @@
 		termsProblem,
 		makeProposalStep,
 		unsignedOffer,
-		type LendTerms
+		type LendTerms,
+		type SignedOffer
 	} from '#lib/lend.js';
 	import { Run } from '#lib/runner.svelte.js';
 	import { fmt, tokenOf, parseAmount } from '#lib/pwn.js';
@@ -52,7 +53,7 @@
 	let busy = $state(false);
 	let error = $state<string | null>(null);
 	let published = $state<{ seq: number; url: string } | null>(null);
-	let signed = $state<{ json: string } | null>(null);
+	let signed = $state<{ offer: SignedOffer; rationale: string } | null>(null);
 	let prep = $state<{ steps: import('#lib/steps.js').Step[] } | null>(null);
 	let prepError = $state<string | null>(null);
 	let run = $state<Run | null>(null);
@@ -80,9 +81,9 @@
 		prepError = null;
 		if (!evm || !wallet.account || termsProblem(form)) return;
 		try {
-			const st = await lendState(evm, wallet.account);
+			const state = await lendState(wallet.account, form.credit);
 			if (call !== prepCall) return;
-			const plan = planLend({ terms: form, account: wallet.account, usdc: st.usdc, whbar: st.whbar });
+			const plan = planLend({ terms: form, ...state });
 			if ('error' in plan) prepError = plan.error;
 			else prep = { steps: plan.steps };
 		} catch (e) {
@@ -101,14 +102,12 @@
 
 	// Prepare the wallet (associate, wrap, approve), then sign and publish. A failed prep step stops here: an offer
 	// the proposer cannot back is rejected by every verifier, so publishing it would only mislead borrowers.
-	async function prepare() {
-		if (!wallet.sender || !evm) return false;
-		await refreshPrep();
-		const st = await lendState(evm, wallet.account!);
-		const plan = planLend({ terms: form, account: wallet.account!, usdc: st.usdc, whbar: st.whbar });
+	async function prepare(terms: LendTerms, account: NonNullable<typeof wallet.account>, sender: NonNullable<typeof wallet.sender>) {
+		const state = await lendState(account, terms.credit);
+		const plan = planLend({ terms, ...state });
 		if ('error' in plan) return void (prepError = plan.error), false;
 		if (!plan.steps.length) return true;
-		const r = (run = new Run(wallet.sender));
+		const r = (run = new Run(sender));
 		runSteps = plan.steps;
 		const out = await r.start(plan.steps);
 		await refreshPrep();
@@ -116,34 +115,34 @@
 	}
 
 	async function submit() {
-		if (!wallet.sender || !evm) return;
+		const { sender, account } = wallet;
+		if (!sender?.evm || !account?.evm || sender.evm.toLowerCase() !== account.evm.toLowerCase() || signed) return;
+		const termsToPublish = { ...form };
 		busy = true;
 		error = null;
 		published = null;
-		signed = null;
 		try {
-			if (!(await prepare())) return;
+			if (!(await prepare(termsToPublish, account, sender))) return;
 			const now = Math.floor(Date.now() / 1000);
-			const why = rationale();
-			const proposal = await buildElasticOffer(evm, form, now);
-			const terms = termsOf(proposal as never, form);
+			const why = rationale(termsToPublish);
+			const proposal = await buildElasticOffer(sender.evm, termsToPublish, now);
+			const terms = termsOf(proposal, termsToPublish);
 			let offer;
-			if (canSign) {
+			if (sender.signTypedData) {
 				// ECDSA wallet: the signature is the offer.
-				offer = await signOffer({ signer: wallet.sender, proposal: proposal as never, terms, rationale: why });
+				offer = await signOffer({ signer: sender, proposal, terms, rationale: why });
 			} else {
 				// ED25519 wallet: record the proposal on-chain, then publish it unsigned. PWN checks proposalsMade
 				// before any signature, so a borrower's createLOAN accepts it with no signature at all.
 				const step = makeProposalStep(proposal as never);
-				const r = new Run(wallet.sender);
+				const r = new Run(sender);
 				run = r;
 				runSteps = [step];
 				if ((await r.start([step])) !== 'done') return;
 				offer = await unsignedOffer(proposal as never, terms);
 			}
-			signed = { json: JSON.stringify({ ...offer, rationale: why }, null, 2) };
-			const res = await publishOffer(offer, why);
-			published = { seq: res.seq, url: res.url };
+			signed = { offer, rationale: why };
+			await sendOffer();
 		} catch (e) {
 			error = (e as Error).message;
 		} finally {
@@ -151,9 +150,24 @@
 		}
 	}
 
-	const rationale = () =>
-		`Lend ${form.minCredit}–${form.limit} ${shownToken(form.credit)} against ${form.collateralPerCredit} ` +
-		`${shownToken(form.collateral)} per ${shownToken(form.credit)} at ${form.aprPercent}% APR for ${Math.round(form.durationSec / 86_400)} days. ` +
+	async function sendOffer() {
+		if (!signed) return;
+		busy = true;
+		error = null;
+		try {
+			const res = await publishOffer(signed.offer, signed.rationale);
+			published = { seq: res.seq, url: res.url };
+			signed = null;
+		} catch (e) {
+			error = (e as Error).message;
+		} finally {
+			busy = false;
+		}
+	}
+
+	const rationale = (terms: LendTerms) =>
+		`Lend ${terms.minCredit}–${terms.limit} ${shownToken(terms.credit)} against ${terms.collateralPerCredit} ` +
+		`${shownToken(terms.collateral)} per ${shownToken(terms.credit)} at ${terms.aprPercent}% APR for ${Math.round(terms.durationSec / 86_400)} days. ` +
 		`Published from the borrower app with the lender's own wallet.`;
 
 	// All the numbers, checked as they are typed: a cleared validity would make the offer expire on arrival, and a
@@ -298,7 +312,7 @@
 
 	<button
 		onclick={submit}
-		disabled={busy || !canPublish}
+		disabled={busy || !!signed || !canPublish}
 		class="btn btn-primary blueprint"
 		style="min-height:52px;width:100%;margin-top:16px">
 		<Corners />{busy ? 'Signing and publishing…' : 'Sign and publish offer'}
@@ -324,12 +338,10 @@
 	{:else if signed}
 		<div class="blueprint panel" style="margin-top:16px">
 			<Corners />
-			<h3>Signed, but not published</h3>
-			<p class="text-muted" style="margin:0 0 10px;font-size:13px">
-				The signature is valid on its own. Paste this envelope to any publisher, or retry when the relay is
-				back.
-			</p>
-			<pre class="json">{signed.json}</pre>
+			<h3>Offer ready to publish</h3>
+			<p class="text-muted" style="margin:0 0 10px;font-size:13px">Retry publishing this offer without approving it again.</p>
+			<button onclick={sendOffer} disabled={busy} class="btn btn-secondary">Retry publishing</button>
+			<button onclick={() => (signed = null)} disabled={busy} class="btn btn-ghost">Dismiss</button>
 		</div>
 	{/if}
 {/if}
@@ -355,13 +367,5 @@
 		background: transparent;
 		border: 1px solid var(--color-border, currentColor);
 		border-radius: 4px;
-	}
-	.json {
-		margin: 0;
-		max-height: 320px;
-		overflow: auto;
-		font-size: 12px;
-		white-space: pre-wrap;
-		overflow-wrap: anywhere;
 	}
 </style>

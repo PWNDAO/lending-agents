@@ -115,19 +115,20 @@ describe('lender prep steps', () => {
 		expect('error' in plan && plan.error).toMatch(/can back 5 USDC but the offer promises 20/);
 	});
 
-	it('approves the whole limit when the balance covers it', () => {
+	it('increases the existing allowance by the new offer limit', () => {
 		const plan = planLend({
 			terms,
 			account: account(10n ** 10n),
 			usdc: { associated: true, balance: parseUnits('20', 6) },
-			whbar: 0n
+			whbar: 0n,
+			allowance: parseUnits('15', 6)
 		});
 		expect('error' in plan).toBe(false);
 		if ('error' in plan) return;
 		const approve = plan.steps[0];
 		expect(approve.kind).toBe('approve');
 		if (approve.kind !== 'approve') return;
-		expect(approve.amount).toBe(parseUnits('20', 6));
+		expect(approve.amount).toBe(parseUnits('35', 6));
 		expect(approve.hts).toBe(true); // USDC is an HTS token: the allowance is a token allowance
 	});
 });

@@ -43,6 +43,32 @@ and prints the `gh release create` command; it publishes nothing itself.
 
 `npm run check` type-checks, `npm test` runs the encoder, planner, native-transaction and runner tests.
 
+## Test publishing on Hedera testnet
+
+From the repository root, build the UI against your local gateway:
+
+```sh
+(cd scripts && npm ci)
+(cd borrower-app && npm ci && VITE_GATEWAY=http://127.0.0.1:8402 npm run build)
+AGENT_MAP_REFRESH_MIN=0 node scripts/x402-gateway.mjs
+```
+
+Open [the lending page](http://127.0.0.1:8402/ui/#/lend). To publish, set
+`OFFERS_PUBLISHER_ACCOUNT_ID` and `OFFERS_PUBLISHER_PRIVATE_KEY` in the root `.env`
+before starting the gateway. Use a dedicated testnet ECDSA account with a small HBAR balance
+for topic fees. The lender connects a separate wallet in the browser.
+
+1. Publish a small offer from an ECDSA testnet wallet. Check that the offer number appears
+   and that its link opens the offer. If the mirror node has yet to index the message,
+   reload after 30 seconds.
+2. Repeat through WalletConnect with an ED25519 testnet wallet. Confirm the
+   `makeProposal` transaction, then check that the offer appears in the borrower list.
+3. For a full loan test, use a second testnet wallet to take the offer and repay the loan.
+   The borrower needs collateral, HBAR for fees and the interest due.
+
+The gateway allows 10 verified requests per lender and 30 paid publishing attempts across lenders
+per hour by default. On Railway, the shared counter uses the mounted volume.
+
 ## How it fits together
 
 |File|Role|

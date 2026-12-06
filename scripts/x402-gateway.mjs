@@ -41,13 +41,14 @@
 import express from "express";
 import fs from "fs";
 import os from "os";
+import path from "node:path";
 import dotenv from "dotenv";
 import { paymentMiddleware } from "@x402/express";
 import { PAYMENT_IDENTIFIER, declarePaymentIdentifierExtension } from "@x402/extensions/payment-identifier";
 import { HTTPFacilitatorClient, x402ResourceServer } from "@x402/core/server";
 import { ExactHederaScheme } from "@x402/hedera/exact/server";
 import { hbarUsd, offersView, parseQuoteRequest, publishedSeq, quote } from "./lib/quote.mjs";
-import { relayGuard } from "./lib/offer-relay.mjs";
+import { RelayLimitError, relayGuard } from "./lib/offer-relay.mjs";
 import { idempotency } from "./lib/idempotency.mjs";
 import { loadCatalog, priceChat, priceList } from "./lib/llm-pricing.mjs";
 import { agentView } from "./lib/agent-view.mjs";
@@ -55,14 +56,13 @@ import { logFailure, logSettled, parkCall, usageView } from "./lib/usage-log.mjs
 import { resolveAgent, agentSummary, matchList, adviceTips } from "./lib/matchmaker.mjs";
 import { mapRefresher } from "./lib/map-refresh.mjs";
 import { verifyOffer } from "./lib/pwn.mjs";
-import { clientFor, publish } from "./lib/hcs.mjs";
+import { clientFor, NETWORK as HCS_NETWORK, publish } from "./lib/hcs.mjs";
 
 dotenv.config({ path: new URL("../.env", import.meta.url), quiet: true });
 const D = JSON.parse(fs.readFileSync(new URL("../deployments/hedera-testnet.json", import.meta.url)));
 const env = process.env;
-// Which .env role pays to relay a lender's signed offer to HCS. Unset = the relay is off, and the borrower app tells
-// the lender to publish with scripts/offers.mjs instead.
-const OFFERS_PUBLISHER = env.OFFERS_PUBLISHER_ROLE ?? (env.OFFERS_PUBLISHER_ACCOUNT_ID && env.OFFERS_PUBLISHER_PRIVATE_KEY ? "OFFERS_PUBLISHER" : null);
+// A dedicated testnet account pays the fee for relaying offers submitted by the browser.
+const relayEnabled = HCS_NETWORK === "testnet" && Boolean(env.OFFERS_PUBLISHER_ACCOUNT_ID && env.OFFERS_PUBLISHER_PRIVATE_KEY);
 const PORT = Number(env.PORT ?? 8402);
 const NETWORK = "hedera:testnet";
 const USDC = "0.0.429274"; // Circle testnet USDC, 6 decimals
@@ -266,7 +266,7 @@ app.use(express.json({ limit: "256kb" }));
 // single-file release, a static host) and the agent pages. No credentials, so a wildcard origin is right here.
 // POST /v1/offers is the lend page publishing an offer: a JSON POST, so the browser sends a preflight first. The
 // paid routes stay same-origin: they are called by agents, not by a browser session.
-const OPEN_CORS = [/^\/ui\/data$/, /^\/agent\/data$/, /^\/usage\/data$/, /^\/matchmaker\/(activity\/)?data$/, /^\/stats$/, /^\/health$/, /^\/v1\/offers$/];
+const OPEN_CORS = [/^\/(?:ui|borrow)\/data$/, /^\/agent\/data$/, /^\/usage\/data$/, /^\/matchmaker\/(activity\/)?data$/, /^\/stats$/, /^\/health$/, /^\/v1\/offers$/];
 app.use((req, res, next) => {
   if (!OPEN_CORS.some((re) => re.test(req.path))) return next();
   res.set("Access-Control-Allow-Origin", "*");
@@ -291,7 +291,7 @@ app.get("/", (req, res) => res.json({
       defaultModel: PRICING.defaultModel, models: "GET /v1/models", maxTokens: PRICING.maxTokensCap, defaultMaxTokens: 1024,
     },
   },
-  docs: { guide: "/llms.txt", openapi: "/openapi.json", agentAudit: "/agent", usage: "/usage", matchmaker: "/matchmaker", ui: "/ui" },
+  docs: { guide: "/llms.txt", openapi: "/openapi.json", agentAudit: "/agent", usage: "/usage", matchmaker: "/matchmaker", ui: "/ui", borrow: "/borrow" },
   howToPay: "x402 v2: call the endpoint, read the 402 PAYMENT-REQUIRED header, sign the Hedera transfer, retry with PAYMENT-SIGNATURE. With @x402/fetch + @x402/hedera: see scripts/x402-pay.mjs in https://github.com/PWNDAO/lending-agents. OpenAI SDK: new OpenAI({ baseURL: '<this url>/v1', apiKey: 'x402', fetch: payingFetch }).",
   lender: { hederaAccount: D.lenderAgent.accountId, hcs10Inbound: D.lenderAgent.inboundTopic, erc8004: D.erc8004?.lender?.agentId, offersTopic: D.offersTopic },
 }));
@@ -397,28 +397,46 @@ app.get("/ui{/*path}", (req, res) => {
 // HCS message (that is a native Hedera transaction, signed by a key). The signature is what makes the offer valid,
 // so the relay only pays the topic fee: it re-verifies the envelope with the same verifyOffer() borrowers use and
 // refuses anything that does not check out, which also means it cannot publish an offer for someone else.
-// Each proposal hash is published once (a repeat gets the first seq back), and each client gets OFFERS_RELAY_LIMIT
-// relays an hour, so the free relay cannot be used to drain the publisher account or flood the topic.
-const offerRelay = relayGuard({ findPublished: publishedSeq, limit: Number(env.OFFERS_RELAY_LIMIT ?? 10) });
+// The shared publish limit counts attempts, since even a failed submission can incur a fee.
+const offerRelay = relayEnabled && relayGuard({
+  findPublished: publishedSeq,
+  limit: Number(env.OFFERS_RELAY_LIMIT ?? 10),
+  publishLimit: Number(env.OFFERS_RELAY_GLOBAL_LIMIT ?? 30),
+  stateFile: env.RAILWAY_VOLUME_MOUNT_PATH
+    ? path.join(env.RAILWAY_VOLUME_MOUNT_PATH, "offer-relay-attempts.json")
+    : new URL("./.cache/offer-relay-attempts.json", import.meta.url).pathname
+});
 app.post("/v1/offers", async (req, res) => {
-  if (!OFFERS_PUBLISHER) return res.status(503).json({ error: "offer relay not configured: set OFFERS_PUBLISHER_ACCOUNT_ID/_PRIVATE_KEY" });
+  if (!offerRelay) return res.status(503).json({ error: "offer relay needs a dedicated Hedera testnet publisher account" });
   const m = req.body;
   if (m?.type !== "pwn.offer") return res.status(400).json({ error: "body must be a pwn.offer envelope" });
-  if (JSON.stringify(m).length > 30_000) return res.status(413).json({ error: "offer too large" });
-  if (!offerRelay.allow(req.ip)) return res.status(429).json({ error: "too many offers from this address; try again within the hour" });
+  if (Buffer.byteLength(JSON.stringify(m)) > 4096) return res.status(413).json({ error: "offer too large" });
+  const credit = String(m.proposal?.creditAddress).toLowerCase();
+  const collateral = String(m.proposal?.collateralAddress).toLowerCase();
+  const supportedTokens = [D.testTokens.USDC.address.toLowerCase(), D.testTokens.WHBAR.address.toLowerCase()];
+  if (String(m.proposalContract).toLowerCase() !== D.elasticProposal.toLowerCase()
+    || m.proposal?.isOffer !== true || credit === collateral || !supportedTokens.includes(credit)
+    || !supportedTokens.includes(collateral) || !/^0x(?:(?:[a-f0-9]{2}){64,65})?$/i.test(m.signature ?? "")) {
+    return res.status(400).json({ error: "expected an elastic lender offer for USDC and WHBAR" });
+  }
   // A relay is a convenience, not an authority: reject what a borrower would reject, so a broken offer never lands
   // on the topic and gets mirrored into every borrower's list.
   const problem = await verifyOffer(m);
   if (problem) return res.status(400).json({ error: problem });
+  if (!offerRelay.allow(m.proposal.proposer.toLowerCase())) {
+    return res.status(429).json({ error: "too many offers from this lender; try again within the hour" });
+  }
   try {
     const { seq, duplicate } = await offerRelay.once(m.proposalHash, async () => {
-      const client = clientFor(OFFERS_PUBLISHER);
+      const client = clientFor("OFFERS_PUBLISHER");
       try { return await publish(client, D.offersTopic, m); } finally { client.close(); }
     });
     console.log(`offer ${duplicate ? "already on the topic" : "relayed"}: #${seq} from ${m.proposal.proposer}`);
     res.json({ seq, topic: D.offersTopic, duplicate, url: `${baseUrl(req)}/ui/#/offer/${seq}` });
   } catch (e) {
-    res.status(502).json({ error: `publish failed: ${e.message}` });
+    if (e instanceof RelayLimitError) return res.status(429).json({ error: e.message });
+    console.error("offer relay failed:", e.message);
+    res.status(502).json({ error: "offer publishing is temporarily unavailable" });
   }
 });
 app.get("/v1/models", async (req, res) => {
