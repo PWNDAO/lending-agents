@@ -58,6 +58,7 @@ export const proposalTypedData = (domain, proposal) => ({
 // EIP-712 messages are JSON at the wallet boundary: bigint is not serialisable, so integers become decimal
 // strings. A wallet encodes them back to uintN identically. Addresses are lowercased for a stable hash.
 const INT = /^u?int/;
+/** @param {Record<string, unknown>} p */
 const normaliseProposal = (p) =>
 	Object.fromEntries(
 		PROPOSAL_TYPES.map(({ name, type }) => {
