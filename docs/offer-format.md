@@ -36,7 +36,7 @@ UTF-8 JSON. Integers are decimal strings (they exceed JavaScript number precisio
 |---|---|
 | `proposal` | The exact struct the lender signed. `allowedAcceptor` is the zero address for an open offer. |
 | `proposalHash` | `getProposalHash(proposal)` on `proposalContract` (EIP-712). |
-| `signature` | Lender's ECDSA signature over `proposalHash` (65 bytes, `r‖s‖v`). |
+| `signature` | Lender's ECDSA signature over `proposalHash` (65 bytes, `r‖s‖v`), or `"0x"` when the lender recorded the proposal on-chain with `makeProposal` instead (an ED25519 Hedera account cannot sign EIP-712). |
 | `terms` | Human-readable summary in whole token units, for logs and LLM prompts. Informational only: **trust `proposal`, not `terms`.** |
 | `rationale` | The lender agent's explanation of its pricing. Shown in the demo. |
 | `inReplyTo` | Optional. Sequence number of the `pwn.request` this offer answers. Such an offer sets `allowedAcceptor` to the requesting borrower. |
@@ -89,7 +89,7 @@ An offer is usable only if all of these hold:
 
 1. `v`, `type`, `chainId` match, and `loanContract` / `proposalContract` are our deployed addresses.
 2. `getProposalHash(proposal)` called on-chain equals `proposalHash`.
-3. `ecrecover(proposalHash, signature)` equals `proposal.proposer`.
+3. Either `proposalsMade(proposalHash)` on `proposalContract` is true (the proposer recorded it on-chain with `makeProposal`; PWN then ignores the signature, and `signature` is `"0x"`), or `ecrecover(proposalHash, signature)` equals `proposal.proposer`.
 4. `proposal.expiration` is in the future.
 5. `revokedNonce.isNonceUsable(proposer, nonceSpace, nonce)` is true. A Simple proposal revokes its nonce when accepted, so a taken offer fails here. An elastic offer with a limit instead needs at least `minCreditAmount` left: `availableCreditLimit − utilizedCredit(proposer, utilizedCreditId)`.
 6. The lender still has the credit and an allowance for `loanContract` (for an elastic offer, at least `minCreditAmount`). The lender approves the credit when posting, because the borrower can't do it for them. The allowance is raised by each new offer, not reset, so several open offers can share it.

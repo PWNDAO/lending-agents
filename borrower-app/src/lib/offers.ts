@@ -84,8 +84,21 @@ async function checkOffer(seq: number, body: OfferMessage): Promise<LiveOffer | 
 			functionName: 'getProposalHash',
 			args: [p as never]
 		})) as Hex;
-		if ((await recoverAddress({ hash, signature: body.signature })).toLowerCase() !== p.proposer.toLowerCase())
-			return null;
+		// PWN skips the signature check for a proposal made on-chain (PWNSimpleLoanProposal.sol:266-272); that is how an
+		// ED25519 lender's offer is valid. Only an offer that was not made on-chain must carry a matching signature.
+		const made = await publicClient
+			.readContract({
+				address: ELASTIC,
+				abi: elasticAbi as Abi,
+				functionName: 'proposalsMade',
+				args: [hash]
+			})
+			.catch(() => false);
+		if (!made) {
+			if (!body.signature || body.signature === '0x') return null;
+			if ((await recoverAddress({ hash, signature: body.signature })).toLowerCase() !== p.proposer.toLowerCase())
+				return null;
+		}
 		if (
 			!(await publicClient.readContract({
 				address: REVOKED,

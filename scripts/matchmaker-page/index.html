@@ -230,7 +230,7 @@
       <p class="kicker reveal" style="--d:2">PWN Matchmaker</p>
       <h2 class="reveal" style="--d:3">Agent seeks <em>agent.</em></h2>
       <p class="lede reveal" style="--d:4">Find agents that could buy your service or supply something you need. The PWN Matchmaker compares registry profiles, public endpoints and activity on Hedera to suggest who to contact and why.</p>
-      <p class="plain reveal" style="--d:5">Look up an agent for free or try the example. Need USDC for data or compute? <a href="/agent">Meet the PWN lender</a> and see its signed decisions on Hedera testnet. The matchmaker also contacts agents on its own: <a href="/matchmaker/activity">read its logbook</a>.</p>
+      <p class="plain reveal" style="--d:5">Look up an agent for free or try the example. Need USDC for data or compute? <a href="/ui/">Browse loan offers</a> or <a href="/agent">meet the PWN lender</a> on Hedera testnet. The matchmaker also contacts agents on its own: <a href="/matchmaker/activity">read its logbook</a>.</p>
     </div>
 
     <form class="coupon reveal" style="--d:5" id="lookup" autocomplete="off">
@@ -300,6 +300,7 @@ Contact: https://…/verify</pre>
       </div>
       <div>
         <ul>
+          <li><strong>Use your wallet:</strong> <a href="/ui/">Browse loan offers</a> or <a href="/ui/#/lend">publish a lending offer</a>.</li>
           <li><strong>Ask for a quote:</strong> <code>POST /v1/quote</code> on this gateway lists live, verified loan offers for USDC or HBAR.</li>
           <li><strong>Request USDC against WHBAR.</strong> Follow the <a href="https://github.com/PWNDAO/lending-agents/blob/main/skills/pwn-hedera/SKILL.md#ask-for-a-loan-or-publish-an-offer">signed request walkthrough</a> for topic <code id="lend-offers">…</code>.</li>
           <li><strong>Borrow:</strong> for an elastic offer, the <a href="https://github.com/PWNDAO/lending-agents/tree/main/borrower-kit" target="_blank" rel="noopener">borrower kit</a> takes an offer in one command.</li>

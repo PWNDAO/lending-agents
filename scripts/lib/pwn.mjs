@@ -115,6 +115,16 @@ export async function signOfferMessage(lender, p, rationale, inReplyTo) {
   };
 }
 
+// proposalsMade[proposalHash] on the proposal contract: the offer was recorded by a transaction from its proposer,
+// so PWN will not look at a signature for it.
+async function proposalsMadeOnChain(m, p, proposalHash) {
+  try {
+    return await proposalContractOf(m).proposalsMade(proposalHash);
+  } catch {
+    return false; // a proposal type without the accessor: fall back to requiring a signature
+  }
+}
+
 // Returns null if the offer is usable, otherwise the reason it is not.
 export async function verifyOffer(m) {
   try {
@@ -123,7 +133,12 @@ export async function verifyOffer(m) {
       || ![D.simpleProposal, D.elasticProposal].some(a => a.toLowerCase() === m.proposalContract?.toLowerCase())) return "unknown contracts";
     const p = m.proposal;
     if ((await proposalContractOf(m).getProposalHash(p)) !== m.proposalHash) return "hash mismatch";
-    if (ethers.recoverAddress(m.proposalHash, m.signature).toLowerCase() !== p.proposer.toLowerCase()) return "bad signature";
+    // PWN accepts a proposal made on-chain without any signature (PWNSimpleLoanProposal.sol:266-272), which is how an
+    // ED25519 account lends. Only when it was not made on-chain does the ECDSA signature have to check out.
+    if (!(await proposalsMadeOnChain(m, p, m.proposalHash))) {
+      if (!m.signature || m.signature === "0x") return "unsigned and not made on-chain";
+      if (ethers.recoverAddress(m.proposalHash, m.signature).toLowerCase() !== p.proposer.toLowerCase()) return "bad signature";
+    }
     if (BigInt(p.expiration) <= BigInt((await provider.getBlock("latest")).timestamp)) return "expired";
     if (!(await revokedNonce.isNonceUsable(p.proposer, p.nonceSpace, p.nonce))) return "taken or revoked";
     // Simple: the fixed amount. Elastic: the smallest loan, and only if that much of the shared limit is left.
@@ -133,8 +148,13 @@ export async function verifyOffer(m) {
       if (left < need) return "credit limit used up";
     }
     const credit = new ethers.Contract(p.creditAddress, ERC20, provider);
-    if ((await credit.balanceOf(p.proposer)) < need) return "lender lacks credit";
-    if ((await credit.allowance(p.proposer, D.simpleLoan)) < need) return "lender allowance too low";
+    // An HTS token's balanceOf REVERTS, rather than returning 0, for an account that has no token relation with it
+    // (verified on testnet USDC: a random address reverts, a funded holder answers). Treat that as "lacks credit":
+    // it is the truthful answer, and the unhandled revert used to surface as "invalid: execution reverted" for every
+    // offer whose proposer had never associated the token.
+    const readOrZero = async (call) => { try { return await call(); } catch { return 0n; } };
+    if ((await readOrZero(() => credit.balanceOf(p.proposer))) < need) return "lender lacks credit";
+    if ((await readOrZero(() => credit.allowance(p.proposer, D.simpleLoan))) < need) return "lender allowance too low";
     return null;
   } catch (e) { return "invalid: " + (e.shortMessage ?? e.message); }
 }

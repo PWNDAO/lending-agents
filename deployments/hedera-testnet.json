@@ -13,6 +13,7 @@
   "simpleProposal": "0xD7785F445E3dec2928D5b57D07d1316d843c1B20",
   "listProposal": "0x538269C435324285a19DCA871D2001ff00c8F48B",
   "elasticProposal": "0x97036b12b31aa09F4405D6DABfE273Bf07827455",
+  "elasticProposalContractId": "0.0.11717030",
   "dutchAuctionProposal": "0x39e85030d954E6E6b76c0c894165789F6273b116",
   "offersTopic": "0.0.11718580",
   "testTokens": {

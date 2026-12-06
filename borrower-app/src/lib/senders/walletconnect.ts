@@ -96,6 +96,11 @@ export async function connectWalletConnect({
 				throw new StepPendingError(id);
 			}
 		},
+		// signTypedData is deliberately absent. A WalletConnect signer holds a Hedera key, which may be ED25519 and has
+		// no ECDSA form to sign EIP-712 with, so the Sender contract's "a sender that cannot do it says so" is met by
+		// omitting the method: the lend page checks for it and explains the CLI fallback before the form is filled.
+		// Defining a throwing method here instead would make every signer look capable, and the failure would land
+		// only after the whole form was complete.
 		async recheck(id) {
 			const r = await mirrorResult(id);
 			if (!r) return 'pending';

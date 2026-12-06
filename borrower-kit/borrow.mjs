@@ -92,7 +92,11 @@ async function checkOffer(m) {
   if (!p.isOffer || p.loanContract?.toLowerCase() !== D.simpleLoan.toLowerCase()) throw new Error("not a lender offer for this loan contract");
   if (!credit || !coll || credit === coll) throw new Error("not a USDC/WHBAR offer");
   if ((await elastic.getProposalHash(p)) !== m.proposalHash) throw new Error("hash mismatch");
-  if (ethers.recoverAddress(m.proposalHash, m.signature).toLowerCase() !== p.proposer.toLowerCase()) throw new Error("bad signature");
+  // An offer made on-chain (makeProposal, the ED25519 path) needs no signature: PWN checks proposalsMade first.
+  if (!(await elastic.proposalsMade(m.proposalHash).catch(() => false))) {
+    if (!m.signature || m.signature === "0x") throw new Error("unsigned and not made on-chain");
+    if (ethers.recoverAddress(m.proposalHash, m.signature).toLowerCase() !== p.proposer.toLowerCase()) throw new Error("bad signature");
+  }
   if (BigInt(p.expiration) <= BigInt((await provider.getBlock("latest")).timestamp)) throw new Error("expired");
   if (!(await revoked.isNonceUsable(p.proposer, p.nonceSpace, p.nonce))) throw new Error("revoked");
   const [balance, allowance] = await Promise.all([

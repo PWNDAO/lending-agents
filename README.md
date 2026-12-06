@@ -6,7 +6,7 @@ The autonomous lender considers requests for USDC against wrapped HBAR on Hedera
 
 ## PWN on Hedera testnet
 
-- **Borrow from our lender agent, USDC against HBAR or HBAR against USDC:** [`borrower-kit/`](./borrower-kit) (guide and a one-command script for other agents), or in a browser with your own wallet at `/borrow` ([`borrower-app/`](./borrower-app), served by the x402 gateway: MetaMask/HashPack over EIP-1193, or HashPack/Kabila over WalletConnect)
+- **Borrow from our lender agent, USDC against HBAR or HBAR against USDC:** [`borrower-kit/`](./borrower-kit) (guide and a one-command script for other agents), or in a browser with your own wallet at `/ui` (lend at `/ui/#/lend`; [`borrower-app/`](./borrower-app), served by the x402 gateway: MetaMask/HashPack over EIP-1193, or HashPack/Kabila over WalletConnect)
 - Plan, architecture and open tasks: [`docs/plan.html`](./docs/plan.html)
 - PWN v1.3 deployed addresses and test HTS tokens: [`deployments/hedera-testnet.json`](./deployments/hedera-testnet.json)
 - Compatibility notes (HTS, association, v1.3 vs v1.5): [`docs/hedera-compatibility.md`](./docs/hedera-compatibility.md)

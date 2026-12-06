@@ -244,7 +244,9 @@ main > * { flex: none; }
 	background: var(--color-bg);
 	border-top: 1px solid var(--color-divider);
 	display: grid;
-	grid-template-columns: 1fr 1fr;
+	/* One column per tab, however many there are: a fixed 1fr 1fr wrapped the third onto its own row. */
+	grid-auto-flow: column;
+	grid-auto-columns: 1fr;
 	padding-bottom: env(safe-area-inset-bottom);
 }
 .tabbar a {

@@ -42,12 +42,15 @@ export async function hbarUsd() {
 
 // --- Offers topic, chunks joined (messages over 1024 bytes are split). Cached 30 s.
 let topicCache = null;
-async function readOffers() {
-  if (topicCache && Date.now() - topicCache.fetched < 30_000) return topicCache.list;
+async function readOffers({ fresh = false } = {}) {
+  if (!fresh && topicCache && Date.now() - topicCache.fetched < 30_000) return topicCache.list;
   const raw = [];
   for (let url = `${MIRROR}/api/v1/topics/${D.offersTopic}/messages?order=asc&limit=100`; url;) {
-    const j = await (await fetch(url, { signal: AbortSignal.timeout(10_000) })).json();
-    raw.push(...(j.messages ?? []));
+    const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    if (!response.ok) throw new Error(`offers topic returned HTTP ${response.status}`);
+    const j = await response.json();
+    if (!Array.isArray(j.messages)) throw new Error("invalid offers topic response");
+    raw.push(...j.messages);
     url = j.links?.next ? MIRROR + j.links.next : null;
   }
   const groups = new Map();
@@ -78,7 +81,11 @@ async function checkOffer({ seq, body: m }, now) {
     if (!p.isOffer || p.loanContract?.toLowerCase() !== D.simpleLoan.toLowerCase()) return null;
     if (!credit || !coll || credit === coll || BigInt(p.expiration) <= now) return null;
     if ((await elastic.getProposalHash(p)) !== m.proposalHash) return null;
-    if (ethers.recoverAddress(m.proposalHash, m.signature).toLowerCase() !== p.proposer.toLowerCase()) return null;
+    // An offer made on-chain (makeProposal, the ED25519 path) needs no signature: PWN checks proposalsMade first.
+    if (!(await elastic.proposalsMade(m.proposalHash).catch(() => false))) {
+      if (!m.signature || m.signature === "0x") return null;
+      if (ethers.recoverAddress(m.proposalHash, m.signature).toLowerCase() !== p.proposer.toLowerCase()) return null;
+    }
     if (!(await revoked.isNonceUsable(p.proposer, p.nonceSpace, p.nonce))) return null;
     const token = new ethers.Contract(credit.address, ERC20, provider);
     const [used, balance, allowance] = await Promise.all([
@@ -90,6 +97,19 @@ async function checkOffer({ seq, body: m }, now) {
   } catch { return null; }
 }
 
+// The sequence number of an offer already on the topic with this proposal hash, or null. Read fresh, not from the
+// 30 s cache: the relay uses it to refuse publishing the same offer twice.
+export async function publishedSeq(proposalHash) {
+  const h = String(proposalHash).toLowerCase();
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  for (const offer of await readOffers({ fresh: true })) {
+    if (offer.body.v === 1 && String(offer.body.proposalHash).toLowerCase() === h && await checkOffer(offer, now)) {
+      return offer.seq;
+    }
+  }
+  return null;
+}
+
 let offersCache = null;
 async function liveOffers() {
   if (offersCache && Date.now() - offersCache.fetched < 30_000) return offersCache.list;
@@ -99,7 +119,7 @@ async function liveOffers() {
   return list;
 }
 
-// Live offers for the borrower web app (GET /borrow/data): the verified list /v1/quote prices, plus the signed
+// Live offers for the borrower web app (GET /ui/data): the verified list /v1/quote prices, plus the signed
 // proposal and signature a browser needs to build createLOAN itself. Free; the gateway signs nothing.
 // `source` says where the offer can be read: the HCS topic (sequence number), the topic's message URL, and the
 // mirror node to resolve it against. Any client — this app or another — can rebuild the offer from that alone
@@ -144,6 +164,10 @@ export function parseQuoteRequest(b) {
 }
 
 // Build loan options for a parsed request. Deterministic; an optional LLM summary is added by the gateway.
+// The counterpart of `open` for a lender: the /ui/#/lend link prefilled with terms. Re-exported so a skill or an
+// agent gets it from the same place as the borrower links, without importing the builder directly.
+export { lendLink } from "./lend-link.mjs";
+
 export async function quote(req, { appUrl } = {}) {
   const [price, offers] = await Promise.all([hbarUsd(), liveOffers()]);
   const usd = (t, units) => Number(fmt(units, t.decimals)) * (t.symbol === "USDC" ? 1 : price.usd);

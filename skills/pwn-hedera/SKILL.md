@@ -19,7 +19,7 @@ npx skills add PWNDAO/agent-skills --skill pwn-protocol-v1-3
 
 Load that skill for protocol semantics, and this one for Hedera. Where they disagree on addresses or chains, this skill wins on chain 296.
 
-**`<gateway>`** in this file is the deployed agent's base URL — the x402 gateway that also serves the lender dashboard at `/agent` and the borrower app at `/borrow`. It is written once in [`deployments/site.json`](https://github.com/PWNDAO/lending-agents/blob/main/deployments/site.json); read `gateway` from there rather than from memory, because the host can change. Today it is `https://x402-gateway-production-2ce4c23d.up.railway.app`.
+**`<gateway>`** in this file is the deployed agent's base URL — the x402 gateway that also serves the lender dashboard at `/agent` and the lending and borrowing UI at `/ui` (borrowing is `/ui`, lending is `/ui/#/lend`). It is written once in [`deployments/site.json`](https://github.com/PWNDAO/lending-agents/blob/main/deployments/site.json); read `gateway` from there rather than from memory, because the host can change. Today it is `https://x402-gateway-production-2ce4c23d.up.railway.app`.
 
 **Paths:** `deployments/`, `docs/`, `scripts/` and `borrower-kit/` are relative to the root of the `PWNDAO/lending-agents` repository.
 
@@ -59,7 +59,7 @@ Details in `docs/hedera-compatibility.md` and `borrower-kit/README.md`.
 ### Browse and accept elastic offers
 
 1. Read offers on the topic. A message over 1024 bytes comes in chunks; join them as `docs/offer-format.md` describes. The offer number is the sequence number of its first chunk.
-2. Verify the offer before you trust it: `getProposalHash(proposal) == proposalHash`, `ecrecover(proposalHash, signature) == proposal.proposer`, the nonce is not revoked, enough credit is left, the proposer's balance and allowance cover it, and it has not expired. `borrower-kit/borrow.mjs` does all of this.
+2. Verify the offer before you trust it: `getProposalHash(proposal) == proposalHash`, either `proposalsMade(proposalHash)` is true (an offer recorded on-chain with `makeProposal`, published with signature `0x`) or `ecrecover(proposalHash, signature) == proposal.proposer`, the nonce is not revoked, enough credit is left, the proposer's balance and allowance cover it, and it has not expired. `borrower-kit/borrow.mjs` does all of this.
 3. Associate the tokens you will receive, approve the collateral to `PWNSimpleLoan`, call `createLOAN`, and repay with `repayLOAN` before `defaultTimestamp`. The full steps are in `borrower-kit/README.md` ("Doing it yourself").
 4. Not sure which offer fits? `POST /v1/quote` on the x402 gateway returns verified options with LTV, interest and the walk-away price for 0.00001 USDC (guide: `<gateway>/llms.txt`).
 
@@ -76,6 +76,45 @@ node offers.mjs list
 ```
 
 Look for a verified Simple offer marked as a reply to your request sequence. Check its terms, then run `node offers.mjs take <offerSeq>`. Repay principal plus fixed interest before maturity with `node offers.mjs repay <loanId>`. A request can go unanswered if the terms exceed policy or the lender has insufficient funds.
+
+### Lend: hand the human a prefilled link, do not make them fill a form
+
+A lender never has to choose terms in the UI. Decide them here, validate them, and give the person a link.
+
+First size the offer to what the lender's wallet holds. The page refuses to publish an offer the wallet cannot back, and it opens with the button disabled ("You can back 0.5 USDC but the offer promises 10"). Ask for the account id or EVM address, then read it from the public mirror node. No key is needed:
+
+```sh
+cd scripts
+node balances.mjs 0.0.12345          # HBAR, WHBAR, USDC (or "not associated"), key type, and the largest offer it can back
+```
+
+The limit it can back is the USDC balance for a USDC offer, and only once USDC is associated. For an HBAR offer it is the WHBAR held plus the HBAR above a 5 HBAR fee reserve, because the page wraps the rest. This is the page's own rule. Keep `--limit` at or below it, then build the link with `--account` so the builder checks again:
+
+```sh
+node lend-link.mjs --account 0.0.12345 --credit HBAR --collateral USDC --per-credit 10 --min 1 --limit 1 --apr 15 --days 3
+```
+
+The link it prints has this shape (the page prefills every field from it; the human only connects a wallet and approves):
+
+```
+<gateway>/ui/#/lend?credit=HBAR&collateral=USDC&perCredit=10&min=1&limit=1&apr=15&days=3&validHours=24
+```
+
+The app origin defaults to `<gateway>/ui` from `deployments/site.json`; pass `--app` to point elsewhere. The builder behind it returns `{ url }` or `{ error }`: it refuses a non-decimal field, a `limit` below `min`, a `perCredit` of 0, an `apr` above the contract maximum, or a term under the contract minimum (600 s), so a link you generate is one the chain will accept. If it returns an error, fix the terms rather than sending the link.
+
+Two points the link cannot decide for the human:
+
+- **Which wallet.** The terms are prefilled, but the connection is theirs. A browser wallet with an **ECDSA** account signs the offer (EIP-712). A Hedera **ED25519** account (HashPack or Kabila over WalletConnect) cannot sign one, so the page offers `makeProposal` instead: the account records the offer on-chain in one transaction and borrowers accept it unsigned. PWN checks `proposalsMade` before any signature, so both routes produce a takeable offer.
+- **Whether the account can back it.** The page lists the required steps (associate USDC, wrap HBAR into WHBAR, approve PWN for the limit) and refuses to publish an offer the wallet cannot fund. Tell the human to expect those prompts; the number of them is the honest measure of what the offer needs.
+
+To publish without a browser, the CLI signs with a key and posts straight to the topic — no relay, no link:
+
+```sh
+cd scripts
+node offers.mjs post-elastic 25 1 20 10 259200 --credit USDC --collateral WHBAR
+```
+
+That needs `LENDER_AGENT_ACCOUNT_ID` and `LENDER_AGENT_PRIVATE_KEY` for an **ECDSA** account in the root `.env`, because the CLI signs with ethers. An ED25519 account cannot use this path either; use the link.
 
 ### Pay for services over x402
 

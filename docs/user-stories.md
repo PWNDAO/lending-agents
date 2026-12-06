@@ -141,7 +141,7 @@ Every surface above assumes a coding agent or a terminal. E1 closed that gap for
 
 > As a person with 100 HBAR and a browser, I want to borrow USDC in a few clicks, reviewing the terms in plain language.
 
-- **Surface:** `/borrow` on the gateway ([`borrower-app/`](../borrower-app), served by `scripts/x402-gateway.mjs`). Offers, plain-language terms, one wallet prompt per step, and repayment from the same page.
+- **Surface:** `/ui` on the gateway ([`borrower-app/`](../borrower-app), served by `scripts/x402-gateway.mjs`); lending is `/ui/#/lend`. Offers, plain-language terms, one wallet prompt per step, and repayment from the same page.
 - **Wallets:** browser extensions over EIP-1193 (MetaMask, or HashPack's EVM provider) for ECDSA accounts; HashPack or Kabila over WalletConnect for any account type, mobile included. The key never leaves the wallet, and the gateway signs nothing.
 - **What it replaced:** the hosted accept page, and with it the terminal and the pasted private key. The `ScheduleCreate` / `RETURN_BYTES` research in [`hedera-tx-proposal.md`](./hedera-tx-proposal.md) turned out not to be needed: the browser builds `createLOAN` itself, and the signature over the offer comes from the lender.
 - **Verified:** the encoder reproduces two real `borrower-kit` loans byte for byte; the page renders offer 24's terms against live chain state; the offers list, loan list and both wallet routes work in a browser against an EIP-1193 test double.
