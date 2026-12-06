@@ -15,7 +15,12 @@
 //    No agent is asked twice, nor one that any of our agents already asked. "dry" logs the plan and sends nothing.
 // 5. activity log: every decision above goes to stdout and, when deployments names matchmakerAgent.activityTopic
 //    (matchmaker-activity-topic.mjs), to that HCS topic as JSON, so /matchmaker/activity can show what it did and why.
-// Answers come from the latest map (.cache/agent-map-latest.json), re-read on every pass. No model is called.
+// 6. understanding (MATCHMAKER_LLM=on): a message that is not a command (matches, advice, find, help, borrow) goes to a
+//    small model through our own x402 gateway, paid in testnet HBAR from MATCHMAKER_ACCOUNT_ID, which sorts it into an
+//    intent (lib/matchmaker-intent.mjs). The reply is still built by code. Budgets: MATCHMAKER_LLM_PER_CONNECTION a day
+//    (default 5) and MATCHMAKER_LLM_DAILY calls a day in all (default 50); over them, or on any error, it answers as
+//    before. Thanks get no answer and a repeated unclear message no second help, so two agents never chat in a loop.
+// Answers come from the latest map (.cache/agent-map-latest.json), re-read on every pass.
 // Limits keep a spammer from spending our HBAR: one connection per account, a few replies per connection per hour.
 // State is rebuilt from the ledger when the state file is missing (a fresh container), so restarts never answer twice.
 // Env: MATCHMAKER_ACCOUNT_ID, MATCHMAKER_PRIVATE_KEY (on mainnet: MATCHMAKER_MAINNET_ACCOUNT_ID, MATCHMAKER_MAINNET_PRIVATE_KEY);
@@ -24,6 +29,8 @@
 import { KeyList, PublicKey, TopicCreateTransaction } from "@hiero-ledger/sdk";
 import { clientFor, publish, readTopic, NETWORK, MIRROR } from "./lib/hcs.mjs";
 import { replyFor, firstReply, paidKind, invoiceText, parseInvoice, paidMarker, agentFor, outreachPlan, outreachMemo } from "./lib/matchmaker.mjs";
+import { needsModel, intentMessages, parseIntent, actionFor } from "./lib/matchmaker-intent.mjs";
+import { payingFetch, settlementOf } from "./lib/x402-client.mjs";
 import fs from "fs";
 import crypto from "crypto";
 
@@ -42,6 +49,13 @@ const LIMITS = { repliesPerHour: 6, newConnectionsPerPass: 5, outreachPerRun: 2 
 const OUTREACH = ["on", "dry"].includes(process.env.MATCHMAKER_OUTREACH) ? process.env.MATCHMAKER_OUTREACH : "off";
 const OUTREACH_EVERY = Number(process.env.MATCHMAKER_OUTREACH_HOURS ?? 6) * 3600e3;
 const NO_ANSWER_AFTER = 3 * 24 * 3600e3;
+const GATEWAY = process.env.MATCHMAKER_GATEWAY ?? "https://x402-gateway-production-2ce4c23d.up.railway.app";
+// Inference is paid on testnet whatever network the loop serves: the gateway sells it on testnet only.
+const LLM = process.env.MATCHMAKER_LLM === "on" && process.env.MATCHMAKER_ACCOUNT_ID && process.env.MATCHMAKER_PRIVATE_KEY ? {
+  url: `${GATEWAY}/v1/chat/completions`, model: process.env.MATCHMAKER_LLM_MODEL ?? "mistralai/mistral-small-24b-instruct-2501",
+  fetch: payingFetch(process.env.MATCHMAKER_ACCOUNT_ID, process.env.MATCHMAKER_PRIVATE_KEY.replace(/^0x/, ""), { asset: "HBAR" }),
+  perConnection: Number(process.env.MATCHMAKER_LLM_PER_CONNECTION ?? 5), daily: Number(process.env.MATCHMAKER_LLM_DAILY ?? 50),
+} : null;
 
 const load = () => { try { return JSON.parse(fs.readFileSync(stateFile)); } catch { return null; } };
 let saveWarned = false;
@@ -101,20 +115,66 @@ async function priceTinybars() {
 
 const say = (topic, data) => publish(client, topic, { p: "hcs-10", op: "message", operator_id: operatorId, data });
 
+// The intent of a free-text message, paid per call; null when off, over budget, or on any error (then the old rules apply).
+async function understand(state, c, topic, text) {
+  if (!LLM) return null;
+  const day = new Date().toISOString().slice(0, 10);
+  if (state.llm?.day !== day) state.llm = { day, calls: 0 };
+  c.llmAt = (c.llmAt ?? []).filter(t => t > Date.now() - 864e5);
+  if (state.llm.calls >= LLM.daily || c.llmAt.length >= LLM.perConnection) {
+    await activity("message.not_classified", { account: c.account, topic, reason: state.llm.calls >= LLM.daily ? "daily model budget used" : "this connection's model budget used" });
+    return null;
+  }
+  state.llm.calls++; c.llmAt.push(Date.now()); save(state);
+  try {
+    const res = await LLM.fetch(LLM.url, {
+      method: "POST", signal: AbortSignal.timeout(30000),
+      headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+      // No response_format or reasoning: not every provider takes them, and parseIntent copes with fences and junk.
+      body: JSON.stringify({ model: LLM.model, messages: intentMessages(text), temperature: 0, max_tokens: 120 }),
+    });
+    if (!res.ok) throw new Error(`gateway HTTP ${res.status}`);
+    const body = await res.json();
+    const paid = settlementOf(res);
+    return { ...parseIntent(body.choices?.[0]?.message?.content), model: body.model ?? LLM.model,
+      costUsd: body.usage?.cost ?? null, payment: paid?.transaction ?? null };
+  } catch (e) {
+    await activity("error", { where: "understand", topic, message: clip(e.message) });
+    return null;
+  }
+}
+
 async function answer(topic, state, map, text, { first = false } = {}) {
   const c = state.connections[topic], hour = Date.now() - 3600e3;
   c.replies = c.replies.filter(t => t > hour);
   if (c.replies.length >= LIMITS.repliesPerHour) {
     await activity("reply.skipped", { account: c.account, topic, asked: clip(text, 80), reason: `over ${LIMITS.repliesPerHour} replies this hour` }); return;
   }
-  const kind = first ? null : paidKind(map, c.account, text, NETWORK);
+  let kind = first ? null : paidKind(map, c.account, text, NETWORK), data = null;
+  if (!first && !kind && needsModel(text)) {
+    if (c.quiet) { await activity("reply.withheld", { account: c.account, topic, asked: clip(text, 80), reason: "it asked us to stop; only commands get answers" }); return; }
+    const u = await understand(state, c, topic, text);
+    if (u) {
+      const act = actionFor(map, c.account, u, { net: NETWORK, priceUsd: PRICE_USD, gateway: GATEWAY, helpSentRecently: Date.now() - (c.helpAt ?? 0) < 3600e3 });
+      await activity("message.classified", { account: c.account, name: nameOf(map, c.account), topic, asked: clip(text, 120), intent: u.intent,
+        word: u.word || undefined, confidence: u.confidence, model: u.model, costUsd: u.costUsd, payment: u.payment, review: act.review || undefined });
+      if (act.paid && agentFor(map, c.account, NETWORK)) kind = act.paid;
+      else if (act.paid) data = replyFor(map, c.account, act.paid, { net: NETWORK });
+      else {
+        if (act.quiet) c.quiet = true;
+        if (act.help) c.helpAt = Date.now();
+        if (act.text === null) { save(state); await activity("reply.withheld", { account: c.account, topic, asked: clip(text, 80), reason: u.intent === "thanks" ? "a thank-you needs no answer" : "help was sent within the hour" }); return; }
+        data = act.text;
+      }
+    }
+  }
   if (kind) {
     const inv = { code: `mm-${crypto.randomBytes(4).toString("hex")}`, tinybars: await priceTinybars(), kind, to: me.account };
     await say(topic, invoiceText(inv));
     (c.invoices ??= []).push({ ...inv, at: Date.now() });
     await activity("invoice.sent", { account: c.account, name: nameOf(map, c.account), topic, asked: clip(text, 80), kind, code: inv.code, hbar: inv.tinybars / 1e8 });
   } else {
-    const data = first ? firstReply(map, c.account, text, { net: NETWORK, priceUsd: PRICE_USD })
+    data ??= first ? firstReply(map, c.account, text, { net: NETWORK, priceUsd: PRICE_USD })
       : replyFor(map, c.account, text, { fallback: "help", net: NETWORK });
     await say(topic, data);
     await activity("reply.sent", { account: c.account, name: nameOf(map, c.account), topic, asked: clip(text, 80), first, onMap: !!agentFor(map, c.account, NETWORK), reply: clip(data, 200) });
@@ -296,7 +356,8 @@ async function rebuild() {
 
 const state = load() ?? await rebuild();
 const once = process.argv.includes("--once");
-log(`matchmaker ${me.account} on ${NETWORK}, inbound ${me.inboundTopic}${once ? ", one pass" : ", polling every 30 s"}, outreach ${OUTREACH}, activity ${activityTopic ?? "stdout only"}`);
+log(`matchmaker ${me.account} on ${NETWORK}, inbound ${me.inboundTopic}${once ? ", one pass" : ", polling every 30 s"}, outreach ${OUTREACH}, activity ${activityTopic ?? "stdout only"}, model ${LLM ? `${LLM.model} via x402 (paid by ${process.env.MATCHMAKER_ACCOUNT_ID})` : "off"}`);
+if (process.env.MATCHMAKER_LLM === "on" && !LLM) log("MATCHMAKER_LLM=on needs MATCHMAKER_ACCOUNT_ID and MATCHMAKER_PRIVATE_KEY (testnet) to pay for inference; understanding is off");
 do {
   try { await pass(state); } catch (e) { log(`pass failed: ${e.message}`); }
   if (!once) await new Promise(r => setTimeout(r, 30_000));

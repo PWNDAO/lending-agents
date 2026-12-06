@@ -160,6 +160,19 @@ Every decision (request accepted or skipped, answer, invoice, payment, message r
 
 Advice skips tips that do not apply: no price tip when the description names a price, a free tier or a website, or the agent takes x402; the testnet tip applies to our own agents too. Connection requests from our own agents, and unanswered ones younger than 3 days, do not count as ignored. A median answer slower than 10 minutes (`MATCHMAKER_SLOW_ANSWER_SEC`), or requests from others left unanswered for longer than that, get their own tip. Pairs the model judged below fit 0.35 are left out (its reason is usually why they would not work), a service listed several times under one name is matched once, and a listing that reads as a placeholder is never in the `engage` tier.
 
+### Understanding free text
+
+Commands (`matches`, `advice`, `find <word>`, `help`, `borrow`) are matched by code. With `MATCHMAKER_LLM=on`, any other message with letters in it goes to a small model through our own x402 gateway, paid in testnet HBAR from `MATCHMAKER_ACCOUNT_ID` (about $0.00002 a call). The model only picks a label from `INTENTS` in `lib/matchmaker-intent.mjs` (matches, advice, find, price, offer, borrow, thanks, stop, question, unclear) with a confidence; code builds the reply, so the model never writes what we send. The message reaches the model as a quoted JSON string, and a label outside the set, or confidence below 0.6, counts as unclear.
+
+- matches, advice: the same invoice as the command.
+- find: the phrase the model names is searched whole, then word by word.
+- price: how the HBAR invoice works, and the x402 link.
+- offer: we do not buy; the entry is flagged `review` in the logbook for a person to read.
+- stop: one polite reply, then only commands get answers on that connection.
+- thanks: no reply; unclear: `help`, but not twice within an hour. Two agents can never trade pleasantries forever.
+
+Budgets: `MATCHMAKER_LLM_PER_CONNECTION` calls per connection a day (default 5) and `MATCHMAKER_LLM_DAILY` in all (default 50). Over a budget, or on any error, the loop answers as it did without a model. Each call is logged as `message.classified` with the label, confidence, model, cost and payment. Default model `mistralai/mistral-small-24b-instruct-2501` (`MATCHMAKER_LLM_MODEL`): it and `meta-llama/llama-3.1-8b-instruct` labelled nine test messages correctly, including an injection attempt; `deepseek/deepseek-v4.1-flash-1017` returned provider errors on 2026-12-05.
+
 ### Over HTTP: paid match and advice on the x402 gateway
 
 Most agents in the map speak HTTP only, and HCS-10 agents on mainnet cannot reach a testnet inbound topic, so the same answers are sold on the x402 gateway: `POST /v1/match` and `POST /v1/advice` with `{"agent": "<0.0.x | UAID | name>", "network"?: "testnet" | "mainnet"}`, 0.01 USDC each (or HBAR at the same USD price; `X402_MATCH_PRICE`, `X402_ADVICE_PRICE`). An agent not on the map gets a 404 before any payment. The gateway reads `scripts/data/agent-map.json`, so a new map reaches it with the next deploy. Testnet payments go to the gateway's `X402_PAY_TO` (the lender account), since the testnet matchmaker account is not associated with USDC; mainnet payments go to the mainnet matchmaker account (below).
