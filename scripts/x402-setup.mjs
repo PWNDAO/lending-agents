@@ -5,12 +5,13 @@
 // The association is the only transaction it sends (about 0.05 USD in HBAR, paid by the account).
 import { Client, PrivateKey, AccountId, TokenAssociateTransaction } from "@hiero-ledger/sdk";
 import dotenv from "dotenv";
+import { GATEWAY as GW } from "./lib/site.mjs";
 
 dotenv.config({ path: new URL("../.env", import.meta.url), quiet: true });
 
 const USDC = "0.0.429274";
 const MIRROR = process.env.HEDERA_MIRROR_URL ?? "https://testnet.mirrornode.hedera.com";
-const DEFAULT_GATEWAY = "https://x402-gateway-production-2ce4c23d.up.railway.app";
+const DEFAULT_GATEWAY = GW;
 
 const args = process.argv.slice(2);
 const asIdx = args.indexOf("--as");

@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "site:check": "node site-url.mjs"
   },
   "keywords": [],
   "author": "",

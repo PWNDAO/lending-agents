@@ -30,6 +30,7 @@
 // re-fetched at most every 5 minutes; on any error the last copy, or the file, is used.
 import { KeyList, PublicKey, TopicCreateTransaction } from "@hiero-ledger/sdk";
 import { clientFor, publish, readTopic, NETWORK, MIRROR } from "./lib/hcs.mjs";
+import { GATEWAY as GW } from "./lib/site.mjs";
 import { replyFor, firstReply, paidKind, invoiceText, parseInvoice, paidMarker, agentFor, outreachPlan, outreachMemo } from "./lib/matchmaker.mjs";
 import { needsModel, intentMessages, parseIntent, actionFor } from "./lib/matchmaker-intent.mjs";
 import { payingFetch, settlementOf } from "./lib/x402-client.mjs";
@@ -51,7 +52,7 @@ const LIMITS = { repliesPerHour: 6, newConnectionsPerPass: 5, outreachPerRun: 2 
 const OUTREACH = ["on", "dry"].includes(process.env.MATCHMAKER_OUTREACH) ? process.env.MATCHMAKER_OUTREACH : "off";
 const OUTREACH_EVERY = Number(process.env.MATCHMAKER_OUTREACH_HOURS ?? 6) * 3600e3;
 const NO_ANSWER_AFTER = 3 * 24 * 3600e3;
-const GATEWAY = process.env.MATCHMAKER_GATEWAY ?? "https://x402-gateway-production-2ce4c23d.up.railway.app";
+const GATEWAY = (process.env.MATCHMAKER_GATEWAY ?? GW).replace(/\/$/, "");
 // Inference is paid on testnet whatever network the loop serves: the gateway sells it on testnet only.
 const LLM = process.env.MATCHMAKER_LLM === "on" && process.env.MATCHMAKER_ACCOUNT_ID && process.env.MATCHMAKER_PRIVATE_KEY ? {
   url: `${GATEWAY}/v1/chat/completions`, model: process.env.MATCHMAKER_LLM_MODEL ?? "mistralai/mistral-small-24b-instruct-2501",

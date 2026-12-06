@@ -1,0 +1,7 @@
+{
+  "gateway": "https://x402-gateway-production-2ce4c23d.up.railway.app",
+  "applied": "https://x402-gateway-production-2ce4c23d.up.railway.app",
+  "aliases": [],
+  "host": "Railway",
+  "note": "The one place a deployed gateway URL is written. Everything else reads it: scripts/lib/site.mjs, borrower-app/src/lib/config.ts, README, docs and skills. To move to a new domain, set `gateway` here, then run `node scripts/site-url.mjs --write`; `node scripts/site-url.mjs` fails if any tracked copy disagrees or the host does not answer /health."
+}

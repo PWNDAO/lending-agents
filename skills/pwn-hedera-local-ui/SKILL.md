@@ -17,9 +17,11 @@ The borrower app in `borrower-app/` is a SvelteKit single-page app. It ships thr
 |---|---|---|
 |Release asset `pwn-borrow.html`|One HTML file, every asset inlined|Opened from disk, or any static server|
 |`npm run build:file`|The same file, built from source as `build/index.html`|Same|
-|`npm run build`|`build/200.html` with `/borrow` base paths|Served by the x402 gateway at `/borrow`|
+|`npm run build`|`build/200.html` with `/borrow` base paths|Served by the x402 gateway at `<gateway>/borrow`|
 
 None of them has **any backend of its own**: the page asks the agent's gateway for its verified offers and, if that fails, reads the offers topic from the mirror node and repeats every check itself (`getProposalHash`, signature recovery, nonce, remaining credit, lender balance and allowance). Everything it talks to answers CORS: Hashio, the mirror node, CoinGecko. Nothing on the server ever sees a key. `VITE_GATEWAY` points a build at a different gateway, e.g. `VITE_GATEWAY=http://localhost:8402` for one running locally.
+
+**The deployed gateway** — the default the page calls when `VITE_GATEWAY` is unset — is `gateway` in [`deployments/site.json`](https://github.com/PWNDAO/lending-agents/blob/main/deployments/site.json). It serves the built app at `<gateway>/borrow` and its data at `<gateway>/borrow/data`. Read it from that file rather than from memory; the host can change, and `node scripts/site-url.mjs` checks that every tracked copy of the URL agrees with it.
 
 ## Give it to the user
 

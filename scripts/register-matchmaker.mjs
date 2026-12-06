@@ -14,6 +14,7 @@ import { AccountCreateTransaction, PrivateKey, Hbar, TokenAssociateTransaction }
 import { AIAgentCapability } from "@hashgraphonline/standards-sdk";
 import { clientFor, NETWORK, MIRROR } from "./lib/hcs.mjs";
 import { registerHolAgent } from "./lib/hol-agent.mjs";
+import { GATEWAY } from "./lib/site.mjs";
 import fs from "fs";
 
 const MAINNET_USDC = "0.0.456858";
@@ -63,7 +64,6 @@ if (NETWORK === "mainnet") {
 }
 
 const REPO = "https://github.com/PWNDAO/lending-agents";
-const GATEWAY = "https://x402-gateway-production-2ce4c23d.up.railway.app";
 await registerHolAgent({
   accountId, keyHex, state: A, save, network: NETWORK,
   profileOf: (s) => ({
