@@ -33,10 +33,21 @@ const isGateway = (url) => {
 	return !!h && !THIRD_PARTY.has(h) && h !== "localhost" && !h.endsWith(".invalid");
 };
 
-// Files that carry the full URL as text. Code imports scripts/lib/site.mjs; the skills say `<gateway>` and link here.
+// Files that carry the full URL as text. Code imports scripts/lib/site.mjs; the skills name the artifact and also
+// state the host ("Today it is …"), which goes stale silently without this list.
 // matchmaker-page/pay.mjs is served to users as a standalone snippet, so it cannot import the artifact and keeps the
 // literal — which is exactly why it is checked here.
-const FILES = ["README.md", ".env.example", "docs/user-stories.md", "scripts/matchmaker-page/pay.mjs"];
+const FILES = [
+	"README.md", ".env.example", "docs/user-stories.md", "scripts/matchmaker-page/pay.mjs",
+	"skills/pwn-hedera/SKILL.md", "skills/pwn-hedera-local-ui/SKILL.md"
+];
+// Of those, the ones that state the host outright, so they must mention the current one. A skill that only names
+// `<gateway>` is checked for a stale URL but need not repeat the host.
+const MUST_MENTION = ["README.md", ".env.example", "docs/user-stories.md", "scripts/matchmaker-page/pay.mjs"];
+
+// Republished from register-matchmaker.mjs, so a swap needs a re-registration, not an edit. Not fatal here: it is
+// outside state, and the map is rebuilt from the chain.
+const PUBLISHED = ["scripts/data/agent-map.json"];
 
 const root = new URL("../", import.meta.url);
 const URL_RE = /https?:\/\/[^\s)"'`<>]+/g;
@@ -67,13 +78,15 @@ for (const f of FILES) {
 		if (bad.length) stale.push({ f, line: i + 1, bad, text: line.trim() });
 	}
 }
-const missing = FILES.filter((f) => !read(f).includes(current));
+const missing = MUST_MENTION.filter((f) => !read(f).includes(current));
 
 // The gateway that serves the app also has to answer, so a docs edit to a dead host does not go unnoticed.
 const reachable = await fetch(`${current}/health`, { signal: AbortSignal.timeout(8000) })
 	.then((r) => r.ok).catch(() => false);
 
 for (const s of stale) console.error(`${s.f}:${s.line}  ${s.bad.join(", ")}\n    ${s.text}`);
+const published = PUBLISHED.filter((f) => (read(f).match(URL_RE) ?? []).some(isGateway) && !read(f).includes(current));
+for (const f of published) console.warn(`${f}  still carries an old host in published text: run node scripts/register-matchmaker.mjs, then rebuild the map`);
 if (missing.length) for (const f of missing) console.error(`${f}  does not mention ${current}`);
 if (!reachable) console.error(`${current}/health did not answer 200`);
 if (stale.length || missing.length || !reachable) {

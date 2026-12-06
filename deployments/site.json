@@ -3,5 +3,5 @@
   "applied": "https://x402-gateway-production-2ce4c23d.up.railway.app",
   "aliases": [],
   "host": "Railway",
-  "note": "The one place a deployed gateway URL is written. Everything else reads it: scripts/lib/site.mjs, borrower-app/src/lib/config.ts, README, docs and skills. To move to a new domain, set `gateway` here, then run `node scripts/site-url.mjs --write`; `node scripts/site-url.mjs` fails if any tracked copy disagrees or the host does not answer /health."
+  "note": "The one place a deployed gateway URL is written. Everything else reads it: scripts/lib/site.mjs, borrower-app/src/lib/config.ts, README, docs and both skills. To move to a new domain: set `gateway` here, run `node scripts/site-url.mjs --write`, then run `node scripts/register-matchmaker.mjs` and rebuild the agent map (scripts/data/agent-map.json quotes the host in the matchmaker's published HOL profile, which only a re-registration changes). `node scripts/site-url.mjs` fails if a tracked copy disagrees or the host does not answer /health."
 }

@@ -43,3 +43,20 @@ test("the app and the scripts resolve the same gateway", () => {
 	assert.match(config, /from ['"]\.\.\/\.\.\/\.\.\/deployments\/site\.json['"]/, "config.ts must import the artifact");
 	assert.match(config, /site\.gateway/, "config.ts must read site.gateway, not a literal");
 });
+
+test("every file that quotes the host is in the sync script's list", () => {
+	// The list is what --write rewrites and what --check reports on. A file that quotes the host but is missing
+	// from it goes stale silently — the skills did exactly that.
+	const script = read("scripts/site-url.mjs");
+	const listed = new Set(
+		(/const FILES = \[([^\]]+)\]/.exec(script)[1].match(/"[^"]+"/g) ?? []).map((s) => s.slice(1, -1))
+	);
+	const site = JSON.parse(read("deployments/site.json"));
+	const quotesHost = [
+		"README.md", ".env.example", "docs/user-stories.md", "scripts/matchmaker-page/pay.mjs",
+		"skills/pwn-hedera/SKILL.md", "skills/pwn-hedera-local-ui/SKILL.md"
+	].filter((f) => read(f).includes(site.gateway));
+	for (const f of quotesHost) assert.ok(listed.has(f), `${f} quotes the gateway but is not in FILES`);
+	// And the reverse: a listed file must exist, so a rename cannot leave a dead entry.
+	for (const f of listed) assert.doesNotThrow(() => fs.accessSync(new URL(f, root)), `${f} is listed but missing`);
+});
