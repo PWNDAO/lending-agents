@@ -85,6 +85,10 @@ export function assess(a, now = Date.now()) {
     else V(rep.clients >= 3 ? 10 : 5, `has ERC-8004 feedback from ${rep.clients} client${rep.clients > 1 ? "s" : ""}${on}`);
   }
   if (rep?.negativeClients) R(rep.negativeClients >= 2 ? 15 : 8, `${rep.negativeClients} ERC-8004 client${rep.negativeClients > 1 ? "s" : ""} reported a problem${rep.badTags?.length ? ` (${rep.badTags.join(", ")})` : ""}`);
+  // ERC-8004 validations (lib/erc8004.mjs validationOf): independent validators only; the owner's own don't count.
+  const val = a.erc8004?.validation;
+  if (val?.passedBy) V(val.passedBy >= 2 ? 15 : 10, `passed ERC-8004 validation by ${val.passedBy} validator${val.passedBy > 1 ? "s" : ""}${val.tags?.length ? ` (${val.tags.join(", ")})` : ""}`);
+  if (val?.failedBy) R(val.failedBy >= 2 ? 15 : 8, `${val.failedBy} ERC-8004 validator${val.failedBy > 1 ? "s" : ""} scored it under 50 of 100${val.tags?.length ? ` (${val.tags.join(", ")})` : ""}`);
   if (rep?.revoked) R(5, `${rep.revoked} ERC-8004 feedback entr${rep.revoked > 1 ? "ies were" : "y was"} revoked`);
   if (a.probe?.ok) V(a.probe.status === 402 ? 15 : 10, a.probe.status === 402 ? "its endpoint asks for payment (HTTP 402): a live paid service" : `its endpoint answers (HTTP ${a.probe.status}, ${a.probe.ms} ms)`);
   if (a.priceUsd != null) V(5, "publishes its prices");

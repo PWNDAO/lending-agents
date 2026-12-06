@@ -8,7 +8,7 @@
 import { fetchAgents, classify, prospect, OUR_ACCOUNTS, DEMO_NAME } from "./market.mjs";
 import { auditSeller } from "./x402-audit.mjs";
 import { fetchBazaar, sellersFrom, sellerName } from "./bazaar.mjs";
-import { fetchErc8004, fetchReputation, registryEntries, REGISTRIES as ERC8004 } from "./erc8004.mjs";
+import { fetchErc8004, fetchReputation, fetchValidation, registryEntries, REGISTRIES as ERC8004 } from "./erc8004.mjs";
 import { crawl, get, api } from "./crawler.mjs";
 
 const HEDERA_REGISTRIES = new Set(["hashgraph-online", "hol"]);
@@ -174,15 +174,21 @@ export async function buildIndex({ maxTopics = 600, probeEndpoints = true, audit
       try { list = await fetchErc8004(net, { log }); } catch (e) { notes.push(`erc-8004 ${net}: ${e.message}`); }
       erc8004Agents += list.length;
       // Feedback from the Reputation Registry, by agent id; owners of every token decide which clients are agents.
-      let reputation = new Map();
+      // Validators' answers from the Validation Registry, likewise by agent id.
+      let reputation = new Map(), validation = new Map(), owners = new Map();
       try {
-        const owners = new Map((await registryEntries(net)).map(e => [e.agentId, e.owner]));
+        owners = new Map((await registryEntries(net)).map(e => [e.agentId, e.owner]));
         reputation = await fetchReputation(net, owners);
         log(`erc-8004 ${net}: feedback for ${reputation.size} agents`);
       } catch (e) { notes.push(`erc-8004 reputation ${net}: ${e.message}`); }
+      try {
+        validation = await fetchValidation(net, owners);
+        log(`erc-8004 ${net}: validations for ${validation.size} agents`);
+      } catch (e) { notes.push(`erc-8004 validation ${net}: ${e.message}`); }
       for (const x of list) {
         const identity = { agentId: x.agentId, owner: x.owner, registry: `eip155:${net === "mainnet" ? 295 : 296}:${ERC8004[net]}`,
-          ...(reputation.has(x.agentId) && { reputation: reputation.get(x.agentId) }) };
+          ...(reputation.has(x.agentId) && { reputation: reputation.get(x.agentId) }),
+          ...(validation.has(x.agentId) && { validation: validation.get(x.agentId) }) };
         // Same account, UAID or endpoint; else the one live agent with the same name on the same network, which is
         // how a service listed in HOL or the Bazaar under another account usually shows up here.
         const sameName = agents.filter(a => !a.demo && a.net === net && a.name.toLowerCase() === x.name.toLowerCase());

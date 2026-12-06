@@ -118,3 +118,33 @@ test("feedback adds value, a revocation adds risk, and an identity without feedb
   assert.ok(tips.some(t => /ERC-8004 identity \(#7\) but no feedback/.test(t)));
   assert.ok(!adviceTips({ ...base, net: "mainnet", risk: { reasons: [] }, erc8004: { agentId: "7", reputation: { clients: 1 } } }).some(t => /no feedback/.test(t)));
 });
+
+test("validations count validators by their newest answer, and not the owner's own", async () => {
+  const { validationOf } = await import("../lib/erc8004.mjs");
+  const iface = new ethers.Interface([
+    "event ValidationRequest(address indexed validatorAddress, uint256 indexed agentId, string requestURI, bytes32 indexed requestHash)",
+    "event ValidationResponse(address indexed validatorAddress, uint256 indexed agentId, bytes32 indexed requestHash, uint8 response, string responseURI, bytes32 responseHash, string tag)"]);
+  const V1 = "0x00000000000000000000000000000000000000a1", V2 = "0x00000000000000000000000000000000000000a2";
+  const h = (n) => ethers.zeroPadValue(ethers.toBeHex(n), 32);
+  const at = (e, t) => ({ ...e, timestamp: `17965000${t}.1` });
+  const res = (v, id, req, response, tag = "") => iface.encodeEventLog("ValidationResponse", [v, id, h(req), response, "", ethers.ZeroHash, tag]);
+  const logs = [
+    at(iface.encodeEventLog("ValidationRequest", [V1, 7, "", h(1)]), 10), at(res(V1, 7, 1, 20, "x402-check"), 11), at(res(V1, 7, 1, 100, "x402-check"), 12), // V1 ends at a pass
+    at(res(V1, 7, 2, 0), 12), at(res(V1, 7, 2, 100), 13), at(res(V2, 7, 3, 10, "vault-balances"), 14), // V1's newest is a pass; V2 fails it
+    at(res(OWNER, 7, 4, 100), 15), // the owner vouching for its own agent
+    at(iface.encodeEventLog("ValidationRequest", [V2, 7, "", h(5)]), 16), // nobody answered yet
+    { topics: ["0x01"], data: "0x" },
+  ];
+  const v = validationOf(logs, new Map([["7", OWNER]])).get("7");
+  assert.deepEqual({ validators: v.validators, passedBy: v.passedBy, failedBy: v.failedBy, self: v.self, pending: v.pending },
+    { validators: 2, passedBy: 1, failedBy: 1, self: 1, pending: 1 });
+  assert.deepEqual(v.tags.sort(), ["vault-balances", "x402-check"]);
+
+  const { assess } = await import("../lib/agent-score.mjs");
+  const base = { name: "X", bio: "Sells HBAR risk briefs to lending agents for 0.01 USDC a call.", channel: "http", endpoint: "https://x.app", endpointKind: "public", facts: {} };
+  const a = assess({ ...base, erc8004: { agentId: "7", validation: v } });
+  assert.ok(a.value.reasons.some(r => r.points === 10 && /passed ERC-8004 validation by 1 validator/.test(r.why)));
+  assert.ok(a.risk.reasons.some(r => r.points === 8 && /1 ERC-8004 validator scored it under 50/.test(r.why)));
+  const self = assess({ ...base, erc8004: { agentId: "7", validation: validationOf([at(res(OWNER, 7, 4, 100), 15)], new Map([["7", OWNER]])).get("7") } });
+  assert.ok(!self.value.reasons.some(r => /validation/.test(r.why)), "self-validation adds nothing");
+});

@@ -4,12 +4,14 @@
 // Only Hedera testnet has the registry (0x8004A818…, contract 0.0.7919997). On 2026-12-06 neither of the standard
 // addresses held a contract on Hedera mainnet; add one to REGISTRIES when it appears.
 // Reputation: the Reputation Registry (0x8004B663…, contract 0.0.7919998) holds feedback that clients give an agent.
-// Validation: the reference repo (erc-8004/erc-8004-contracts) deploys no Validation Registry on any chain yet; its
-// README says that part of the spec is still being revised, so there is nothing to read.
+// Validation: the Validation Registry (0x8004Cb1B…, contract 0.0.7919999) holds validators' answers (0-100) to
+// requests to check an agent's work. The reference repo calls that part of the spec still in revision, but the events
+// on Hedera testnet decode as the standard ValidationRequest / ValidationResponse.
 import { ethers } from "ethers";
 
 export const REGISTRIES = { testnet: "0x8004A818BFB912233c491871b3d84c89A494BD9e" };
 export const REPUTATION = { testnet: "0x8004B663056A597Dffe9eCcC1965A193B7388713" };
+export const VALIDATION = { testnet: "0x8004Cb1BF31DAf7788923b405b754f57acEB4272" };
 const MIRROR = { testnet: "https://testnet.mirrornode.hedera.com", mainnet: "https://mainnet-public.mirrornode.hedera.com" };
 const REGISTERED = ethers.id("Registered(uint256,string,address)");
 const URI_UPDATED = ethers.id("URIUpdated(uint256,string,address)");
@@ -18,6 +20,10 @@ const coder = ethers.AbiCoder.defaultAbiCoder();
 const reputationAbi = new ethers.Interface([
   "event NewFeedback(uint256 indexed agentId, address indexed clientAddress, uint64 feedbackIndex, int128 value, uint8 valueDecimals, string indexed indexedTag1, string tag1, string tag2, string endpoint, string feedbackURI, bytes32 feedbackHash)",
   "event FeedbackRevoked(uint256 indexed agentId, address indexed clientAddress, uint64 indexed feedbackIndex)",
+]);
+const validationAbi = new ethers.Interface([
+  "event ValidationRequest(address indexed validatorAddress, uint256 indexed agentId, string requestURI, bytes32 indexed requestHash)",
+  "event ValidationResponse(address indexed validatorAddress, uint256 indexed agentId, bytes32 indexed requestHash, uint8 response, string responseURI, bytes32 responseHash, string tag)",
 ]);
 
 async function allLogs(net, address, fetchFn) {
@@ -71,6 +77,46 @@ export function reputationOf(logs, owners = new Map()) {
 
 export async function fetchReputation(net, owners, { fetchFn = fetch } = {}) {
   return REPUTATION[net] ? reputationOf(await allLogs(net, REPUTATION[net], fetchFn), owners) : new Map();
+}
+
+// Validations per agent id from the Validation Registry (logs oldest first). Each validator's latest answer for the
+// agent counts: a validator answers one request several times (progress, then final) and re-checks an agent over
+// time, and its newest verdict is the one it stands by. A validator that answers for the same agent 50 times is
+// still one validator, and one that is the agent's own owner is counted apart as self, since it vouches for itself.
+// An answer of 50 or more is a pass. Requests nobody has answered are counted as pending.
+export const PASS = 50;
+export function validationOf(logs, owners = new Map()) {
+  const by = new Map(), answered = new Set();
+  const get = (id) => by.get(id) ?? (by.set(id, { requests: new Map(), latest: new Map(), tags: {}, last: null }), by.get(id));
+  for (const l of logs) {
+    let p;
+    try { p = validationAbi.parseLog({ topics: l.topics, data: l.data }); } catch { continue; }
+    if (!p) continue;
+    const id = p.args.agentId.toString(), v = get(id), validator = p.args.validatorAddress.toLowerCase(), req = p.args.requestHash;
+    if (p.name === "ValidationRequest") { v.requests.set(req, validator); continue; }
+    answered.add(`${id}|${req}`);
+    v.latest.set(validator, { validator, response: Number(p.args.response) });
+    // What was checked, from every answer of an independent validator (a final answer often carries no tag).
+    const tag = readableTag(p.args.tag ?? "");
+    if (tag && validator !== owners.get(id)?.toLowerCase()) v.tags[tag] = (v.tags[tag] ?? 0) + 1;
+    v.last = new Date(Number(String(l.timestamp).split(".")[0]) * 1000).toISOString();
+  }
+  const out = new Map();
+  for (const [id, v] of by) {
+    const owner = owners.get(id)?.toLowerCase();
+    const answers = [...v.latest.values()], others = answers.filter(a => a.validator !== owner);
+    const passedBy = new Set(others.filter(a => a.response >= PASS).map(a => a.validator));
+    const failedBy = new Set(others.filter(a => a.response < PASS).map(a => a.validator));
+    out.set(id, { validators: new Set(others.map(a => a.validator)).size, passedBy: passedBy.size, failedBy: failedBy.size,
+      self: answers.length - others.length,
+      pending: [...v.requests.keys()].filter(r => !answered.has(`${id}|${r}`)).length,
+      tags: top(v.tags, () => true), last: v.last });
+  }
+  return out;
+}
+
+export async function fetchValidation(net, owners, { fetchFn = fetch } = {}) {
+  return VALIDATION[net] ? validationOf(await allLogs(net, VALIDATION[net], fetchFn), owners) : new Map();
 }
 const addressOf = (topic) => ethers.getAddress("0x" + topic.slice(26));
 
