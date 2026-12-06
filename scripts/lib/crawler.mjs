@@ -220,21 +220,36 @@ export async function crawl({ maxTopics = 600, txPages = 2, broker: given = null
       if (!j) break;
       for (const t of j.transactions ?? []) {
         // HBAR: the agent paid (negative) or received (positive); ignore fee accounts (< 0.0.1000) and staking rewards.
-        const hb = (t.transfers ?? []).filter(x => !/^0\.0\.(\d{1,3}|800|801)$/.test(x.account));
+        // The fee payer's debit is only the network fee when someone else's transfer rides on it (x402 facilitators
+        // pay the fee for the buyer); it is not a payment.
+        const feePayer = String(t.transaction_id ?? "").split("-")[0];
+        const feeOnly = (x) => x.account === feePayer && -x.amount <= (t.charged_tx_fee ?? 0);
+        const hb = (t.transfers ?? []).filter(x => !/^0\.0\.(\d{1,3}|800|801)$/.test(x.account) && !feeOnly(x));
+        const memo = t.memo_base64 ? Buffer.from(t.memo_base64, "base64").toString() : "";
+        const add = (from, to, asset, amount) => payments.push({ net: a.net, from: keyA(a.net, from), to: keyA(a.net, to), asset, amount, ts: isoOf(t.consensus_timestamp), tx: t.transaction_id, memo: asset === "HBAR" ? memo : "" });
+        // Both directions: what this agent paid, and what it was paid (a busy payer's own history may not reach back
+        // far enough to show a payment its payee still lists).
         const mine = hb.find(x => x.account === a.account);
-        if (mine && mine.amount < 0) for (const x of hb.filter(x => x.amount > 0 && x.account !== a.account))
-          payments.push({ net: a.net, from: a.key, to: keyA(a.net, x.account), asset: "HBAR", amount: x.amount / 1e8, ts: isoOf(t.consensus_timestamp), tx: t.transaction_id, memo: t.memo_base64 ? Buffer.from(t.memo_base64, "base64").toString() : "" });
+        if (mine && mine.amount < 0) for (const x of hb.filter(x => x.amount > 0 && x.account !== a.account)) add(a.account, x.account, "HBAR", x.amount / 1e8);
+        if (mine && mine.amount > 0) for (const x of hb.filter(x => x.amount < 0 && x.account !== a.account)) add(x.account, a.account, "HBAR", Math.min(-x.amount, mine.amount) / 1e8);
         for (const tok of new Set((t.token_transfers ?? []).map(x => x.token_id))) {
           const tt = t.token_transfers.filter(x => x.token_id === tok);
-          const out = tt.find(x => x.account === a.account && x.amount < 0);
-          if (out) for (const x of tt.filter(x => x.amount > 0)) payments.push({ net: a.net, from: a.key, to: keyA(a.net, x.account), asset: tok, amount: x.amount, ts: isoOf(t.consensus_timestamp), tx: t.transaction_id, memo: "" });
+          const own = tt.find(x => x.account === a.account);
+          if (own?.amount < 0) for (const x of tt.filter(x => x.amount > 0)) add(a.account, x.account, tok, x.amount);
+          if (own?.amount > 0) for (const x of tt.filter(x => x.amount < 0)) add(x.account, a.account, tok, Math.min(-x.amount, own.amount));
         }
       }
       url = j.links?.next ? MIRROR[a.net] + j.links.next : null;
     }
   }));
+  // Seen from both sides: keep each transfer once.
+  const seenPay = new Set();
+  for (let i = payments.length - 1; i >= 0; i--) {
+    const p = payments[i], k = `${p.tx}|${p.from}|${p.to}|${p.asset}`;
+    if (seenPay.has(k)) payments.splice(i, 1); else seenPay.add(k);
+  }
   // Resolve payees once (cheap: one account call) so agent-to-agent payments can be recognised.
-  const payees = [...new Set(payments.map(p => p.to))].filter(k => !agents.has(k)).slice(0, 400);
+  const payees = [...new Set(payments.flatMap(p => [p.from, p.to]))].filter(k => !agents.has(k)).slice(0, 400);
   await Promise.all(payees.map(k => { const [net, acc] = k.split(":"); return resolveAccount(net, acc, "payment"); }));
   await drain();
 
