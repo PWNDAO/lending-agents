@@ -78,17 +78,18 @@ Start the gateway from `scripts/` with `node x402-gateway.mjs`. Set `OPEN_ROUTER
 - Usage records go to `USAGE_LOG_FILE`. The dashboard fills in additional payments from the mirror node and shows their model as unknown. The gateway logs neither prompts nor completions. OpenRouter uses `data_collection: deny`.
 - Railway deploys the container using [`Dockerfile`](./Dockerfile) and [`railway.json`](./railway.json). The usage log is on the `/data` volume, which requires `RAILWAY_RUN_UID=0` for writes.
 
-**Moving to a new domain.** The host is written once, in [`deployments/site.json`](./deployments/site.json). Everything else reads it — `scripts/lib/site.mjs`, the borrower app's `config.ts`, and the URL copies in the README, `.env.example`, `docs/user-stories.md` and both skills. To swap:
+**Moving to a new domain.** Set `gateway` in [`deployments/site.json`](./deployments/site.json) to the new HTTPS origin. The borrower app and scripts read it directly. Run `node scripts/site-url.mjs --write` to update the documented links and the standalone payment example, then commit the edits and deploy the gateway.
+
+The Matchmaker advertises the URL in separate HOL profiles on testnet and mainnet. Republish both profiles using the respective Matchmaker credentials, then rebuild and commit the agent map.
 
 ```sh
-# set "gateway" in deployments/site.json to the new origin, then
-node scripts/site-url.mjs --write           # rewrites the text copies, keeping paths
-node scripts/register-matchmaker.mjs        # republishes the HOL profile, which quotes the host
-node scripts/agent-map.mjs                  # rebuilds scripts/data/agent-map.json from that profile
-node scripts/site-url.mjs                   # fails if any copy disagrees or the host is not answering
+HEDERA_NETWORK=testnet node scripts/register-matchmaker.mjs
+HEDERA_NETWORK=mainnet node scripts/register-matchmaker.mjs
+node scripts/agent-map.mjs
+node scripts/site-url.mjs
 ```
 
-The re-registration matters because the matchmaker's published profile on the HOL registry embeds the URL in its bio; until it is republished, the map and its UI advertise the old host.
+The check verifies the documented URLs and the deployed gateway's `/health` endpoint. It also reports each published profile in the map that still uses a previous gateway URL.
 
 </details>
 
