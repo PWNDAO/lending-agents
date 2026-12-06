@@ -43,13 +43,13 @@ export function snapshotOf(map) {
       risk: { score: a.risk.score, reasons: a.risk.reasons.map(r => ({ why: r.why })) },
       value: { score: a.value.score },
     })),
-    pairs: map.pairs.map(p => pick(p, ["a", "b", "score", "mutual", "fitWhy"])),
+    pairs: map.pairs.map(p => pick(p, ["a", "b", "score", "mutual", "fit", "fitWhy"])),
   };
 }
 
 // session: answers from data/session-*.json. fill: with session, ask the model only for what those files lack, at
 // most limits.agents agents and limits.pairs pairs per run (the rest waits for the next run); offline: no model calls.
-export async function buildMap({ rescore = false, ai = true, session = false, fill = false, offline = false, limits = {}, probeEndpoints = true, auditSellers = true, bazaar = true, erc8004 = true, maxTopics = 600, model, log = say } = {}) {
+export async function buildMap({ rescore = false, ai = true, session = false, fill = false, offline = false, limits = {}, prefer = [], probeEndpoints = true, auditSellers = true, bazaar = true, erc8004 = true, maxTopics = 600, model, log = say } = {}) {
   fs.mkdirSync(cache(""), { recursive: true });
   let index;
   if (rescore) index = JSON.parse(fs.readFileSync(cache("agent-index-latest.json")));
@@ -65,7 +65,7 @@ export async function buildMap({ rescore = false, ai = true, session = false, fi
     const opts = { log, ...(model ? { model } : {}) };
     let { classes, stats } = session ? sessionClasses(live) : await classifyAgents(live, { ...opts, offline, limit: limits.agents });
     if (session && fill && stats.missing) {
-      const r = await classifyAgents(live.filter(a => !classes.has(a.id)), { ...opts, offline, limit: limits.agents });
+      const r = await classifyAgents(live.filter(a => !classes.has(a.id)), { ...opts, offline, limit: limits.agents, prefer });
       for (const [id, c] of r.classes) classes.set(id, c);
       stats = { ...r.stats, cached: stats.cached + r.stats.cached };
     }
@@ -78,7 +78,7 @@ export async function buildMap({ rescore = false, ai = true, session = false, fi
     const byId = new Map(map.agents.map(a => [a.id, a]));
     let { judged, stats: js } = session ? sessionPairs(map.pairs) : offline ? { judged: new Map(), stats: { missing: map.pairs.length } } : await judgePairs(map.pairs, byId, { ...opts, limit: limits.pairs });
     if (session && fill && !offline && js.missing) {
-      const r = await judgePairs(map.pairs.filter(p => !judged.has(`${p.a}|${p.b}`)), byId, { ...opts, limit: limits.pairs });
+      const r = await judgePairs(map.pairs.filter(p => !judged.has(`${p.a}|${p.b}`)), byId, { ...opts, limit: limits.pairs, prefer, judged });
       for (const [k, v] of r.judged) judged.set(k, v);
       js = { ...r.stats, cached: js.cached + r.stats.cached };
     }

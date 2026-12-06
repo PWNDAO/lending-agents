@@ -145,8 +145,9 @@ async function ask(batch, { model }) {
 }
 
 // agents: scored records (they need emoji and reasons). Returns Map id -> classification.
+// prefer: ids asked about (a paid match that came back empty): they go first when a limit leaves some out.
 export async function classifyAgents(agents, {
-  model = process.env.AGENT_MAP_MODEL ?? DEFAULT_MODEL, batchSize = 8, offline = false, limit = Infinity, log = () => {},
+  model = process.env.AGENT_MAP_MODEL ?? DEFAULT_MODEL, batchSize = 8, offline = false, limit = Infinity, prefer = [], log = () => {},
 } = {}) {
   const cache = readCache();
   const out = new Map(), all = [];
@@ -155,6 +156,8 @@ export async function classifyAgents(agents, {
     if (cache[h]) out.set(a.id, cache[h]); else all.push({ a, input, h });
   }
   // limit caps what one run asks for (and so what it can cost); the rest stays missing until the next run.
+  const wanted = new Set(prefer);
+  all.sort((x, y) => wanted.has(y.a.id) - wanted.has(x.a.id));
   const todo = all.slice(0, limit), skipped = all.length - todo.length;
   const stats = { cached: out.size, asked: 0, failed: 0, costUsd: 0, ...(skipped && { skipped }) };
   if (!todo.length || offline) return { classes: out, stats: { ...stats, missing: all.length } };
@@ -215,8 +218,10 @@ export const blindSide = (a, names) => ({ does: scrub(a.ai?.summary || (a.bio ??
 export const unblind = (why, a, b) => String(why ?? "").replace(/\bA\b/g, a.name).replace(/\bB\b/g, b.name);
 
 // pairs: from pairTable(); byId: Map id -> scored agent. Returns Map "a|b" -> { fit, why }.
+// When limit leaves pairs for later, these go first: pairs of an agent in prefer (asked about), then pairs of an
+// agent with no judged pair yet, so every agent gets a checked match before anyone gets a fifth.
 export async function judgePairs(pairs, byId, {
-  model = process.env.AGENT_MAP_MODEL ?? DEFAULT_MODEL, batchSize = 8, limit = Infinity, log = () => {},
+  model = process.env.AGENT_MAP_MODEL ?? DEFAULT_MODEL, batchSize = 8, limit = Infinity, prefer = [], judged = new Map(), log = () => {},
 } = {}) {
   const cache = readCache();
   const out = new Map(), all = [];
@@ -227,6 +232,10 @@ export async function judgePairs(pairs, byId, {
     const h = hashOf({ model, v: PAIR_VERSION, pair: input });
     if (cache[h]) out.set(input.id, { ...cache[h], why: unblind(cache[h].why, A, B) }); else all.push({ input, h, A, B });
   }
+  const wanted = new Set(prefer), covered = new Set();
+  for (const k of [...out.keys(), ...judged.keys()]) for (const id of k.split("|")) covered.add(id);
+  const rank = (t) => (wanted.has(t.A.id) || wanted.has(t.B.id) ? 0 : !covered.has(t.A.id) || !covered.has(t.B.id) ? 1 : 2);
+  all.sort((x, y) => rank(x) - rank(y));
   const todo = all.slice(0, limit), skipped = all.length - todo.length;
   const stats = { cached: out.size, asked: 0, failed: 0, costUsd: 0, ...(skipped && { skipped }) };
   if (!todo.length) return { judged: out, stats: { ...stats, missing: all.length } };

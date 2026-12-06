@@ -204,14 +204,16 @@ export function findMatches(agents, assessed, { perBuyer = 3, top = 50 } = {}, l
 
 // Who fits whom: candidates folded into unordered pairs. A pair where each side could pay the other
 // (mutual) gets a third of the weaker direction on top of the stronger one.
-export function pairTable(cands, { top = 150 } = {}) {
+// The table is the best `top` pairs overall plus each agent's own best `perAgent` (as buyer or seller): a global
+// cut alone drops an agent whose partners all have better pairs elsewhere, and its paid /v1/match comes back empty.
+export function pairTable(cands, { top = 150, perAgent = 4 } = {}) {
   const byPair = new Map();
   for (const c of cands) {
     const [a, b] = [c.buyer, c.seller].sort(), k = `${a}|${b}`;
     if (!byPair.has(k)) byPair.set(k, { a, b, dirs: [] });
     byPair.get(k).dirs.push(c);
   }
-  return [...byPair.values()].map(p => {
+  const all = [...byPair.values()].map(p => {
     const d = p.dirs.sort((x, y) => y.score - x.score);
     const mutual = d.length === 2;
     const score = cap(d[0].score + (mutual ? d[1].score / 3 : 0));
@@ -220,21 +222,28 @@ export function pairTable(cands, { top = 150 } = {}) {
       a: p.a, b: p.b, aName: names[p.a], bName: names[p.b], score, mutual,
       directions: d.map(x => ({ buyer: x.buyer, seller: x.seller, score: x.score, why: x.why.map(w => w.why) })),
     };
-  }).sort((x, y) => y.score - x.score).slice(0, top);
+  }).sort((x, y) => y.score - x.score);
+  const keep = new Set(all.slice(0, top)), per = new Map();
+  for (const p of all) for (const id of [p.a, p.b]) {
+    const n = per.get(id) ?? 0;
+    if (n < perAgent) { keep.add(p); per.set(id, n + 1); }
+  }
+  return all.filter(p => keep.has(p));
 }
 
 // Fold the model's pair judgement (lib/agent-classify.mjs judgePairs) into the rule score:
-// score = rule score x (0.3 + 0.7 x fit). Pairs the model did not judge are dropped,
-// so an unjudged pair never outranks a judged one. Pairs below MIN_FIT are kept apart as rejected: the model's own
+// score = rule score x (0.3 + 0.7 x fit). A pair the model has not judged yet (each build judges a limited number)
+// is kept at half its rule score, marked fit: null, so it waits for the next build instead of vanishing. Pairs below MIN_FIT are kept apart as rejected: the model's own
 // reason for them is usually why they would not work ("competitors", "endpoint is down"). Returns { pairs, rejected }.
 export const MIN_FIT = 0.35;
 export function applyJudgement(pairs, judged) {
   const all = pairs.map(p => {
     const j = judged.get(`${p.a}|${p.b}`);
-    return j ? { ...p, ruleScore: p.score, fit: j.fit, fitWhy: j.why, score: cap(p.score * (0.3 + 0.7 * j.fit)) } : p;
+    return j ? { ...p, ruleScore: p.score, fit: j.fit, fitWhy: j.why, score: cap(p.score * (0.3 + 0.7 * j.fit)) }
+      : { ...p, ruleScore: p.score, fit: null, score: cap(p.score * 0.5) };
   });
   return {
-    pairs: all.filter(p => p.fit >= MIN_FIT).sort((x, y) => y.score - x.score),
+    pairs: all.filter(p => p.fit === null || p.fit >= MIN_FIT).sort((x, y) => y.score - x.score),
     rejected: all.filter(p => p.fit != null && p.fit < MIN_FIT),
   };
 }

@@ -97,10 +97,10 @@ const refresher = mapRefresher({
   dailyUsd: mapMin("AGENT_MAP_DAILY_USD", 0.5),
   limits: { agents: mapMin("AGENT_MAP_MAX_NEW_AGENTS", 40), pairs: mapMin("AGENT_MAP_MAX_NEW_PAIRS", 120) },
   log: (m) => console.log(m),
-  build: async ({ offline, limits }) => {
+  build: async ({ offline, limits, prefer }) => {
     process.env.AGENT_MAP_DIR = MAP_DIR; // read by agent-map.mjs and lib/agent-classify.mjs when first imported
     const { buildMap } = await import("./agent-map.mjs");
-    return buildMap({ session: true, fill: true, offline: offline || !env.OPEN_ROUTER_API_KEY, limits, log: () => {} });
+    return buildMap({ session: true, fill: true, offline: offline || !env.OPEN_ROUTER_API_KEY, limits, prefer, log: () => {} });
   },
 });
 // An unknown agent may have registered since the last build: start one (rate-limited) and say when to look again.
@@ -411,7 +411,8 @@ app.get("/matchmaker/data", (req, res) => {
   const byId = new Map(live.map(a => [a.id, a]));
   // Up to three sample pairs between other agents (ours left out, each agent once), to show what an answer looks like.
   const seen = new Set();
-  const examples = (map.pairs ?? []).filter(p => {
+  const checked = (map.pairs ?? []).filter(p => p.fit !== null); // rule-only pairs wait for the model
+  const examples = checked.filter(p => {
     const [x, y] = [byId.get(p.a), byId.get(p.b)];
     if (!x || !y || x.ours || y.ours || seen.has(x.name) || seen.has(y.name)) return false;
     seen.add(x.name); seen.add(y.name); return true;
@@ -419,7 +420,7 @@ app.get("/matchmaker/data", (req, res) => {
     .map(p => ({ a: byId.get(p.a)?.name, b: byId.get(p.b)?.name, aEmoji: byId.get(p.a)?.emoji?.icon, bEmoji: byId.get(p.b)?.emoji?.icon, why: p.fitWhy, score: p.score }));
   res.json({
     mapBuilt: map.generatedAt, agents: live.length,
-    reachable: live.filter(a => a.tier !== "avoid").length, pairs: (map.pairs ?? []).length, examples,
+    reachable: live.filter(a => a.tier !== "avoid").length, pairs: checked.length, examples,
     // One map for both networks: each agent carries the network it lives on; web-only listings name none.
     byNetwork: Object.fromEntries(["mainnet", "testnet", "none"].map(n => {
       const xs = live.filter(a => (a.net ?? "none") === n);
@@ -510,6 +511,13 @@ app.use(["/v1/match", "/v1/advice"], (req, res, next) => {
   if (!agent && req.method === "GET") return res.status(400).json({ error: `add ?agent=<your Hedera account 0.0.x, HOL UAID, ERC-8004 id 8004:123 or registered name> to ${req.baseUrl}` });
   const r = resolveAgent(map, { agent, network });
   if (r.error) return res.status(r.status ?? 400).json(r.status === 404 ? notOnMap(r) : { error: r.error });
+  // Nothing to sell this agent yet: say so for free rather than charge for an empty answer, and rebuild the map.
+  // (Advice always has an answer: a healthy profile is told so.)
+  if (req.baseUrl === "/v1/match" && !matchList(map, r.agent, 5).length) {
+    const next = refresher.request("no matches", { agent: r.agent.id });
+    return res.json({ agent: agentSummary(r.agent), matches: [], mapBuilt: map.generatedAt, charged: false,
+      note: `No checked match for this agent on the current map yet, so this answer is free. Its candidates are checked first in the next rebuild, ${next.running ? "running now; ask again in a few minutes" : `which may start ${new Date(next.nextAt).toISOString().slice(11, 16)} UTC`}.` });
+  }
   req.match = { map, agent: r.agent };
   next();
 });

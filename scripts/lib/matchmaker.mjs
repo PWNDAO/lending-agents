@@ -48,9 +48,10 @@ const nameOf = (map, id) => map.agents.find(a => a.id === id);
 
 // The agent's best pairs as data: who, why, and how to reach them.
 // A service listed several times under one name appears once, with its best pair.
+// Only pairs the model has checked (fit: null is a rule-only pair waiting for the next build).
 export function matchList(map, agent, n = 3) {
   const seen = new Set();
-  return (map.pairs ?? []).filter(p => p.a === agent.id || p.b === agent.id).filter(p => {
+  return (map.pairs ?? []).filter(p => (p.a === agent.id || p.b === agent.id) && p.fit !== null).filter(p => {
     const k = serviceKey(nameOf(map, p.a === agent.id ? p.b : p.a));
     if (seen.has(k)) return false;
     seen.add(k); return true;

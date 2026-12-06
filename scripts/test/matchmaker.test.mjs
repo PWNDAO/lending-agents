@@ -139,3 +139,10 @@ test("advice flags slow answers and requests left waiting", async () => {
   assert.ok(!adviceTips(scored({ behaviour: { received: 3, answered: 3, answerSec: 120 } })).some(t => /answers take/.test(t)));
   assert.ok(adviceTips(scored({ behaviour: { received: 0, answered: 0, waiting: 2 } })).some(t => /2 connection requests have waited more than 10 min/.test(t)));
 });
+
+test("matchList serves only pairs the model has checked", async () => {
+  const { matchList } = await import("../lib/matchmaker.mjs");
+  const map = { agents: [{ id: "a", name: "A" }, { id: "b", name: "B" }, { id: "c", name: "C" }],
+    pairs: [{ a: "a", b: "b", score: 40, fit: null }, { a: "a", b: "c", score: 30, fit: 0.6, fitWhy: "C could pay A" }] };
+  assert.deepEqual(matchList(map, { id: "a" }, 5).map(m => m.name), ["C"]);
+});

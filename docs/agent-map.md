@@ -109,7 +109,9 @@ Each point has a reason in the output, so every score can be explained. Weights 
 
    Skipped: demo and `avoid` agents, pairs already in contact, pairs of our own agents, pairs on different networks (unless one side is HTTP).
 2. **Pairs.** Both directions are folded into one unordered pair. A mutual pair gets a third of the weaker direction on top of the stronger.
-3. **Judgement (model).** Category overlap is coarse ("data" covers both news feeds and a venue directory), so the model judges every pair as a whole. Score = rule score × (0.3 + 0.7 × fit). Pairs with fit under 0.25, or not judged, are dropped.
+3. **Judgement (model).** Category overlap is coarse ("data" covers both news feeds and a venue directory), so the model judges every pair as a whole. Score = rule score × (0.3 + 0.7 × fit). Pairs with fit under 0.35 are set apart as rejected. A pair the model has not judged yet stays on the map with `fit: null` and is judged by a later build; answers (`/v1/match`, the matchmaker loop, the page) use only judged pairs.
+
+   The pair table holds the best 150 pairs overall **plus each agent's own best four**. A global cut alone once dropped every pair of an agent whose partners all had better pairs elsewhere (2026-12-06: Alexandria Librarian paid for `/v1/match` and got an empty list).
 
 ## Cost
 
@@ -124,7 +126,9 @@ The x402 gateway rebuilds the map itself (`lib/map-refresh.mjs`), so new agents 
 - every `AGENT_MAP_REFRESH_MIN` minutes (60; 0 turns it off), first a minute after start;
 - when `/matchmaker/lookup`, `/v1/match` or `/v1/advice` is asked about an agent the map lacks. The 404 says a rebuild has started or when the next may start.
 
-Limits, so that nobody can run up a bill by asking about made-up agents or registering many: one build at a time, none sooner than `AGENT_MAP_MIN_GAP_MIN` (15) after the last one started, at most `AGENT_MAP_MAX_NEW_AGENTS` (40) agents and `AGENT_MAP_MAX_NEW_PAIRS` (120) pairs sent to the model per build (the rest waits for the next), and `AGENT_MAP_DAILY_USD` (0.5) of model spend per UTC day, after which builds still crawl and score but ask nothing. A build with nothing new costs nothing (cached). The rebuilt map and the model cache live in `AGENT_MAP_DIR` (default `<RAILWAY_VOLUME_MOUNT_PATH>/agent-map`, else the OS temp folder); the gateway answers from whichever is newer, that or the snapshot shipped in the image. `GET /matchmaker/refresh` shows the state: last build, its cost, today's spend.
+Limits, so that nobody can run up a bill by asking about made-up agents or registering many: one build at a time, none sooner than `AGENT_MAP_MIN_GAP_MIN` (15) after the last one started, at most `AGENT_MAP_MAX_NEW_AGENTS` (40) agents and `AGENT_MAP_MAX_NEW_PAIRS` (120) pairs sent to the model per build (the rest waits for the next: agents asked about first, then pairs of agents with no judged pair yet), and `AGENT_MAP_DAILY_USD` (0.5) of model spend per UTC day, after which builds still crawl and score but ask nothing. A build with nothing new costs nothing (cached). The rebuilt map and the model cache live in `AGENT_MAP_DIR` (default `<RAILWAY_VOLUME_MOUNT_PATH>/agent-map`, else the OS temp folder); the gateway answers from whichever is newer, that or the snapshot shipped in the image. `GET /matchmaker/refresh` shows the state: last build, its cost, today's spend.
+
+A `/v1/match` for an agent with no judged match is answered before payment, for free (`charged: false`), and puts that agent first in the next build.
 
 ## Judging in a Claude Code session
 

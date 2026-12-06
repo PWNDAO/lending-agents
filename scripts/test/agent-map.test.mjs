@@ -127,7 +127,7 @@ test("pairs fold both directions; the model judgement rescales and filters them"
   assert.ok(ab.score > ac.score);
 
   const { pairs: kept, rejected } = applyJudgement(pairs, new Map([["a|b", { fit: 0.5, why: "B sells risk checks A needs" }], ["a|c", { fit: 0.1, why: "no" }]]));
-  assert.deepEqual(kept.map(p => `${p.a}|${p.b}`), ["a|b"]); // unjudged b|c is dropped too
+  assert.deepEqual(kept.map(p => `${p.a}|${p.b}`), ["a|b"]);
   assert.equal(kept[0].score, Math.round(ab.score * 0.65));
   assert.equal(rejected.length, 1);
 });
@@ -150,4 +150,22 @@ test("our agents are scored like anyone else's, and traffic between them is inte
   assert.ok(OUR_ACCOUNTS.has("0.0.11717013") && OUR_ACCOUNTS.has("0.0.11731359"));
   assert.ok(internal("testnet:0.0.11717013", "testnet:0.0.11742699"));
   assert.ok(!internal("testnet:0.0.11727948", "testnet:0.0.10388401"));
+});
+
+test("every agent keeps its own best pairs, even when they miss the overall cut", () => {
+  const dir = (buyer, seller, score) => ({ buyer, seller, buyerName: buyer, sellerName: seller, score, why: [{ why: "x" }] });
+  // Ten strong pairs around hub, one weak pair for the librarian.
+  const cands = [...Array.from({ length: 10 }, (_, i) => dir(`b${i}`, "hub", 90 - i)), dir("reader", "librarian", 20)];
+  const pairs = pairTable(cands, { top: 3, perAgent: 2 });
+  assert.ok(pairs.some(p => [p.a, p.b].includes("librarian")), "the librarian's only pair is kept");
+  assert.ok(pairs.every(p => p.score >= 20));
+  assert.equal(pairs.filter(p => [p.a, p.b].includes("hub")).length, 10, "each buyer keeps its own pair with hub");
+});
+
+test("a pair the model has not judged yet is kept at half its score, marked fit null", () => {
+  const p = (a, b, score) => ({ a, b, score, mutual: false, directions: [] });
+  const { pairs, rejected } = applyJudgement([p("a", "b", 80), p("c", "d", 60), p("e", "f", 70)],
+    new Map([["a|b", { fit: 0.9, why: "good" }], ["e|f", { fit: 0.1, why: "no" }]]));
+  assert.deepEqual(pairs.map(x => [`${x.a}|${x.b}`, x.fit, x.score]), [["a|b", 0.9, Math.round(80 * 0.93)], ["c|d", null, 30]]);
+  assert.deepEqual(rejected.map(x => `${x.a}|${x.b}`), ["e|f"]);
 });

@@ -51,3 +51,13 @@ test("the pair judge sees no names and no PWN; its A and B become the names agai
   assert.equal(blindSide(b, names).does, "B: HBAR risk brief");
   assert.equal(unblind("A could pay B for a brief", a, b), "PWN USDC Lender could pay kopi.alih.eth for a brief");
 });
+
+test("an agent asked about goes into the next build, also when the request could not start one", async () => {
+  const c = clock(), calls = [];
+  const r = mapRefresher({ now: c.now, minGapMs: 15 * 60e3, build: async (o) => { calls.push(o.prefer); return {}; } });
+  r.request("a", { agent: "x" }); await r.done();
+  assert.equal(r.request("b", { agent: "y" }).started, false);
+  c.add(15 * 60e3);
+  r.request("schedule"); await r.done();
+  assert.deepEqual(calls, [["x"], ["y"]]);
+});
