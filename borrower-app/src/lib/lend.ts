@@ -10,11 +10,11 @@
 //     is no EVM route to HCS submit, so the signed envelope is relayed by the gateway (POST /v1/offers), which pays
 //     the topic fee. The topic has no submit key, so the relay is convenience, not authority: the signature is what
 //     makes the offer valid, and anyone can verify or re-publish it.
-import { keccak256, toHex } from 'viem';
-import { ELASTIC, GATEWAY, LOAN, USDC, WHBAR, creditAbi, elasticAbi, loanAbi } from './config.js';
-import { publicClient } from './chain.js';
+import { encodeFunctionData, keccak256, toHex } from 'viem';
+import { ELASTIC, GAS, GATEWAY, HBAR_FEE_RESERVE, LOAN, USDC, WHBAR, creditAbi, elasticAbi, loanAbi, tokenAbi } from './config.js';
+import { publicClient, usdcState } from './chain.js';
 import { proposalTypedData } from '../../../scripts/lib/proposal-712.mjs';
-import type { Hex } from './steps.js';
+import type { Account, Hex, Step } from './steps.js';
 
 export type LendTerms = {
 	credit: 'USDC' | 'WHBAR';
@@ -166,6 +166,92 @@ export async function publishOffer(offer: SignedOffer, rationale: string): Promi
 	const body = await r.json().catch(() => ({}));
 	if (!r.ok) throw new Error(body.error ?? `publish failed (${r.status})`);
 	return { seq: body.seq, topic: body.topic, url: `${GATEWAY}/offer/${body.seq}` };
+}
+
+export type LendPrep = {
+	steps: Step[];
+	// What the offer actually needs vs what the wallet can back after the prep steps, in credit units.
+	need: bigint;
+	have: bigint;
+	associated: boolean;
+};
+
+/**
+ * The on-chain steps a lender must take before the offer is takeable, mirroring planBorrow's prep but from the
+ * lending side. An offer whose proposer cannot back it is rejected by verifyOffer ("lender lacks credit" or
+ * "lender allowance too low"), so publishing without these produces a dead offer:
+ *   - USDC is an HTS token: the account must associate before it can hold any.
+ *   - WHBAR is not HBAR: a lender holding HBAR must wrap it, exactly as the borrower path does for collateral.
+ *   - PWN must be approved for the credit, or createLOAN cannot pull it.
+ * Returns the steps plus the honest shortfall, so the page can refuse to publish instead of publishing a dud.
+ */
+export function planLend({
+	terms: t,
+	account,
+	usdc,
+	whbar
+}: {
+	terms: LendTerms;
+	account: Account;
+	usdc: { associated: boolean; balance: bigint };
+	whbar: bigint;
+}): LendPrep | { error: string } {
+	const credit = tokenOf(t.credit);
+	if (credit.symbol === 'USDC' && !usdc.associated)
+		return { error: 'Associate USDC with your Hedera account first: USDC is an HTS token and the account cannot hold it unassociated.' };
+
+	const need = units(t.limit, credit.decimals);
+	let have = credit.symbol === 'USDC' ? usdc.balance : whbar;
+	const steps: Step[] = [];
+
+	if (credit.symbol === 'WHBAR' && whbar < need) {
+		const wrap = need - whbar;
+		if (account.tinybars < wrap + HBAR_FEE_RESERVE)
+			return {
+				error:
+					`You need ${Number(wrap) / 1e8} HBAR to wrap plus ~5 HBAR for fees, and have ` +
+					`${Number(account.tinybars) / 1e8}. Lower the total limit or add HBAR.`
+			};
+		steps.push({
+			kind: 'call',
+			label: `Wrap ${Number(wrap) / 1e8} HBAR into WHBAR`,
+			contract: WHBAR,
+			data: encodeFunctionData({ abi: tokenAbi, functionName: 'deposit' }),
+			value: wrap,
+			gas: GAS.deposit
+		});
+		// The wrap is part of the plan, so after it runs the wallet holds the full limit.
+		have = need;
+	}
+
+	if (have < need)
+		return {
+			error:
+				`You can back ${Number(have) / 10 ** credit.decimals} ${shownToken(t.credit)} but the offer promises ` +
+				`${t.limit}. Lower the total limit or add ${shownToken(t.credit)}.`
+		};
+
+	// Approve the whole limit: the contract pulls credit per loan, up to the shared ceiling.
+	steps.push({
+		kind: 'approve',
+		label: `Allow the PWN loan contract to take ${t.limit} ${shownToken(t.credit)} when a borrower accepts`,
+		token: credit,
+		hts: credit.hts,
+		spender: LOAN,
+		amount: need,
+		gas: credit.hts ? GAS.approveHts : GAS.approveErc20
+	});
+
+	return { steps, need, have, associated: credit.symbol === 'USDC' ? usdc.associated : true };
+}
+
+/** Everything planLend needs, read once: the account (for HBAR), its USDC state, and its WHBAR balance. */
+export async function lendState(evm: Hex, account: Account | null) {
+	const [usdc, whbar] = await Promise.all([
+		account ? usdcState(account.id) : Promise.resolve({ associated: false, balance: 0n }),
+		publicClient.readContract({ address: WHBAR.address, abi: tokenAbi, functionName: 'balanceOf', args: [evm] })
+	]);
+	return { account, usdc, whbar: whbar as bigint };
 }
 
 export type LenderBalance = { balance: bigint; allowance: bigint };

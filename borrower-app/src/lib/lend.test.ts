@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseUnits } from 'viem';
-import { buildElasticOffer, termsOf } from './lend.js';
+import { buildElasticOffer, planLend, termsOf } from './lend.js';
 import { USDC, WHBAR } from './config.js';
-import type { Hex } from './steps.js';
+import type { Account, Hex } from './steps.js';
 
 // These pin the arithmetic a lender's offer depends on. The EIP-712 envelope and the signature are pinned to the
 // deployed contract in scripts/test/proposal-712.test.mjs, which needs a chain read; here the shapes are checked.
@@ -46,5 +46,88 @@ describe('elastic offer terms', () => {
 
 	it('rejects more decimals than the token has', async () => {
 		await expect(buildElasticOffer(proposer, { ...terms, minCredit: '1.0000001' }, NOW)).rejects.toThrow(/6-decimal amount/);
+	});
+});
+
+// The prep steps are what stops a lender publishing an offer nobody can take: verifyOffer rejects it with
+// "lender lacks credit" or "lender allowance too low", and the borrower sees a dead offer.
+const account = (tinybars: bigint): Account => ({
+	id: '0.0.1234',
+	evm: proposer,
+	tinybars
+});
+
+describe('lender prep steps', () => {
+	it('wraps HBAR into WHBAR when lending WHBAR without enough WHBAR', () => {
+		// 20 HBAR limit, holding none: the page must wrap, exactly as the borrower path does for collateral.
+		const plan = planLend({
+			terms: { ...terms, credit: 'WHBAR' },
+			account: account(100n * 10n ** 8n),
+			usdc: { associated: true, balance: 0n },
+			whbar: 0n
+		});
+		expect('error' in plan).toBe(false);
+		if ('error' in plan) return;
+		expect(plan.steps[0]?.kind).toBe('call');
+		expect(plan.steps[0]?.label).toMatch(/Wrap 20 HBAR/);
+		expect(plan.steps.at(-1)?.kind).toBe('approve');
+	});
+
+	it('refuses to wrap when the wrap plus fees exceeds the HBAR balance', () => {
+		const plan = planLend({
+			terms: { ...terms, credit: 'WHBAR' },
+			account: account(6n * 10n ** 8n), // 6 HBAR: 20 to wrap + 5 reserve does not fit
+			usdc: { associated: true, balance: 0n },
+			whbar: 0n
+		});
+		expect('error' in plan && plan.error).toMatch(/Lower the total limit/);
+	});
+
+	it('skips the wrap when the WHBAR balance already covers the limit', () => {
+		const plan = planLend({
+			terms: { ...terms, credit: 'WHBAR' },
+			account: account(0n),
+			usdc: { associated: true, balance: 0n },
+			whbar: parseUnits('25', WHBAR.decimals)
+		});
+		expect('error' in plan).toBe(false);
+		if ('error' in plan) return;
+		expect(plan.steps.map((s) => s.kind)).toEqual(['approve']);
+	});
+
+	it('refuses an unassociated account for USDC credit instead of promising a takeable offer', () => {
+		const plan = planLend({
+			terms,
+			account: account(10n ** 10n),
+			usdc: { associated: false, balance: 0n },
+			whbar: 0n
+		});
+		expect('error' in plan && plan.error).toMatch(/Associate USDC/);
+	});
+
+	it('refuses when the USDC balance cannot back the limit', () => {
+		const plan = planLend({
+			terms,
+			account: account(10n ** 10n),
+			usdc: { associated: true, balance: parseUnits('5', 6) }, // 5 of the 20 promised
+			whbar: 0n
+		});
+		expect('error' in plan && plan.error).toMatch(/can back 5 USDC but the offer promises 20/);
+	});
+
+	it('approves the whole limit when the balance covers it', () => {
+		const plan = planLend({
+			terms,
+			account: account(10n ** 10n),
+			usdc: { associated: true, balance: parseUnits('20', 6) },
+			whbar: 0n
+		});
+		expect('error' in plan).toBe(false);
+		if ('error' in plan) return;
+		const approve = plan.steps[0];
+		expect(approve.kind).toBe('approve');
+		if (approve.kind !== 'approve') return;
+		expect(approve.amount).toBe(parseUnits('20', 6));
+		expect(approve.hts).toBe(true); // USDC is an HTS token: the allowance is a token allowance
 	});
 });

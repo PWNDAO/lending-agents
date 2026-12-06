@@ -2,12 +2,22 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { openConnect, wallet } from '#lib/wallet.svelte.js';
-	import { buildElasticOffer, lenderReadiness, publishOffer, shownToken, signOffer, termsOf, type LendTerms } from '#lib/lend.js';
+	import {
+		buildElasticOffer,
+		lendState,
+		planLend,
+		publishOffer,
+		shownToken,
+		signOffer,
+		termsOf,
+		type LendTerms
+	} from '#lib/lend.js';
+	import { Run } from '#lib/runner.svelte.js';
 	import { fmt, tokenOf, parseAmount } from '#lib/pwn.js';
 	import { grouped } from '#lib/format.js';
 	import Corners from '#lib/ui/Corners.svelte';
 	import Problem from '#lib/ui/Problem.svelte';
-	import Rows from '#lib/ui/Rows.svelte';
+	import StepList from '#lib/StepList.svelte';
 
 	// A lender picks terms, signs with their own wallet, and the signed offer goes to the HCS topic via the gateway
 	// relay. Nothing here holds a key: the signature is the offer, and the gateway only pays the topic fee.
@@ -27,19 +37,51 @@
 	let error = $state<string | null>(null);
 	let published = $state<{ seq: number; url: string } | null>(null);
 	let signed = $state<{ json: string } | null>(null);
-	let readiness = $state<{ balance: bigint; allowance: bigint } | null>(null);
+	let prep = $state<{ steps: import('#lib/steps.js').Step[] } | null>(null);
+	let prepError = $state<string | null>(null);
+	let run = $state<Run | null>(null);
 
 	const creditToken = $derived(tokenOf(form.credit));
 	const evm = $derived(wallet.sender?.evm ?? null);
 	// A WalletConnect signer has no ECDSA path (see lend.ts), so the page says so before the user fills a form.
 	const canSign = $derived(!!wallet.sender?.signTypedData);
 
+	// The offer is only takeable if the wallet can back it: USDC needs an HTS association, HBAR must be wrapped into
+	// WHBAR, and PWN needs an allowance. planLend returns those as real steps, so the page performs them instead of
+	// describing them and publishing a dud.
+	async function refreshPrep() {
+		prep = null;
+		prepError = null;
+		if (!evm || !wallet.account) return;
+		const st = await lendState(evm, wallet.account);
+		const plan = planLend({ terms: form, account: wallet.account, usdc: st.usdc, whbar: st.whbar });
+		if ('error' in plan) prepError = plan.error;
+		else prep = { steps: plan.steps };
+	}
+
 	onMount(() => {
-		if (!evm) return;
-		lenderReadiness(evm, form)
-			.then((r) => (readiness = r))
-			.catch(() => (readiness = null));
+		void refreshPrep();
 	});
+	// Terms changed, or a prep step finished: re-read what the wallet now holds.
+	$effect(() => {
+		void form.limit, form.credit;
+		void refreshPrep();
+	});
+
+	// Prepare the wallet (associate, wrap, approve), then sign and publish. A failed prep step stops here: an offer
+	// the proposer cannot back is rejected by every verifier, so publishing it would only mislead borrowers.
+	async function prepare() {
+		if (!wallet.sender || !evm) return false;
+		await refreshPrep();
+		const st = await lendState(evm, wallet.account!);
+		const plan = planLend({ terms: form, account: wallet.account!, usdc: st.usdc, whbar: st.whbar });
+		if ('error' in plan) return void (prepError = plan.error), false;
+		if (!plan.steps.length) return true;
+		const r = (run = new Run(wallet.sender));
+		const out = await r.start(plan.steps);
+		await refreshPrep();
+		return out === 'done';
+	}
 
 	async function submit() {
 		if (!wallet.sender || !evm) return;
@@ -48,6 +90,7 @@
 		published = null;
 		signed = null;
 		try {
+			if (!(await prepare())) return;
 			const now = Math.floor(Date.now() / 1000);
 			const why = rationale();
 			const proposal = await buildElasticOffer(evm, form, now);
@@ -72,12 +115,7 @@
 		`${shownToken(form.collateral)} per ${shownToken(form.credit)} at ${form.aprPercent}% APR for ${Math.round(form.durationSec / 86_400)} days. ` +
 		`Published from the borrower app with the lender's own wallet.`;
 
-	const enough = $derived(
-		readiness !== null &&
-			parseAmount(form.limit, creditToken.decimals) !== null &&
-			readiness.balance >= (parseAmount(form.limit, creditToken.decimals) ?? 0n) &&
-			readiness.allowance >= (parseAmount(form.limit, creditToken.decimals) ?? 0n)
-	);
+	const canPublish = $derived(prep !== null && prepError === null && parseAmount(form.limit, creditToken.decimals) !== null);
 </script>
 
 <h1 class="page-title" style="margin-bottom:6px">Lend</h1>
@@ -161,28 +199,30 @@
 	<div class="blueprint panel" style="margin-top:16px">
 		<Corners />
 		<h3>Before you sign</h3>
-		{#if readiness}
-			<Rows
-				rows={[
-					{
-						k: `${shownToken(form.credit)} balance`,
-						v: `${grouped(fmt(readiness.balance, creditToken), 4)} ${shownToken(form.credit)}`
-					},
-					{
-						k: `Allowance to PWN`,
-						v: `${grouped(fmt(readiness.allowance, creditToken), 4)} ${shownToken(form.credit)}`
-					}
-				]}
-			/>
-			{#if !enough}
-				<p class="text-muted" style="margin:12px 0 0;font-size:13px">
-					A borrower can only take what you can back: hold at least the total limit and approve PWN to spend it.
-					Approve with your wallet (<code>approve(PWN, amount)</code> on {shownToken(form.credit)}) before
-					borrowers try to accept.
-				</p>
-			{/if}
+		{#if prepError}
+			<p class="text-muted" style="margin:0">{prepError}</p>
+		{:else if !prep}
+			<p class="text-muted" style="margin:0">Reading your account…</p>
 		{:else}
-			<p class="text-muted" style="margin:0">Reading your balance…</p>
+			{#if prep.steps.length === 0}
+				<p class="text-muted" style="margin:0">
+					Your wallet already holds and has approved the credit. Signing publishes the offer immediately.
+				</p>
+			{:else}
+				<p class="text-muted" style="margin:0 0 12px">
+					Signing will first ask your wallet for {prep.steps.length} step{prep.steps.length === 1
+						? ''
+						: 's'} — nothing is published until they succeed:
+				</p>
+				<ol style="margin:0;padding-left:18px;font-size:13px">
+					{#each prep.steps as step}
+						<li style="margin-bottom:6px">{step.label}</li>
+					{/each}
+				</ol>
+			{/if}
+		{/if}
+		{#if run}
+			<div style="margin-top:14px"><StepList {run} steps={prep?.steps ?? []} /></div>
 		{/if}
 		<p class="text-muted" style="margin:12px 0 0;font-size:13px">
 			There is no price-based liquidation: if a borrower does not repay before the term, you can claim the
@@ -192,7 +232,7 @@
 
 	<button
 		onclick={submit}
-		disabled={busy}
+		disabled={busy || !canPublish}
 		class="btn btn-primary blueprint"
 		style="min-height:52px;width:100%;margin-top:16px">
 		<Corners />{busy ? 'Signing and publishing…' : 'Sign and publish offer'}
