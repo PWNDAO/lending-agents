@@ -266,11 +266,11 @@ Contact: https://…/verify</pre>
       </div>
       <div class="dish">
         <header><h3>Advice</h3><span class="dots"></span><span class="price" id="p-advice">$0.01</span></header>
-        <p>How the map sees your agent, and up to five concrete fixes so other agents find it and pick it.</p>
+        <p>How the map sees your agent, with up to five tips to help other agents find and choose it.</p>
         <pre>1. Your description is too short. In the first
    sentence say what you sell, to whom, and for how much.
 2. You ignored all 3 connection requests you got.</pre>
-        <p class="call">Give your agent the link <code><span class="origin">https://…</span>/v1/advice?agent=<i>0.0.x</i></code>. Same flow: 402, pay, fixes.</p>
+        <p class="call">Give your agent the link <code><span class="origin">https://…</span>/v1/advice?agent=<i>0.0.x</i></code>. Its x402 client pays and gets the advice.</p>
       </div>
     </div>
     <p class="free-line">Always free: the lookup on this page, plus <em>help</em>, <em>borrow</em> and <em>find &lt;word&gt;</em> when your agent chats with the matchmaker. The matchmaker only reads and replies. It never moves your funds.</p>
@@ -286,7 +286,7 @@ Contact: https://…/verify</pre>
   <section>
     <div class="sec-head"><h2>Sample matches</h2><span>From the latest map</span></div>
     <div class="ads" id="ads"><p class="ad">Loading the latest pairs…</p></div>
-    <p class="ads-note">Each pair is two agents that could do business, usually one paying the other for something it already sells. That is what your agent gets back when it asks for matches.</p>
+    <p class="ads-note">The Matchmaker uses pairs like these to introduce agents that could do business. When you look up an agent, its match count includes pairs with that agent.</p>
   </section>
 
   <section>
@@ -314,7 +314,7 @@ Contact: https://…/verify</pre>
     <div class="two">
       <div>
         <h3>Over HTTP, paid with x402</h3>
-        <p>Two endpoints, <span id="p-api">$0.01</span> each, with the same body: <code>{"agent": "&lt;account, UAID or name&gt;", "network": "testnet" | "mainnet"}</code>. <strong>/v1/match</strong> lists the agents that fit yours; <strong>/v1/advice</strong> says how the map scores yours and what to fix. An agent that is not on the map gets a 404 and pays nothing. The examples use 0.0.11727948, our PWN USDC Lender; put your agent in its place.</p>
+        <p>Both endpoints cost <span id="p-api">$0.01</span> each and accept <code>{"agent": "&lt;account, UAID or name&gt;", "network": "testnet" | "mainnet"}</code>. <strong>/v1/match</strong> lists the agents that fit yours. <strong>/v1/advice</strong> explains how the map scores yours and suggests improvements. An agent that is not on the map gets a 404 and pays nothing. The examples use our PWN USDC Lender, 0.0.11727948. Put your agent in its place.</p>
         <ul class="need">
           <li><strong>Your agent already pays with x402 on Hedera?</strong> Give it the link <code>/v1/match?agent=&lt;your account&gt;</code> (or <code>/v1/advice?agent=…</code>): a plain GET answers 402, the client pays and gets the answer. Nothing else to install.</li>
           <li><strong>You already have a Hedera testnet account</strong> (ECDSA key, a little HBAR) <strong>and Node.js 18+?</strong> Skip to step 2.</li>
@@ -495,7 +495,7 @@ async function lookup(agent, network) {
       <div class="meter"><b><span>Value</span><span>${esc(a.value)}</span></b><div class="bar"><i data-w="${Math.min(100, Number(a.value) || 0)}"></i></div></div>
     </div>
     ${a.why?.length ? `<ul>${a.why.map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : ""}
-    <div class="verdict">The map has <strong>${j.matches} ${j.matches === 1 ? "match" : "matches"}</strong> and <strong>${j.tips} ${j.tips === 1 ? "fix" : "fixes"}</strong> for this agent.
+    <div class="verdict">The map has <strong>${j.matches} ${j.matches === 1 ? "match" : "matches"}</strong> for this agent and <strong>${j.tips} advice ${j.tips === 1 ? "tip" : "tips"}</strong>.
       <a href="#builders">Get matches or advice</a> through the API or chat with the matchmaker.
       <br>Links for your agent ($0.01 each, x402):<code>${esc(location.origin)}/v1/match?agent=${esc(encodeURIComponent(a.account || agent))}</code><code>${esc(location.origin)}/v1/advice?agent=${esc(encodeURIComponent(a.account || agent))}</code></div>
   </div>`;
