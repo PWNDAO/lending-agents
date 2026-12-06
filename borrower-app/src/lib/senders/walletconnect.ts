@@ -17,7 +17,7 @@ import { toNativeTx } from './native-tx.js';
 // Only the dist/lib entry points are imported: dist/reown pulls in ethers and AppKit, which this app does not use.
 const KEY = 'borrow.wallet';
 let connector: DAppConnector | null = null;
-let sessionDeleted: (() => void) | null = null;
+let stopWatchingSession: (() => void) | null = null;
 
 export async function initConnector(): Promise<DAppConnector> {
 	if (connector) return connector;
@@ -44,28 +44,54 @@ export const availableExtensions = (c: DAppConnector) => c.extensions.filter((e)
 
 export async function connectWalletConnect({
 	extensionId,
-	silent,
+	restore,
 	onDisconnect
 }: {
 	extensionId?: string;
-	silent: boolean;
+	restore?: { topic?: string; accountId?: string };
 	onDisconnect: () => void;
 }): Promise<Sender> {
 	const c = await initConnector();
-	if (!c.signers.length) {
-		if (silent) throw new Error('no WalletConnect session');
-		if (extensionId) await c.connectExtension(extensionId);
-		else await c.openModal(undefined, true);
-	}
-	const signer = c.signers[0] as DAppSigner;
+	const session = restore
+		? null
+		: await (extensionId ? c.connectExtension(extensionId) : c.openModal(undefined, true));
+
+	const topic = session?.topic ?? restore?.topic;
+	const matching = c.signers.filter((signer) =>
+		signer.getLedgerId().toString() === LedgerId.TESTNET.toString() &&
+		(!topic || signer.topic === topic) &&
+		(!restore?.accountId || signer.getAccountId().toString() === restore.accountId)
+	);
+	// Older saved connections have no session or account. Restore them only if the choice is unambiguous.
+	if ((restore && matching.length !== 1) || (!restore && !topic))
+		throw new Error('Reconnect your Hedera testnet wallet to choose an account.');
+	const signer: DAppSigner | undefined = matching[0];
+	if (!signer) throw new Error('The approved WalletConnect session has no Hedera testnet account.');
+
 	const accountId = signer.getAccountId().toString();
 	const account: Account | null = await mirrorAccount(accountId);
 	if (!account) throw new Error(`account ${accountId} not found on Hedera testnet`);
-	// One listener at a time, however often the app reconnects.
-	if (sessionDeleted) c.walletConnectClient?.off('session_delete', sessionDeleted);
-	sessionDeleted = onDisconnect;
-	c.walletConnectClient?.on('session_delete', onDisconnect);
-	localStorage[KEY] = JSON.stringify({ route: 'walletconnect' });
+
+	const saved = JSON.stringify({ route: 'walletconnect', topic: signer.topic, accountId });
+	const clearSavedSession = () => {
+		if (localStorage.getItem(KEY) === saved) localStorage.removeItem(KEY);
+	};
+	const sessionEnded = ({ topic: endedTopic }: { topic: string }) => {
+		if (endedTopic !== signer.topic) return;
+		unwatch();
+		clearSavedSession();
+		onDisconnect();
+	};
+	const unwatch = () => {
+		c.walletConnectClient?.off('session_delete', sessionEnded);
+		c.walletConnectClient?.off('session_expire', sessionEnded);
+		if (stopWatchingSession === unwatch) stopWatchingSession = null;
+	};
+	stopWatchingSession?.();
+	localStorage.setItem(KEY, saved);
+	c.walletConnectClient?.on('session_delete', sessionEnded);
+	c.walletConnectClient?.on('session_expire', sessionEnded);
+	stopWatchingSession = unwatch;
 
 	return {
 		route: 'walletconnect',
@@ -113,8 +139,9 @@ export async function connectWalletConnect({
 			};
 		},
 		async disconnect() {
-			await c.disconnectAll().catch(() => {});
-			localStorage.removeItem(KEY);
+			unwatch();
+			clearSavedSession();
+			await c.disconnect(signer.topic);
 		}
 	};
 }

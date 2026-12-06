@@ -35,7 +35,7 @@ export async function connectHedera(extensionId?: string): Promise<void> {
 	await connect(async () => {
 		// Loaded on demand: the WalletConnect chunk is ~400 kB and most visitors use a browser wallet.
 		const { connectWalletConnect } = await import('./senders/walletconnect.js');
-		const sender = await connectWalletConnect({ extensionId, silent: false, onDisconnect: disconnect });
+		const sender = await connectWalletConnect({ extensionId, onDisconnect: reset });
 		wallet.sender = sender;
 		wallet.account = await mirrorAccount(sender.evm);
 	});
@@ -75,7 +75,7 @@ export async function restore(): Promise<void> {
 			wallet.account = await mirrorAccount(sender.evm);
 		} else {
 			const { connectWalletConnect } = await import('./senders/walletconnect.js');
-			const sender = await connectWalletConnect({ silent: true, onDisconnect: disconnect });
+			const sender = await connectWalletConnect({ restore: saved, onDisconnect: reset });
 			wallet.sender = sender;
 			wallet.account = await mirrorAccount(sender.evm);
 		}
